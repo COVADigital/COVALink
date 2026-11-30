@@ -145,7 +145,7 @@ async function readJson(request: Request): Promise<{ body: unknown } | { refusal
 export interface SubscribeDeps {
   /** Delivers the confirmation email; rejects when it isn't accepted. */
   send: (msg: MailMessage) => unknown;
-  /** Runs the delivery after the response. */
+  /** Runs work after the response: the delivery, and the quota refund of a sign-up that lost a race. */
   defer: (task: () => Promise<void>) => void;
   trustProxy: boolean;
 }

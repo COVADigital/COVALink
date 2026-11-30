@@ -255,16 +255,18 @@ describe("subscribe", () => {
     (await testSql()`select count from rate_limits where key like 'covalink:subscribe%:to:%' order by key like '%-day:%'`).map((r) => Number(r.count));
 
   /**
-   * Makes a concurrent sign-up fill the recipient's daily window exactly between this request's check and its count
-   * (the second unit counted there becomes one over the limit), and with `failRefund` makes every refund fail.
+   * Makes a concurrent sign-up fill the recipient's daily (or, with `hourly`, hourly) window exactly between this
+   * request's check and its count (the second unit counted there becomes one over the limit), and with `failRefund`
+   * makes every refund fail.
    */
-  async function withDailyRace(run: () => Promise<unknown>, failRefund = false) {
+  async function withRace(run: () => Promise<unknown>, failRefund = false, hourly = false) {
     const sql = testSql();
-    const over = SUBSCRIBE_LIMITS.perRecipientDay + 1;
+    const over = (hourly ? SUBSCRIBE_LIMITS.perRecipient : SUBSCRIBE_LIMITS.perRecipientDay) + 1;
+    const raced = hourly ? "covalink:subscribe:to:%" : "covalink:subscribe-day:to:%";
     await sql.unsafe(`
       drop trigger if exists race_day on rate_limits; drop function if exists race_day();
       create function race_day() returns trigger language plpgsql as $$ begin
-        if new.key like 'covalink:subscribe-day:to:%' and old.count = 1 and new.count = 2 then new.count := ${over}; end if;
+        if new.key like '${raced}' and old.count = 1 and new.count = 2 then new.count := ${over}; end if;
         if ${failRefund} and new.key like 'covalink:subscribe%:to:%' and new.count < old.count then raise exception 'refund'; end if;
         return new; end $$;
       create trigger race_day before update on rate_limits for each row execute function race_day();`);
@@ -277,7 +279,7 @@ describe("subscribe", () => {
 
   it("a sign-up that loses a race for the recipient's quota sends nothing and gives back both units, the one over the limit too", async () => {
     await subscribe({ email: "v@example.com" });
-    const res = (await withDailyRace(async () => {
+    const res = (await withRace(async () => {
       const later: (() => Promise<void>)[] = [];
       const body = { p: profileId, b: ID(1), hp: "", email: "v@example.com" };
       const r = await handleSubscribe(post("/api/subscribe", body, { ip: "198.51.100.1" }), { ...mail, defer: (t) => void later.push(t), trustProxy: true });
@@ -292,9 +294,22 @@ describe("subscribe", () => {
     expect(await recipientCounts()).toEqual([1, SUBSCRIBE_LIMITS.perRecipientDay]);
   });
 
+  it("a sign-up that loses a race for the hourly quota leaves the hour at exactly its limit", async () => {
+    await subscribe({ email: "v@example.com" });
+    await withRace(async () => {
+      const later: (() => Promise<void>)[] = [];
+      const body = { p: profileId, b: ID(1), hp: "", email: "v@example.com" };
+      const r = await handleSubscribe(post("/api/subscribe", body, { ip: "198.51.100.1" }), { ...mail, defer: (t) => void later.push(t), trustProxy: true });
+      expect(r.status).toBe(202);
+      for (const task of later) await task();
+    }, false, true);
+    expect(sent).toHaveLength(1);
+    expect(await recipientCounts()).toEqual([SUBSCRIBE_LIMITS.perRecipient, 1]);
+  });
+
   it("a failed refund after a lost race still answers the same 202", async () => {
     await subscribe({ email: "v@example.com" });
-    const res = (await withDailyRace(() => subscribe({ email: "v@example.com" }), true)) as Response;
+    const res = (await withRace(() => subscribe({ email: "v@example.com" }), true)) as Response;
     expect(res.status).toBe(202);
     expect(sent).toHaveLength(1);
     expect(await recipientCounts()).toEqual([2, SUBSCRIBE_LIMITS.perRecipientDay + 1]);

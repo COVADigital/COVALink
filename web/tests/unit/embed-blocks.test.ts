@@ -15,7 +15,7 @@ import { createDefaultDocument } from "@/features/profiles/document";
 import { isValidHandle, RESERVED_HANDLES } from "@/features/profiles/handle";
 import { themeContrastIssues } from "@/features/themes/contrast";
 import { THEME_PRESETS } from "@/features/themes/presets";
-import { contentSecurityPolicy, PAGE_HEADERS_SOURCE, PROFILE_HEADERS_SOURCE, profileSecurityHeaders, securityHeaders, TOKEN_PAGE_HEADERS_SOURCE, VCARD_HEADERS_SOURCE } from "@/lib/security/headers";
+import { contentSecurityPolicy, DOWNLOAD_HEADERS_SOURCE, PAGE_HEADERS_SOURCE, PROFILE_HEADERS_SOURCE, profileSecurityHeaders, securityHeaders, TOKEN_PAGE_HEADERS_SOURCE, VCARD_HEADERS_SOURCE } from "@/lib/security/headers";
 
 /**
  * Video and music embeds: the exact provider allowlists,
@@ -387,6 +387,7 @@ describe("CSP split", () => {
   const page = compile(PAGE_HEADERS_SOURCE);
   const token = compile(TOKEN_PAGE_HEADERS_SOURCE);
   const vcard = compile(VCARD_HEADERS_SOURCE);
+  const download = compile(DOWNLOAD_HEADERS_SOURCE);
   const media = compile("/media/:path*");
   const FRAME_SRC =
     "frame-src https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/ https://open.spotify.com/embed/ https://w.soundcloud.com/player/";
@@ -452,7 +453,7 @@ describe("CSP split", () => {
   });
 
   it("gives every path exactly one CSP", () => {
-    const rules = (p: string) => [page, profile, token, vcard, media].filter((r) => r.test(p)).length;
+    const rules = (p: string) => [page, profile, token, vcard, media, download].filter((r) => r.test(p)).length;
     for (const p of [
       "/",
       "/alice",
@@ -469,8 +470,7 @@ describe("CSP split", () => {
     ]) {
       expect(rules(p), p).toBe(1);
     }
-    expect(rules(`/dashboard/profiles/${ID(1)}/qr`)).toBe(0); // The route sets its own.
-    expect(rules(`/dashboard/profiles/${ID(1)}/audience/export`)).toBe(0); // Likewise.
+    for (const f of ["qr", "card/download", "audience/export"]) expect(rules(`/dashboard/profiles/${ID(1)}/${f}`), f).toBe(1); // The download rule only.
     for (const p of ["/auth/subscribe/confirm", "/auth/subscribe/remove", `/dashboard/profiles/${ID(1)}/audience`]) expect(rules(p), p).toBe(1);
   });
 

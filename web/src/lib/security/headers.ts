@@ -60,7 +60,7 @@ export function mediaResponseHeaders(): Record<string, string> {
 /**
  * The owner downloads' security headers (QR code, business card, contacts export). next.config.ts sets them for exactly
  * `DOWNLOAD_HEADERS_SOURCE`, instead of the page headers, so the responses Next.js itself generates there (a 405 for
- * another method) are covered too; each route sets the same fields, which replace these rather than adding a copy.
+ * another method) are covered too; each route sets the same fields, and Next.js keeps the config's value rather than adding a copy.
  */
 export function downloadSecurityHeaders(): Record<string, string> {
   return { ...mediaResponseHeaders(), "cache-control": "private, no-store" };
@@ -110,8 +110,8 @@ function rfc5987(value: string): string {
  * at once) and not indexed. next.config.ts sets them for exactly
  * `VCARD_HEADERS_SOURCE`, instead of the page headers, so the responses Next.js
  * itself generates on that path (a 400 for a non-HTTP method) are covered too;
- * the route sets the same fields on its own responses, which replace these
- * values rather than adding a second copy.
+ * the route sets the same fields on its own responses, and Next.js keeps the
+ * config's value rather than adding a second copy.
  */
 export function vcardSecurityHeaders(): Record<string, string> {
   return {
