@@ -187,8 +187,10 @@ describe("vCard download", () => {
     expect(once("content-security-policy")).toBe("sandbox; default-src 'none'");
     expect(once("referrer-policy")).toBe("no-referrer");
     expect(once("x-frame-options")).toBe("DENY");
-    // Next.js drops a route handler's content-length and streams the body (chunked); if it ever sends one, it must be right.
-    for (const v of field(r.fields, "content-length")) expect(v).toBe(String(r.body.length));
+    // Next.js drops a route handler's content-length and streams the body (chunked); if it ever sends one, there must be one and it must be right.
+    const lengths = field(r.fields, "content-length");
+    expect(lengths.length, "content-length").toBeLessThanOrEqual(1);
+    if (lengths.length) expect(lengths[0]).toBe(String(r.body.length));
     expect(field(r.fields, "set-cookie")).toEqual([]);
     // The page headers aren't added on top.
     expect(field(r.fields, "permissions-policy")).toEqual([]);
