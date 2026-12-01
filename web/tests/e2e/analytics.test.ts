@@ -249,6 +249,18 @@ describe("owner-only dashboard and QR", () => {
       expect(res.headers.get("referrer-policy"), file).toBe("no-referrer");
     }
   });
+
+  it("the owner downloads answer another owner's profile with a 404 that carries one copy of their security headers", async () => {
+    for (const file of ["qr", "card/download", "audience/export"]) {
+      const res = await page(`/dashboard/profiles/${profileId}/${file}`, otherCookie);
+      expect(res.status, file).toBe(404);
+      expect(res.headers.get("content-security-policy"), file).toBe("sandbox; default-src 'none'");
+      expect(res.headers.get("x-content-type-options"), file).toBe("nosniff");
+      expect(res.headers.get("cache-control"), file).toBe("private, no-store");
+      expect(res.headers.get("x-frame-options"), file).toBe("DENY");
+      expect(res.headers.get("referrer-policy"), file).toBe("no-referrer");
+    }
+  });
 });
 
 describe("privacy", () => {

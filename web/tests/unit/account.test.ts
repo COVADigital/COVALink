@@ -198,13 +198,16 @@ describe("token-page headers", () => {
   });
 
   it("gives exactly the owner downloads the download headers, which every download response repeats", () => {
-    // Compiled the way Next.js compiles `headers()` sources.
+    // Compiled the way Next.js compiles `headers()` sources, including the optional trailing slash it appends.
     const opts = { strict: true, sensitive: false, delimiter: "/" };
-    const compile = untypedPathToRegexp as (path: string, keys: unknown[], options: object) => RegExp;
-    const page = compile(PAGE_HEADERS_SOURCE, [], opts);
-    const download = compile(DOWNLOAD_HEADERS_SOURCE, [], opts);
+    const raw = untypedPathToRegexp as (path: string, keys: unknown[], options: object) => RegExp;
+    const compile = (source: string) => new RegExp(raw(source, [], opts).source.replace(/\$$/, "(?:\/)?$"), "i");
+    const page = compile(PAGE_HEADERS_SOURCE);
+    const download = compile(DOWNLOAD_HEADERS_SOURCE);
     for (const p of ["/dashboard/profiles/x/qr", "/dashboard/profiles/x/card/download", "/dashboard/profiles/x/audience/export"]) {
       expect([page.test(p), download.test(p)], p).toEqual([false, true]);
+      // The page pattern also matches the slash form, but those paths only reach Next's trailing-slash redirect, which carries none of the config headers; this checks that the download rule matches the slash form.
+      expect(download.test(`${p}/`), `${p}/`).toBe(true);
     }
     for (const p of ["/dashboard/profiles/x", "/dashboard/profiles/x/card", "/dashboard/profiles/x/audience", "/dashboard/profiles/x/qr/extra", "/dashboard/profiles/x/y/qr", "/dashboard/profiles/x/qrcode"]) {
       expect([page.test(p), download.test(p)], p).toEqual([true, false]);
