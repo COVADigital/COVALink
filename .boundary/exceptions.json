@@ -258,6 +258,24 @@
     "reason": "GitHub Actions action reference pinned to a full commit SHA, not an email address"
   },
   {
+    "path": ".github/workflows/test.yml",
+    "check": "P-9",
+    "token": "17.11-alpine3.24@sha256",
+    "reason": "container image reference pinned by its sha256 digest, not an email address"
+  },
+  {
+    "path": ".github/workflows/test.yml",
+    "check": "P-9",
+    "token": "checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "reason": "GitHub Actions action reference pinned to a full commit SHA, not an email address"
+  },
+  {
+    "path": ".github/workflows/test.yml",
+    "check": "P-9",
+    "token": "setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+    "reason": "GitHub Actions action reference pinned to a full commit SHA, not an email address"
+  },
+  {
     "path": ".github/workflows/candidate.yml",
     "check": "P-9",
     "token": "setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069",
