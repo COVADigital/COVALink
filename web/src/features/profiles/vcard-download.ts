@@ -21,7 +21,7 @@ function respond(request: Request, status: number, body: string, headers: Record
   const bytes = encoder.encode(body);
   return new Response(request.method === "HEAD" ? null : bytes, {
     status,
-    headers: { ...headers, "content-length": String(bytes.length) },
+    headers,
   });
 }
 
@@ -40,7 +40,7 @@ export function vcardMethodNotAllowed(): Response {
   const body = encoder.encode("Method not allowed");
   return new Response(body, {
     status: 405,
-    headers: { ...vcardResponseHeaders(), allow: VCARD_METHODS, "content-length": String(body.length) },
+    headers: { ...vcardResponseHeaders(), allow: VCARD_METHODS },
   });
 }
 
