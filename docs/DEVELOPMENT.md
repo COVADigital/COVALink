@@ -82,7 +82,7 @@ Uploaded media is stored under `STORAGE_LOCAL_PATH` (default `./data/uploads`, i
 | Boundary validator tests | `node --test ".boundary/test/*.test.mjs"` (from the repository root) | no |
 | Candidate gate regression tests | `node --test "release/gates/test/*.test.mjs"` (from the repository root) | no; needs Docker |
 
-- The `Tests` workflow runs lint, types, and the unit and integration tests on each push to `master`, and on manual runs. It doesn't run on pull requests, so run those checks locally before opening one.
+- The `Tests` workflow runs lint, types, and the unit and integration tests on each push to `master`. It doesn't run on pull requests, so run those checks locally before opening one.
 - The boundary check in folder mode looks at what the repository would publish: tracked files, and untracked files that `.gitignore` doesn't exclude. Ignored files such as `web/.env` and build output aren't checked.
 - `npm run test:deploy` keeps the image it builds, so you can pass it to `E2E_SERVER_IMAGE`. With `SMOKE_PREVIOUS_TAG=<tag of the previous release image>` it also checks that the previous image still runs on the current schema. With `SMOKE_IMAGE=<image>@sha256:<digest>` it pulls that published image by digest and tests it instead of building one. It removes every project, network and volume it creates. On Windows it runs `ops/*.sh` with Git for Windows' bash; set `SMOKE_BASH` to use another.
 - **Real-provider check (manual):** `tests/browser/embed-real-providers.spec.ts` is skipped unless `EMBED_CONFIRM_OUT` names a results file outside the repository, because it contacts YouTube, Vimeo, Spotify and SoundCloud. No automated suite contacts a provider.

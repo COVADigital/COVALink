@@ -1,14 +1,13 @@
-# Tests: lint, typecheck, unit and integration tests on every push to master,
-# and on manual runs. Never runs on pull requests, so pull-request code never
-# executes here. Read-only token, no secrets, no caches. The integration tests
-# use a throwaway PostgreSQL service. Third-party actions and the database image
-# are pinned by full digest.
+# Tests: lint, typecheck, unit and integration tests on every push to master.
+# No pull-request or manual trigger, so only code merged to master runs here.
+# Read-only token, no secrets, no caches. The integration tests use a throwaway
+# PostgreSQL service. Third-party actions and the database image are pinned by
+# full digest.
 name: Tests
 
 on:
   push:
     branches: [master]
-  workflow_dispatch:
 
 permissions: {}
 
