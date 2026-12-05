@@ -82,6 +82,7 @@ Uploaded media is stored under `STORAGE_LOCAL_PATH` (default `./data/uploads`, i
 | Boundary validator tests | `node --test ".boundary/test/*.test.mjs"` (from the repository root) | no |
 | Candidate gate regression tests | `node --test "release/gates/test/*.test.mjs"` (from the repository root) | no; needs Docker |
 
+- The `Tests` workflow runs lint, types, and the unit and integration tests on each push to `master`. It doesn't run on pull requests, so run those checks locally before opening one.
 - The boundary check in folder mode looks at what the repository would publish: tracked files, and untracked files that `.gitignore` doesn't exclude. Ignored files such as `web/.env` and build output aren't checked.
 - `npm run test:deploy` keeps the image it builds, so you can pass it to `E2E_SERVER_IMAGE`. With `SMOKE_PREVIOUS_TAG=<tag of the previous release image>` it also checks that the previous image still runs on the current schema. With `SMOKE_IMAGE=<image>@sha256:<digest>` it pulls that published image by digest and tests it instead of building one. It removes every project, network and volume it creates. On Windows it runs `ops/*.sh` with Git for Windows' bash; set `SMOKE_BASH` to use another.
 - **Real-provider check (manual):** `tests/browser/embed-real-providers.spec.ts` is skipped unless `EMBED_CONFIRM_OUT` names a results file outside the repository, because it contacts YouTube, Vimeo, Spotify and SoundCloud. No automated suite contacts a provider.
@@ -103,7 +104,7 @@ npm run db:test:prepare   # TEST_DATABASE_URL -> covalink_test
 npm run db:e2e:prepare    # E2E_DATABASE_URL  -> covalink_e2e_test (test:e2e also does this)
 ```
 
-`npm run test:e2e` and `npm run test:browser` each start three production servers with throwaway secrets and temporary media folders: one on the E2E database, one with an unreachable database and one with a database that never answers. They run `tests/e2e` (Vitest over HTTP) or `tests/browser` (Playwright) against them, then stop them.
+`npm run test:e2e` and `npm run test:browser` each start four production servers with throwaway secrets and temporary media folders: one on the E2E database, one with an unreachable database, one with a database that never answers, and one on the E2E database that requires email verification and sends mail to a local test mail server. They run `tests/e2e` (Vitest over HTTP) or `tests/browser` (Playwright) against them, then stop them.
 
 The browser suite uses the locally installed Microsoft Edge, so no Playwright browser download is needed. Set `PW_CHANNEL=chrome` to use Chrome. If browser tests time out on clicks, or a page stays on "Loading…" while the server is fast, `requestAnimationFrame` may be stalled: on some Windows hosts, while the display is idle, GPU vsync slows headless Chromium to about one frame every few seconds. Set `PW_DISABLE_GPU=1` to use software rendering. Failure traces and screenshots go to `web/test-results/playwright/`.
 
@@ -123,7 +124,7 @@ web/third-party        pinned upstream license texts, extracted component notice
 web/Dockerfile         the production image
 ops/                   backup and restore scripts for operators
 release/               release pins, the source-bundle tooling and the candidate gates
-.github/workflows/     the boundary check and the release workflows
+.github/workflows/     the boundary check, the tests (on each push to master) and the release workflows
 .boundary/             the public boundary check and its rules
 ```
 
