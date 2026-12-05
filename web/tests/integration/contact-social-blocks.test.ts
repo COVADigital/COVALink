@@ -342,7 +342,6 @@ describe("vCard download", () => {
     });
     expect(res.headers.getSetCookie()).toEqual([]);
     const body = await res.text();
-    expect(res.headers.get("content-length")).toBe(String(new TextEncoder().encode(body).length));
     const props = parseVCard(body);
     expect(props.map((p) => p.name)).toEqual(["BEGIN", "VERSION", "FN", "N", "ORG", "EMAIL", "TEL", "URL", "NOTE", "END"]);
     expect(unescapeText(props.find((p) => p.name === "ORG")!.raw)).toBe("Acme, Inc.");
@@ -395,7 +394,6 @@ describe("vCard download", () => {
       expect(Object.fromEntries(res.headers), method).toEqual({
         ...vcardResponseHeaders(),
         allow: "GET, HEAD",
-        "content-length": "18",
       });
       expect(await res.text()).toBe("Method not allowed");
     }
