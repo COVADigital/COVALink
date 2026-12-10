@@ -16,6 +16,12 @@ Space Grotesk       @fontsource-variable/space-grotesk 5.3.0    space-grotesk-OF
 Fraunces            @fontsource-variable/fraunces 5.3.0         fraunces-OFL.txt
 JetBrains Mono      @fontsource-variable/jetbrains-mono 5.3.0   jetbrains-mono-OFL.txt
 DM Serif Display    @fontsource/dm-serif-display 5.3.0          dm-serif-display-OFL.txt
+DM Sans             @fontsource-variable/dm-sans 5.3.0          dm-sans-OFL.txt
+Bricolage Grotesque @fontsource-variable/bricolage-grotesque 5.3.0 bricolage-grotesque-OFL.txt
+Nunito              @fontsource-variable/nunito 5.3.0           nunito-OFL.txt
+Lora                @fontsource-variable/lora 5.3.0             lora-OFL.txt
+Playfair Display    @fontsource-variable/playfair-display 5.3.0 playfair-display-OFL.txt
+Space Mono          @fontsource/space-mono 5.3.0                space-mono-OFL.txt
 
 Application interface font:
 

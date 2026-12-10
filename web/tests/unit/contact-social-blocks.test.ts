@@ -387,8 +387,8 @@ describe("vCard 4.0", () => {
 });
 
 describe("social contrast", () => {
-  it("monogram and pill text reach 4.5:1 on the button surface under all ten presets", () => {
-    expect(THEME_PRESETS).toHaveLength(10);
+  it("monogram and pill text reach 4.5:1 on the button surface under every preset", () => {
+    expect(THEME_PRESETS).toHaveLength(20);
     for (const preset of THEME_PRESETS) {
       const t = preset.theme;
       for (const stop of backgroundStops(t)) {

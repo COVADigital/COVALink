@@ -230,9 +230,14 @@ function readIncomplete(storedDraft: unknown): IncompleteDraft | null {
  * draft is unfinished, those are the kept ones, not the last valid ones, so
  * an unfinished part is never dropped or published by leaving it out.
  */
-function withKept<P extends { blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
+function withKept<P extends { showBranding?: boolean; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
   if (!kept) return patch;
-  return { ...patch, blocks: patch.blocks ?? kept.blocks, theme: patch.theme ?? (patch.replaceTheme === undefined ? kept.theme : undefined) };
+  return {
+    ...patch,
+    showBranding: patch.showBranding ?? kept.showBranding,
+    blocks: patch.blocks ?? kept.blocks,
+    theme: patch.theme ?? (patch.replaceTheme === undefined ? kept.theme : undefined),
+  };
 }
 
 /**
@@ -270,6 +275,7 @@ async function keepIncomplete(
   const incomplete: IncompleteDraft = {
     header: patch.header,
     seo: patch.seo,
+    ...(patch.showBranding !== undefined ? { showBranding: patch.showBranding } : {}),
     ...(blocks ? { blocks: blocks.draft } : {}),
     ...(theme ? { theme } : {}),
     issues: {
@@ -291,7 +297,7 @@ async function keepIncomplete(
  * `doc` is the validated, parsed view (returned to the editor); `write` is
  * what gets stored: the stored JSON with only the parts the client changed
  * replaced. Stored blocks the client didn't edit, the theme when the client
- * didn't send one, settings other than SEO and unrelated fields are kept
+ * didn't send one, settings other than SEO and the branding flag and unrelated fields are kept
  * exactly as stored. Parsing is a canonical view that can strip unknown keys,
  * so it never stands in for stored data. `theme` classifies
  * the theme being written.
@@ -379,9 +385,10 @@ function mergePatch(storedDraft: unknown, storedPublished: unknown, patch: Draft
     themeState = assessStoredTheme(theme);
   }
 
-  const merged = { ...raw, header: patch.header, settings: { ...settings, seo: patch.seo }, blocks, theme };
+  const branding = patch.showBranding === undefined ? {} : { showBranding: patch.showBranding };
+  const merged = { ...raw, header: patch.header, settings: { ...settings, seo: patch.seo, ...branding }, blocks, theme };
   const doc = parseDocument(merged, themeState, "This profile's saved content is invalid and can't be updated.");
-  const write = { ...raw, header: doc.header, settings: { ...settings, seo: doc.settings.seo }, blocks, theme };
+  const write = { ...raw, header: doc.header, settings: { ...settings, seo: doc.settings.seo, ...branding }, blocks, theme };
   return { doc, write: write as unknown as ProfileDocument, theme: themeState };
 }
 
@@ -485,7 +492,7 @@ export async function publishProfile(ownerId: string, profileId: string, input: 
     const patch = sent
       ? withKept(sent, kept)
       : kept
-        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, blocks: kept.blocks, theme: kept.theme })
+        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, blocks: kept.blocks, theme: kept.theme })
         : undefined;
     if (patch) assertExternalAvatar(patch.header.avatarUrl);
     const merged = patch

@@ -282,7 +282,7 @@ test("phone width: confirmation dialogs have 44 px buttons, readable destructive
   await openAccount(page, TARGET.name);
   const dialog = page.getByRole("alertdialog");
   // Buttons transition their colors: measure only once every transition in the dialog has finished.
-  const settle = () => dialog.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => undefined));
+  const settle = () => dialog.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)).then(() => undefined));
   const contrastBothThemes = async (name: string) => {
     await page.mouse.move(0, 0); // no hover tint
     // No stored choice, so the dashboard follows the operating system: the same dark theme a person gets from System.

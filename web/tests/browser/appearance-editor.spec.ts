@@ -3,10 +3,10 @@ import { config } from "dotenv";
 import postgres from "postgres";
 import { assertTestDatabaseMarker, assertTestDatabaseUrl } from "../../scripts/test-db-guard.mjs";
 import { blend, contrastRatio } from "../../src/features/themes/contrast";
-import { expect, test } from "./fixtures";
+import { choice, expect, openDesignPanel, test } from "./fixtures";
 
 /**
- * Browser workflows for the appearance editor: presets and every control,
+ * Browser workflows for the Design panels: presets and every control,
  * persistence, preview/public agreement on computed styles, keyboard and
  * focus, contrast warnings and server-side publish rejection, the confirmed
  * replacement of stored themes the editor can't carry, publish/discard/
@@ -68,6 +68,13 @@ async function appearanceTab(page: Page) {
   await expect(page.getByRole("tab", { name: /Design/ })).toHaveAttribute("aria-selected", "true");
 }
 
+/** Opens the Theme panel and picks a preset. */
+async function choosePreset(page: Page, id: string) {
+  await openDesignPanel(page, "Theme");
+  await presetLabel(page, id).click();
+  await expect(page.getByTestId(`preset-${id}`)).toBeChecked();
+}
+
 async function saveDraft(page: Page) {
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(status(page)).toContainText("Draft saved");
@@ -83,7 +90,14 @@ async function setColor(page: Page, label: string, value: string) {
  * applied isn't sampled mid-interpolation.
  */
 async function themedStyles(root: Locator) {
-  await root.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))));
+  await root.evaluate((el) =>
+    Promise.all(
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   return root.evaluate((el) => {
     const cs = (e: Element | null) => (e ? getComputedStyle(e) : null);
     const r = cs(el)!;
@@ -149,39 +163,63 @@ test("chooses a preset and sets every supported control; the preview follows and
   await page.getByRole("group", { name: "Add block" }).getByRole("button", { name: "Text", exact: true }).click();
   await page.locator('[id^="blk-"][id$="-markdown"]').fill("Read [the blog](https://blog.example.com) today.");
 
-  await appearanceTab(page);
-  await expect(page.getByTestId(/^preset-/)).toHaveCount(10);
+  await openDesignPanel(page, "Theme");
+  await expect(page.getByTestId(/^preset-/)).toHaveCount(20);
   await expect(page.getByTestId("preset-minimal")).toBeChecked();
   await presetLabel(page, "neon").click();
   await expect(page.getByTestId("preset-neon")).toBeChecked();
   await expect.poll(async () => (await themedStyles(previewRoot(page))).accent).toBe("#a3e635");
 
-  // Every control.
-  await field(page, "Gradient").check();
+  // Every panel. Back returns focus to the row that opened the panel.
+  await page.getByRole("button", { name: "Back to Design" }).filter({ visible: true }).click();
+  await expect(page.getByRole("button", { name: /^Theme,/ }).filter({ visible: true })).toBeFocused();
+
+  await openDesignPanel(page, "Wallpaper");
+  await choice(page, "Wallpaper style", "Gradient").click();
+  await choice(page, "Gradient style", "Custom").click();
   await setColor(page, "Start color", "#101010");
   await setColor(page, "End color", "#202040");
-  await field(page, "Angle (degrees)").fill("45");
-  await setColor(page, "Text", "#f5f5f5");
+  await choice(page, "Gradient direction", "Angle").click();
+  await page.getByRole("spinbutton", { name: "Angle" }).fill("45");
+  // Image backgrounds (uploads) are exercised in media-uploads.spec.ts.
+  await expect(page.getByTestId("wallpaper-image")).toBeEnabled();
+
+  await openDesignPanel(page, "Colors");
+  await setColor(page, "Page text", "#f5f5f5");
   await setColor(page, "Muted text", "#c0c0c0");
   await setColor(page, "Accent", "#22d3ee");
-  await field(page, "Style").selectOption("fill");
+
+  await openDesignPanel(page, "Buttons");
+  await choice(page, "Button style", "Solid").click();
   await setColor(page, "Button color", "#22d3ee");
-  await setColor(page, "Button text", "#050505");
-  await field(page, "Corners").selectOption("full");
-  await field(page, "Shadow").selectOption("soft");
-  await field(page, "Border width").selectOption("2");
-  await field(page, "Body font").selectOption("inter");
-  await field(page, "Heading font").selectOption("fraunces");
-  await field(page, "Text size").selectOption("lg");
-  await field(page, "Width").selectOption("wide");
-  await field(page, "Spacing").selectOption("relaxed");
-  await field(page, "Alignment").selectOption("left");
-  await field(page, "Shape").selectOption("square");
-  await field(page, "Size").selectOption("lg");
+  await setColor(page, "Button text color", "#050505");
+  await choice(page, "Corner roundness", "Full").click();
+  await choice(page, "Button shadow", "Soft").click();
+
+  await openDesignPanel(page, "Text");
+  await page
+    .getByRole("button", { name: /^Page font/ })
+    .filter({ visible: true })
+    .click();
+  await choice(page, "Page font", "Inter").click();
+  await page.getByRole("button", { name: "Back to Text" }).filter({ visible: true }).click();
+  await expect(field(page, "Alternative title font")).toHaveAttribute("aria-checked", "true"); // Neon's title font differs
+  await page
+    .getByRole("button", { name: /^Title font/ })
+    .filter({ visible: true })
+    .click();
+  await choice(page, "Title font", "Fraunces").click();
+  await page.getByRole("button", { name: "Back to Text" }).filter({ visible: true }).click();
+  await choice(page, "Text size", "Large").click();
+
+  await openDesignPanel(page, "Layout");
+  await choice(page, "Width", "Wide").click();
+  await choice(page, "Spacing", "Relaxed").click();
+  await choice(page, "Alignment", "Left").click();
+  await choice(page, "Avatar shape", "Square").click();
+  await choice(page, "Avatar size", "Large").click();
   await expect(field(page, "Accent ring around the avatar")).toHaveAttribute("aria-checked", "true"); // Neon's default
   await field(page, "Accent ring around the avatar").click();
-  // Image backgrounds (uploads) are exercised in media-uploads.spec.ts.
-  await expect(field(page, "Image")).toBeEnabled();
 
   const preview = await themedStyles(previewRoot(page));
   expect(preview.background).toContain("linear-gradient(45deg, rgb(16, 16, 16), rgb(32, 32, 64))");
@@ -191,7 +229,7 @@ test("chooses a preset and sets every supported control; the preview follows and
   expect(preview.fontSize).toBe("17.5px");
   expect(preview.textAlign).toBe("left");
   expect(preview.btn).toMatchObject({ bg: "rgb(34, 211, 238)", color: "rgb(5, 5, 5)", radius: "999px" });
-  expect(preview.btn?.border).toContain("2px solid");
+  expect(preview.btn?.border).toContain("0px solid"); // Leaving Outline resets the border width the Solid panel hides
   expect(preview.avatarRing).toBe("none");
   await expect(page.getByTestId("contrast-summary")).toHaveCount(0);
 
@@ -199,18 +237,22 @@ test("chooses a preset and sets every supported control; the preview follows and
   await page.reload();
   await page.locator("[data-hydrated]").waitFor();
   await appearanceTab(page);
-  await expect(page.getByTestId("preset-neon")).toBeChecked();
-  await expect(field(page, "Gradient")).toBeChecked();
+  await expect(page.getByRole("button", { name: "Theme, Neon · edited" }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Text, Inter" }).filter({ visible: true })).toBeVisible();
+  await openDesignPanel(page, "Wallpaper");
+  await expect(page.getByTestId("wallpaper-gradient")).toBeChecked();
+  await expect(page.getByTestId("direction-angle")).toBeChecked();
   await expect(field(page, "Start color")).toHaveValue("#101010");
   await expect(field(page, "End color")).toHaveValue("#202040");
-  await expect(field(page, "Angle (degrees)")).toHaveValue("45");
+  await expect(page.getByRole("spinbutton", { name: "Angle" })).toHaveValue("45");
+  await openDesignPanel(page, "Colors");
   await expect(field(page, "Accent")).toHaveValue("#22d3ee");
-  await expect(field(page, "Style")).toHaveValue("fill");
-  await expect(field(page, "Corners")).toHaveValue("full");
-  await expect(field(page, "Border width")).toHaveValue("2");
-  await expect(field(page, "Heading font")).toHaveValue("fraunces");
-  await expect(field(page, "Width")).toHaveValue("wide");
-  await expect(field(page, "Shape")).toHaveValue("square");
+  await openDesignPanel(page, "Buttons");
+  await expect(page.getByTestId("button-style-fill")).toBeChecked();
+  await expect(page.getByTestId("corners-full")).toBeChecked();
+  await openDesignPanel(page, "Layout");
+  await expect(page.getByTestId("width-wide")).toBeChecked();
+  await expect(page.getByTestId("avatar-shape-square")).toBeChecked();
   await expect(field(page, "Accent ring around the avatar")).toHaveAttribute("aria-checked", "false");
   expect(await themedStyles(previewRoot(page))).toEqual(preview);
 });
@@ -222,42 +264,54 @@ test("keyboard: the tabs, preset radios and reset work from the keyboard with vi
   await expect(page.getByRole("tab", { name: /Design/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: /Design/ })).toBeFocused();
 
+  await openDesignPanel(page, "Theme");
+  await expect(page.locator("#design-panel-heading")).toBeFocused();
   const neon = page.getByTestId("preset-neon");
   await neon.focus();
   await page.keyboard.press("ArrowRight"); // native radio group: moves and selects
   const softGradient = page.getByTestId("preset-soft-gradient");
   await expect(softGradient).toBeChecked();
   await expect(softGradient).toBeFocused();
-  const ring = await presetLabel(page, "soft-gradient").evaluate((el) => getComputedStyle(el).boxShadow);
-  expect(ring).not.toBe("none");
+  // The ring wraps the tile's preview; keyboard focus adds a focus ring on top of the selected one.
+  const ringOf = () =>
+    presetLabel(page, "soft-gradient")
+      .locator("span")
+      .first()
+      .evaluate((el) => getComputedStyle(el).boxShadow);
+  const focusedRing = await ringOf();
+  await softGradient.blur();
+  expect(focusedRing).not.toBe(await ringOf());
+  await softGradient.focus();
   await expect.poll(async () => (await themedStyles(previewRoot(page))).accent).toBe("#7c3aed");
 
-  // Customize, then reset to the selected preset.
+  // Customize, then reset to the selected preset: the reset appears only once the theme is edited.
   const reset = page.getByRole("button", { name: "Reset to Soft Gradient" });
-  await expect(reset).toBeDisabled();
+  await expect(reset).toBeHidden();
+  await openDesignPanel(page, "Colors");
   await setColor(page, "Accent", "#5b21b6");
-  await expect(reset).toBeEnabled();
+  await openDesignPanel(page, "Theme");
   await reset.focus();
   await page.keyboard.press("Enter");
+  await expect(reset).toBeHidden();
+  await openDesignPanel(page, "Colors");
   await expect(field(page, "Accent")).toHaveValue("#7c3aed");
-  await expect(reset).toBeDisabled();
   // An unfinished color blocks saving and is reported on the field.
-  await field(page, "Text").fill("#12");
+  await field(page, "Page text").fill("#12");
   await expect(page.locator("#theme-text-color-error")).toHaveText("Use a 6-digit hex color like #1a2b3c");
-  await expect(field(page, "Text")).toHaveAttribute("aria-describedby", /theme-text-color-error/);
+  await expect(field(page, "Page text")).toHaveAttribute("aria-describedby", /theme-text-color-error/);
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Some appearance settings need attention" })).toBeVisible();
-  await expect(field(page, "Text")).toBeFocused();
+  await expect(field(page, "Page text")).toBeFocused();
 });
 
 test("warns about low contrast, saves the draft, but the server refuses to publish it", async ({ page }) => {
   await openEditor(page);
-  await appearanceTab(page);
-  await presetLabel(page, "minimal").click();
-  await setColor(page, "Text", "#fafafa"); // same as the background
+  await choosePreset(page, "minimal");
+  await openDesignPanel(page, "Colors");
+  await setColor(page, "Page text", "#fafafa"); // same as the background
   const warning = page.locator("#theme-text-color-contrast");
   await expect(warning).toContainText("Text contrast is 1.00:1 against the background; it needs at least 4.5:1.");
-  await expect(field(page, "Text")).toHaveAttribute("aria-describedby", /theme-text-color-contrast/);
+  await expect(field(page, "Page text")).toHaveAttribute("aria-describedby", /theme-text-color-contrast/);
   await expect(page.getByTestId("contrast-summary")).toContainText("can't be published");
   await expect(page.getByRole("tab", { name: /Design/ }).getByRole("img", { name: "needs attention" })).toBeVisible();
 
@@ -267,13 +321,13 @@ test("warns about low contrast, saves the draft, but the server refuses to publi
   await expect(page.getByRole("alert").filter({ hasText: "doesn't have enough contrast to publish" })).toBeVisible();
   // The editor switches to the problem and focuses it; the server's message is on the field.
   await expect(page.getByRole("tab", { name: /Design/ })).toHaveAttribute("aria-selected", "true");
-  await expect(field(page, "Text")).toBeFocused();
+  await expect(field(page, "Page text")).toBeFocused();
   await expect(page.locator("#theme-text-color-error")).toContainText("needs at least 4.5:1");
   // The same problem is shown once: the server's error replaces the identical live warning.
   await expect(page.getByText("Text contrast is 1.00:1 against the background; it needs at least 4.5:1.")).toHaveCount(1);
-  await expect(field(page, "Text")).toHaveAttribute("aria-describedby", "theme-text-color-error");
+  await expect(field(page, "Page text")).toHaveAttribute("aria-describedby", "theme-text-color-error");
 
-  await setColor(page, "Text", "#18181b");
+  await setColor(page, "Page text", "#18181b");
   await expect(warning).toHaveCount(0);
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(status(page)).toContainText("Published");
@@ -288,6 +342,12 @@ test("preview and public page agree on computed styles for three different prese
     "dm-serif": /\/dm-serif-display-/,
     fraunces: /\/fraunces-/,
     "jetbrains-mono": /\/jetbrains-mono-/,
+    "dm-sans": /\/dm-sans-/,
+    "bricolage-grotesque": /\/bricolage-grotesque-/,
+    nunito: /\/nunito-/,
+    lora: /\/lora-/,
+    "playfair-display": /\/playfair-display-/,
+    "space-mono": /\/space-mono-/,
   };
   const cases = [
     { id: "neon", fonts: ["jetbrains-mono", "space-grotesk"], family: "JetBrains Mono Variable" },
@@ -296,8 +356,7 @@ test("preview and public page agree on computed styles for three different prese
   ];
   for (const c of cases) {
     await openEditor(page);
-    await appearanceTab(page);
-    await presetLabel(page, c.id).click();
+    await choosePreset(page, c.id);
     await page.getByRole("button", { name: /^Publish/ }).click();
     await expect(status(page)).toContainText("Published");
     const preview = await themedStyles(previewRoot(page));
@@ -346,7 +405,7 @@ test("preview and public page agree on computed styles for three different prese
 
 test("draft appearance stays private, discard restores the published one, and a stale tab gets a conflict", async ({ page, context }) => {
   await openEditor(page);
-  await appearanceTab(page);
+  await openDesignPanel(page, "Colors");
   await setColor(page, "Accent", "#7f1d1d");
   await saveDraft(page);
 
@@ -359,11 +418,12 @@ test("draft appearance stays private, discard restores the published one, and a 
   await page.getByRole("menuitem", { name: "Discard draft changes" }).click();
   await page.getByRole("button", { name: "Discard changes" }).click();
   await expect(status(page)).toContainText("Draft changes discarded");
+  await openDesignPanel(page, "Colors");
   await expect(field(page, "Accent")).toHaveValue("#9a3412");
 
   const other = await context.newPage();
   await openEditor(other);
-  await appearanceTab(other);
+  await openDesignPanel(other, "Colors");
   await setColor(other, "Accent", "#7c2d12");
   await saveDraft(other);
 
@@ -373,7 +433,7 @@ test("draft appearance stays private, discard restores the published one, and a 
   await page.getByRole("button", { name: "Reload latest version" }).click();
   await page.getByRole("button", { name: "Leave without saving" }).click();
   await page.locator("[data-hydrated]").waitFor();
-  await appearanceTab(page);
+  await openDesignPanel(page, "Colors");
   await expect(field(page, "Accent")).toHaveValue("#7c2d12");
   await other.close();
 });
@@ -443,10 +503,11 @@ test("stored themes the editor can't carry are read-only until replaced after co
   await page.getByRole("alertdialog").getByLabel("Start from").selectOption("glass");
   await page.getByRole("button", { name: "Replace appearance" }).click();
   await expect(status(page)).toContainText("Appearance replaced");
+  await openDesignPanel(page, "Theme");
   await expect(page.getByTestId("preset-glass")).toBeChecked();
   await page.reload();
   await page.locator("[data-hydrated]").waitFor();
-  await appearanceTab(page);
+  await openDesignPanel(page, "Theme");
   await expect(page.getByTestId("preset-glass")).toBeChecked();
 
   // An unreadable (newer) theme: the draft can be saved, publishing is blocked until replaced.
@@ -479,8 +540,7 @@ test("link descriptions render at the validated button text color, at least 4.5:
   await shop.locator('[id$="-description"]').fill("New arrivals every week");
 
   for (const preset of ["creator", "glass"]) {
-    await appearanceTab(page);
-    await presetLabel(page, preset).click();
+    await choosePreset(page, preset);
     await page.getByRole("button", { name: /^Publish/ }).click();
     await expect(status(page)).toContainText("Published");
 
@@ -527,15 +587,19 @@ test.describe("phone viewport", () => {
   test("the appearance editor and public page fit without horizontal scrolling", async ({ page }) => {
     const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     await openEditor(page);
-    await appearanceTab(page);
-    await field(page, "Gradient").check();
+    await openDesignPanel(page, "Theme");
     expect(await noOverflow()).toBe(true);
     const preset = presetLabel(page, "music");
     await preset.scrollIntoViewIfNeeded();
     await expect(preset).toBeInViewport({ ratio: 1 });
     await preset.tap();
     await expect(page.getByTestId("preset-music")).toBeChecked();
-    const angle = field(page, "Angle (degrees)");
+    for (const panel of ["Wallpaper", "Buttons", "Text", "Colors", "Layout", "Footer"] as const) {
+      await openDesignPanel(page, panel);
+      expect(await noOverflow(), panel).toBe(true);
+    }
+    await openDesignPanel(page, "Wallpaper");
+    const angle = page.getByRole("spinbutton", { name: "Angle" });
     await angle.scrollIntoViewIfNeeded();
     await expect(angle).toBeInViewport({ ratio: 1 });
     expect(await noOverflow()).toBe(true);
