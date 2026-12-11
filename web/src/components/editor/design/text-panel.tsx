@@ -41,12 +41,18 @@ function FontRow({ id, label, font, onOpen }: { id: string; label: string; font:
 }
 
 /** Text: the page font, an optional separate font for the name and headings, the text colors and size. */
-export function TextPanel({ list, theme, onBack }: PanelProps) {
+export function TextPanel({ list, theme, onBack, reveal }: PanelProps & { reveal: { path: string } | null }) {
   const { body, heading } = theme.font;
   // On while the heading differs, and while the owner has just switched it on with both still equal.
   const [asked, setAsked] = useState(false);
   const separate = asked || heading !== body;
   const [picking, setPicking] = useState<Picking>(null);
+  // A field to show (a refused save) closes the font list, so the field is on screen to take focus.
+  const [seen, setSeen] = useState(reveal);
+  if (reveal !== seen) {
+    setSeen(reveal);
+    if (reveal) setPicking(null);
+  }
   // Back from the font list lands on the row that opened it.
   const returnTo = useRef<string | null>(null);
   useEffect(() => {
@@ -55,6 +61,8 @@ export function TextPanel({ list, theme, onBack }: PanelProps) {
     returnTo.current = null;
   }, [picking]);
   const open = (which: Exclude<Picking, null>) => {
+    // The font list replaces the color fields; half-typed text in them would be lost.
+    if (list.holdUnfinished(["text.color", "text.title"])) return;
     returnTo.current = which === "body" ? "font-body-row" : "font-heading-row";
     setPicking(which);
   };

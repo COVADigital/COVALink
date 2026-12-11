@@ -149,6 +149,11 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
         return n;
       });
     },
+    holdUnfinished(paths: readonly string[]) {
+      const path = paths.find((p) => pending.has(p));
+      if (path) document.getElementById(themeFieldId(path))?.focus();
+      return path !== undefined;
+    },
     applyPreset(id: PresetId) {
       const bg = theme?.background;
       if (bg?.type === "image") setLastImage({ imageUrl: bg.imageUrl, overlayOpacity: bg.overlayOpacity ?? DEFAULT_OVERLAY });

@@ -113,7 +113,11 @@ export function WallpaperPanel({
                 { value: "custom", label: "Custom" },
                 { value: "premade", label: "Pre-made" },
               ]}
-              onChange={setGradientStyle}
+              onChange={(s) => {
+                // Pre-made replaces the custom fields; half-typed text in them would be lost.
+                if (s === "premade" && list.holdUnfinished(["background.color", "background.gradientTo", "background.gradientAngle"])) return;
+                setGradientStyle(s);
+              }}
             />
             {gradientStyle === "premade" ? (
               <>

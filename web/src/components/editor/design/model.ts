@@ -27,7 +27,7 @@ const COLOR_PATHS = ["background.color", "background.gradientTo", "text.color", 
 
 /** Whether `panel` already shows the field, so an error on it can stay where the person is. */
 export const panelHosts = (panel: DesignView, path: string) =>
-  panel !== "summary" && (panel === openFor(path) || (panel === "text" && path === "text.color") || (panel === "colors" && COLOR_PATHS.includes(path)));
+  panel !== "summary" && (panel === openFor(path) || (panel === "text" && (path === "text.color" || path === "text.title")) || (panel === "colors" && COLOR_PATHS.includes(path)));
 
 export const BACKGROUND_LABELS = { solid: "Fill", gradient: "Gradient", blur: "Blur", pattern: "Pattern", image: "Image" } as const;
 export const PATTERN_LABELS = { grid: "Grid", stripes: "Stripes", blobs: "Blobs", checker: "Checker" } as const;
@@ -79,6 +79,8 @@ export interface DesignList {
   missingImage: boolean;
   update(path: string, value: unknown): void;
   setPending(path: string, pending: boolean): void;
+  /** Focuses the first of `paths` holding unfinished text and returns true, so a view that would drop it stays. */
+  holdUnfinished(paths: readonly string[]): boolean;
   applyPreset(id: PresetId): void;
   shuffle(): void;
 }

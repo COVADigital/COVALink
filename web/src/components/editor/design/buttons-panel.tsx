@@ -85,7 +85,7 @@ export function ButtonsPanel({ list, theme, onBack }: PanelProps) {
             onChange={(v) => list.update("button.borderWidth", v)}
           />
         )}
-        {visibleButtonFields(variant).color && <ThemeColor list={list} path="button.color" label="Button color" value={button.color} />}
+        {visibleButtonFields(variant, button.color).color && <ThemeColor list={list} path="button.color" label="Button color" value={button.color} />}
         <ThemeColor list={list} path="button.textColor" label="Button text color" value={button.textColor} />
       </PanelCard>
     </PanelShell>

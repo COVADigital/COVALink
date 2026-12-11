@@ -30,8 +30,8 @@ describe("shuffleTheme", () => {
       const t = shuffleTheme(start, seeded(seed));
       expect(themeInputSchema.safeParse(t).success, `seed ${seed}`).toBe(true);
       expect(themeContrastIssues(t), `seed ${seed}`).toEqual([]);
-      // Nothing the Buttons panel hides for this style: shadows only on Solid, a width only on Outline.
-      if (t.button.variant !== "fill") expect(t.button.shadow, `seed ${seed}`).toBe("none");
+      // Nothing the Buttons panel hides for this style: no shadow on Outline, a width only on Outline and Glass.
+      if (t.button.variant === "outline") expect(t.button.shadow, `seed ${seed}`).toBe("none");
       if (t.button.variant === "fill") expect(t.button.borderWidth, `seed ${seed}`).toBe(0);
       if (t.button.variant === "outline") expect(t.button.borderWidth, `seed ${seed}`).toBeGreaterThanOrEqual(1);
       expect(["image", "blur"], `seed ${seed}`).not.toContain(t.background.type);

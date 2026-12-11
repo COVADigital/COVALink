@@ -735,13 +735,53 @@ describe("title color, blobs, animation, pre-made gradients, matching and button
     }
   });
 
+  it("scores a color whose luminance falls between a gradient's stops as having no contrast", () => {
+    for (const gradientType of ["linear", "radial"] as const) {
+      const t = { ...input(), background: { type: "gradient", color: "#000000", gradientTo: "#ffffff", gradientAngle: 90, gradientType }, text: { ...input().text, color: "#757575" } } as unknown as ThemeInput;
+      // #757575 clears 4.5:1 against both ends, but the gradient passes through the same gray.
+      expect(contrastRatio("#757575", "#000000")).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#757575", "#ffffff")).toBeGreaterThanOrEqual(4.5);
+      expect(themeContrastIssues(t).find((i) => i.field === "text.color")?.ratio).toBe(1);
+    }
+    const outside = { ...input(), background: { type: "gradient", color: "#ffffff", gradientTo: "#e5e7eb", gradientAngle: 90 }, text: { ...input().text, color: "#111111" } } as unknown as ThemeInput;
+    expect(themeContrastIssues(outside).find((i) => i.field === "text.color")).toBeUndefined();
+  });
+
+  it("every pre-made gradient, with or without grain, can be matched to readable colors for every button style", async () => {
+    const { matchThemeToBackground } = await import("@/features/themes/match");
+    const { PREMADE_GRADIENTS } = await import("@/features/themes/gradients");
+    const failing: string[] = [];
+    for (const g of PREMADE_GRADIENTS) {
+      for (const noise of [false, true]) {
+        for (const variant of ["fill", "outline", "glass"] as const) {
+          const { id, label, ...colors } = g;
+          void label;
+          const background = { type: "gradient", ...colors, ...(noise ? { noise: true } : {}) };
+          const button = { ...input().button, variant, ...(variant === "glass" ? { color: "#ffffff" } : {}) };
+          const out = matchThemeToBackground({ ...input(), background, button } as unknown as ThemeInput);
+          if (themeContrastIssues(out).length) failing.push(`${id} noise=${noise} ${variant}`);
+        }
+      }
+    }
+    expect(failing).toEqual([]);
+  });
+
+  it("keeps Back on the Text panel when its title color is unfinished", async () => {
+    const { panelHosts } = await import("@/components/editor/design/model");
+    expect(panelHosts("text", "text.title")).toBe(true);
+    expect(panelHosts("text", "text.color")).toBe(true);
+    expect(panelHosts("text", "text.muted")).toBe(false);
+  });
+
   it("hides the button rows the reference hides and keeps hidden settings from changing the page", async () => {
     const { visibleButtonFields, buttonForVariant } = await import("@/features/themes/buttons");
     expect(visibleButtonFields("fill")).toMatchObject({ color: true, shadow: true });
     expect(visibleButtonFields("outline")).toMatchObject({ color: true, shadow: false });
-    expect(visibleButtonFields("glass")).toMatchObject({ color: false, shadow: false });
+    // Glass draws its shadow, so the row shows; its tint row shows only for a tint other than the default white.
+    expect(visibleButtonFields("glass")).toMatchObject({ color: false, shadow: true });
+    expect(visibleButtonFields("glass", "#1e293b")).toMatchObject({ color: true, shadow: true });
     const strong = { ...input().button, variant: "fill" as const, shadow: "strong" as const, color: "#336699" };
-    expect(buttonForVariant(strong, "glass")).toMatchObject({ variant: "glass", shadow: "none", color: "#ffffff" });
+    expect(buttonForVariant(strong, "glass")).toMatchObject({ variant: "glass", shadow: "strong", color: "#ffffff" });
     expect(buttonForVariant(strong, "outline")).toMatchObject({ variant: "outline", shadow: "none", color: "#336699" });
     expect(buttonForVariant({ ...strong, borderWidth: 0 }, "fill")).toEqual({ ...strong, borderWidth: 0 });
     // Border thickness only shows for Outline: leaving it resets the width (a glass edge is 1 px).

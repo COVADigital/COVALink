@@ -5,6 +5,8 @@
  * Blending model (matches `themeToStyle`):
  * - The page background is every gradient stop (or the solid color); a
  *   button or text can sit over any part of a gradient, so the worst stop wins.
+ *   Between its stops a gradient passes through every luminance in between,
+ *   so, as over an image, a color whose luminance falls in that range is scored 1:1.
  * - `fill`/`soft` buttons are opaque `button.color`.
  * - `outline` buttons are transparent: their text sits on the page stop.
  * - `glass` buttons are `button.color` at 16% alpha over the page stop. The
@@ -146,14 +148,15 @@ const fmt = (n: number) => (Math.floor(n * 100) / 100).toFixed(2);
 export function themeContrastIssues(theme: ContrastTheme): ContrastIssue[] {
   const stops = backgroundStops(theme);
   const image = usesImageRule(theme.background);
+  // An image, and a gradient between its stops, take every luminance between the extremes.
+  const continuous = image || theme.background.type === "gradient";
   const worst = (fg: (stop: string) => [string, string]) => {
     const pairs = stops.map(fg);
     const ratio = Math.min(...pairs.map(([f, s]) => contrastRatio(f, s)));
-    if (!image) return ratio;
-    // Over an image the surface takes every value between the two extremes.
-    const [lo, hi] = [relativeLuminance(pairs[0][1]), relativeLuminance(pairs[1][1])].sort((a, b) => a - b);
+    if (!continuous) return ratio;
+    const surfaces = pairs.map(([, s]) => relativeLuminance(s));
     const l = relativeLuminance(pairs[0][0]);
-    return l >= lo && l <= hi ? 1 : ratio;
+    return l >= Math.min(...surfaces) && l <= Math.max(...surfaces) ? 1 : ratio;
   };
   const checks: [ContrastField, number, number][] = [
     ["text.color", worst((s) => [theme.text.color, s]), TEXT_CONTRAST],

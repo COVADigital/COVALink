@@ -50,13 +50,13 @@ export function DesignPanel({
   pending: ReadonlySet<string>;
 }) {
   const [view, setView] = useState<DesignView>("summary");
+  // The row to focus once the summary is back on screen.
+  const returnTo = useRef<PanelId | null>(null);
   const [seen, setSeen] = useState(reveal);
   if (reveal !== seen) {
     setSeen(reveal);
     if (reveal) setView(!theme ? "footer" : panelHosts(view, reveal.path) ? view : openFor(reveal.path));
   }
-  // The row to focus once the summary is back on screen.
-  const returnTo = useRef<PanelId | null>(null);
   useEffect(() => {
     if (view !== "summary" || !returnTo.current) return;
     document.getElementById(rowId(returnTo.current))?.focus();
@@ -69,9 +69,13 @@ export function DesignPanel({
   }
   function back() {
     // Half-typed text lives only in its field: stay and point at it rather than drop it unseen.
-    const unfinished = [...pending].find((k) => k !== "background.imageUrl" && view !== "summary" && panelHosts(view, k));
+    const unfinished = [...pending].find((k) => k !== "background.imageUrl" && panelHosts(view, k));
     if (unfinished) document.getElementById(themeFieldId(unfinished))?.focus();
-    else setView("summary");
+    else {
+      // Back lands on the row of the panel it leaves, however that panel was opened.
+      if (view !== "summary") returnTo.current = view;
+      setView("summary");
+    }
   }
 
   // Panels with something to fix are marked in words on their row.
@@ -97,7 +101,7 @@ export function DesignPanel({
         <WallpaperPanel {...panel} media={media} selectedInEditor={selectedInEditor} disabled={disabled} avatarUploaded={avatarUploaded} />
       )}
       {shown === "buttons" && <ButtonsPanel {...panel} />}
-      {shown === "text" && <TextPanel {...panel} />}
+      {shown === "text" && <TextPanel {...panel} reveal={reveal} />}
       {shown === "colors" && <ColorsPanel {...panel} />}
       {shown === "layout" && <LayoutPanel {...panel} />}
       {shown === "footer" && <FooterPanel showBranding={showBranding} onChange={onShowBranding} onBack={back} />}

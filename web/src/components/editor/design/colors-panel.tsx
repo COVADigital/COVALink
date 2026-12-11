@@ -14,7 +14,7 @@ export function ColorsPanel({ list, theme, onBack }: PanelProps) {
       <PanelCard className="gap-4">
         <ThemeColor list={list} path="background.color" label={bg.type === "gradient" ? "Background start" : "Background"} value={bg.color} />
         {bg.type === "gradient" && <ThemeColor list={list} path="background.gradientTo" label="Background end" value={bg.gradientTo} />}
-        {visibleButtonFields(variant).color && <ThemeColor list={list} path="button.color" label="Buttons" value={theme.button.color} />}
+        {visibleButtonFields(variant, theme.button.color).color && <ThemeColor list={list} path="button.color" label="Buttons" value={theme.button.color} />}
         <ThemeColor list={list} path="button.textColor" label="Button text" value={theme.button.textColor} />
         <ThemeColor list={list} path="text.color" label="Page text" value={theme.text.color} />
         <ThemeColor list={list} path="text.muted" label="Muted text" value={theme.text.muted} />

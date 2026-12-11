@@ -308,6 +308,20 @@ test("keyboard: the tabs, preset radios and reset work from the keyboard with vi
   await expect(field(page, "Page text")).toBeFocused();
 });
 
+test("opening the font list or Back keeps a half-typed title color in place", async ({ page }) => {
+  await openEditor(page);
+  await openDesignPanel(page, "Text");
+  await field(page, "Title color").fill("#12");
+  await page.locator("#font-body-row").click();
+  await expect(field(page, "Title color")).toBeFocused();
+  await expect(field(page, "Title color")).toHaveValue("#12");
+  await page.getByRole("button", { name: "Back to Design" }).click();
+  await expect(field(page, "Title color")).toBeFocused();
+  await field(page, "Title color").fill("#123456");
+  await page.getByRole("button", { name: "Back to Design" }).click();
+  await expect(page.locator("#design-row-text")).toBeFocused();
+});
+
 test("warns about low contrast, saves the draft, but the server refuses to publish it", async ({ page }) => {
   await openEditor(page);
   await choosePreset(page, "minimal");
