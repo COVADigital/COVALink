@@ -308,6 +308,25 @@ test("keyboard: the tabs, preset radios and reset work from the keyboard with vi
   await expect(field(page, "Page text")).toBeFocused();
 });
 
+test("an animated wallpaper has a pause control, hidden for reduced motion", async ({ page }) => {
+  await openEditor(page);
+  await appearanceTab(page);
+  await openDesignPanel(page, "Wallpaper");
+  await choice(page, "Wallpaper style", "Gradient").click();
+  await page.locator("#theme-background-animate").filter({ visible: true }).click();
+  const root = previewRoot(page);
+  const pause = root.getByLabel("Pause background animation");
+  await expect(pause).toBeVisible();
+  const playState = () => root.evaluate((el) => getComputedStyle(el).animationPlayState);
+  expect(await playState()).toBe("running");
+  await pause.check();
+  expect(await playState()).toBe("paused");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(pause).toBeHidden();
+  expect(await root.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+});
+
 test("opening the font list or Back keeps a half-typed title color in place", async ({ page }) => {
   await openEditor(page);
   await openDesignPanel(page, "Text");

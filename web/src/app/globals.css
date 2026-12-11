@@ -307,9 +307,29 @@
   .pp-root[data-animate] {
     background-size: var(--pp-bg-size);
   }
+  .pp-motion {
+    display: none;
+    align-self: center;
+    align-items: center;
+    min-height: 24px;
+    gap: 0.5em;
+    margin-top: 1rem;
+    font-size: 0.75em;
+    color: var(--pp-muted, #52525b);
+    cursor: pointer;
+  }
+  .pp-motion-input {
+    accent-color: var(--pp-accent, #18181b);
+  }
   @media (prefers-reduced-motion: no-preference) {
     .pp-root[data-animate] {
       animation: pp-drift 24s ease-in-out infinite alternate;
+    }
+    .pp-root[data-animate] .pp-motion {
+      display: inline-flex;
+    }
+    .pp-root[data-animate]:has(.pp-motion-input:checked) {
+      animation-play-state: paused;
     }
   }
   @keyframes pp-drift {

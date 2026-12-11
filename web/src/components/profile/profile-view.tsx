@@ -83,9 +83,10 @@ export function ProfileView({
   const Root = mode === "public" ? "main" : "div";
   // A blur background draws the avatar, only when it is an uploaded image (an external address never reaches CSS).
   const blurImage = document.theme.background.type === "blur" && isMediaUrl(document.header.avatarUrl) ? document.header.avatarUrl : undefined;
+  const animate = document.theme.background.type === "gradient" && document.theme.background.animate;
   return (
     <div className="pp-root" data-mode={mode} data-blur={blurImage ? "" : undefined}
-      data-animate={document.theme.background.type === "gradient" && document.theme.background.animate ? "" : undefined} style={themeToStyle(document.theme, { blurImage })}>
+      data-animate={animate ? "" : undefined} style={themeToStyle(document.theme, { blurImage })}>
       <Root className="pp-container">
         <ProfileHeader header={document.header} verified={verified} nameAs={mode === "public" ? "h1" : "p"} />
         {intro}
@@ -104,6 +105,13 @@ export function ProfileView({
           <footer className="pp-footer">
             <span>Made with COVALink</span>
           </footer>
+        )}
+        {animate && (
+          // Lets visitors stop the moving background (CSS shows it only when the background moves).
+          <label className="pp-motion">
+            <input type="checkbox" className="pp-motion-input" />
+            Pause background animation
+          </label>
         )}
       </Root>
     </div>

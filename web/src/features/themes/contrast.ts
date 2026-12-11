@@ -3,10 +3,11 @@
  * the editor shows the warnings live and the server enforces them on publish.
  *
  * Blending model (matches `themeToStyle`):
- * - The page background is every gradient stop (or the solid color); a
- *   button or text can sit over any part of a gradient, so the worst stop wins.
- *   Between its stops a gradient passes through every luminance in between,
- *   so, as over an image, a color whose luminance falls in that range is scored 1:1.
+ * - The page background is the solid color, or every color a gradient paints
+ *   along its sRGB blend (which can pass darker or brighter than both ends); a
+ *   button or text can sit over any part of it, so the worst color wins, and,
+ *   as over an image, a color whose luminance falls within the gradient's range
+ *   is scored 1:1.
  * - `fill`/`soft` buttons are opaque `button.color`.
  * - `outline` buttons are transparent: their text sits on the page stop.
  * - `glass` buttons are `button.color` at 16% alpha over the page stop. The
@@ -109,7 +110,25 @@ export function backgroundStops(theme: ContrastTheme): string[] {
   if (usesImageRule(bg)) return imageExtremes(bg.overlayOpacity ?? 0);
   if (bg.type === "pattern") return [bg.color, patternInk(bg.color)];
   if (bg.type !== "gradient") return [bg.color];
-  const stops = [bg.color, bg.gradientTo];
+  // The page blends hex stops in sRGB, which can pass darker or brighter than both ends (red to green dips to brown),
+  // so take every color it can paint: the color at each point where a channel rounds to its next value, and between them.
+  // Points are exact fractions [p, q] (q > 0) so channels that round at the same point aren't split by float error.
+  const [from, to] = [channels(bg.color), channels(bg.gradientTo)];
+  const at = ([p, q]: [number, number]) =>
+    `#${from.map((a, i) => Math.floor((2 * (a * q + (to[i] - a) * p) + q) / (2 * q)).toString(16).padStart(2, "0")).join("")}`;
+  const cuts: [number, number][] = [[0, 1], [1, 1]];
+  from.forEach((a, i) => {
+    const d = to[i] - a;
+    // Channel i reaches v + 0.5 at t = (2v + 1 - 2a) / 2d.
+    for (let v = Math.min(a, to[i]); v < Math.max(a, to[i]); v++) cuts.push(d > 0 ? [2 * v + 1 - 2 * a, 2 * d] : [2 * a - 2 * v - 1, -2 * d]);
+  });
+  cuts.sort(([p1, q1], [p2, q2]) => p1 * q2 - p2 * q1);
+  const painted = cuts.flatMap(([p, q], i) => {
+    if (i === 0) return [at([p, q])];
+    const [pp, pq] = cuts[i - 1];
+    return [at([pp * q + p * pq, 2 * pq * q]), at([p, q])];
+  });
+  const stops = [...new Set(painted)];
   return bg.noise ? stops.flatMap((s) => [blend("#000000", s, NOISE_ALPHA), blend("#ffffff", s, NOISE_ALPHA)]) : stops;
 }
 
@@ -148,7 +167,7 @@ const fmt = (n: number) => (Math.floor(n * 100) / 100).toFixed(2);
 export function themeContrastIssues(theme: ContrastTheme): ContrastIssue[] {
   const stops = backgroundStops(theme);
   const image = usesImageRule(theme.background);
-  // An image, and a gradient between its stops, take every luminance between the extremes.
+  // An image, and a gradient, take every luminance between their extremes.
   const continuous = image || theme.background.type === "gradient";
   const worst = (fg: (stop: string) => [string, string]) => {
     const pairs = stops.map(fg);

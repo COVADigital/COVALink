@@ -309,7 +309,8 @@ describe("contrast (WCAG 2.x)", () => {
   });
 
   it("checks every gradient stop and reports the worst", () => {
-    expect(backgroundStops(theme({ type: "gradient", bg: "#ffffff", to: "#000000" }))).toEqual(["#ffffff", "#000000"]);
+    const sampled = backgroundStops(theme({ type: "gradient", bg: "#ffffff", to: "#000000" }));
+    expect([sampled[0], sampled.at(-1)]).toEqual(["#ffffff", "#000000"]);
     expect(backgroundStops(theme({ type: "solid", to: "#000000" }))).toEqual(["#ffffff"]);
     const issues = themeContrastIssues(theme({ type: "gradient", to: "#000000" }));
     expect(issues.map((i) => i.field)).toEqual(expect.arrayContaining(["text.color", "text.muted"]));
@@ -661,14 +662,49 @@ describe("contrast: pattern, grain and blur backgrounds", () => {
 
   it("scores grain as each stop darkened and lightened by the grain's alpha, for radial gradients too", () => {
     const t = theme({ type: "gradient", color: "#808080", gradientTo: "#202020", noise: true });
-    expect(backgroundStops(t)).toEqual([
+    expect([...backgroundStops(t).slice(0, 2), ...backgroundStops(t).slice(-2)]).toEqual([
       blend("#000000", "#808080", NOISE_ALPHA),
       blend("#ffffff", "#808080", NOISE_ALPHA),
       blend("#000000", "#202020", NOISE_ALPHA),
       blend("#ffffff", "#202020", NOISE_ALPHA),
     ]);
     expect(backgroundStops({ ...t, background: { ...t.background, gradientType: "radial" } })).toEqual(backgroundStops(t));
-    expect(backgroundStops(theme({ type: "gradient", color: "#808080", gradientTo: "#202020" }))).toEqual(["#808080", "#202020"]);
+    const plain = backgroundStops(theme({ type: "gradient", color: "#808080", gradientTo: "#202020" }));
+    expect([plain[0], plain.at(-1)]).toEqual(["#808080", "#202020"]);
+    expect(backgroundStops(t)).toHaveLength(plain.length * 2);
+  });
+
+  it("scores a gradient's middle, which in sRGB can be darker than both ends", () => {
+    // Black clears 4.5:1 on #ff0000 and on #009400, but not on the brown between them.
+    expect(contrastRatio("#000000", "#ff0000")).toBeGreaterThan(4.5);
+    expect(contrastRatio("#000000", "#009400")).toBeGreaterThan(4.5);
+    const t = theme({ type: "gradient", color: "#ff0000", gradientTo: "#009400" }, { text: "#000000", muted: "#000000" });
+    const issue = themeContrastIssues(t).find((i) => i.field === "text.color");
+    expect(issue?.ratio).toBeLessThan(3.5);
+    // A dip just under the threshold, which evenly spaced samples miss.
+    const near = theme({ type: "gradient", color: "#a7de1d", gradientTo: "#cf04df" }, { text: "#010101", muted: "#010101" });
+    expect(themeContrastIssues(near).find((i) => i.field === "text.color")?.ratio).toBeLessThan(4.5);
+  });
+
+  it("lists exactly the colors a gradient paints, including where two channels round at once", () => {
+    // Every color of the blend, by exact scan: t = k / 2^20 (finer than any span: distinct rounding points are >= 1 / 510^2 apart) plus each rounding point.
+    const oracle = (from: string, to: string) => {
+      const ch = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+      const [a, b] = [ch(from), ch(to)];
+      const out = new Set<string>();
+      const add = (p: number, q: number) =>
+        out.add(`#${a.map((x, i) => Math.floor((2 * (x * q + (b[i] - x) * p) + q) / (2 * q)).toString(16).padStart(2, "0")).join("")}`);
+      for (let i = 0; i < 3; i++) for (let v = 0; v < 255; v++) if (b[i] !== a[i]) { const p = 2 * v + 1 - 2 * a[i], q = 2 * (b[i] - a[i]); if (p / q >= 0 && p / q <= 1) add(q > 0 ? p : -p, Math.abs(q)); }
+      for (let k = 0; k <= 2 ** 20; k++) add(k, 2 ** 20);
+      return out;
+    };
+    for (const [from, to] of [["#000300", "#030000"], ["#030400", "#000100"], ["#a7de1d", "#cf04df"], ["#ff0000", "#009400"], ["#123456", "#123456"]]) {
+      const stops = backgroundStops(theme({ type: "gradient", color: from, gradientTo: to }));
+      expect(stops[0]).toBe(from);
+      expect(new Set(stops)).toEqual(oracle(from, to));
+    }
+    expect(backgroundStops(theme({ type: "gradient", color: "#000300", gradientTo: "#030000" }))).toContain("#030100");
+    expect(backgroundStops(theme({ type: "gradient", color: "#030400", gradientTo: "#000100" }))).not.toContain("#000200");
   });
 
   it("scores a blur by the image rule whether or not there is an avatar, as a function of the theme alone", () => {
