@@ -317,6 +317,22 @@ describe("contrast enforcement (server)", () => {
     expect(err?.fieldErrors).toHaveProperty(["theme.text.color"]);
   });
 
+  it("a published theme that fails a later check can be republished unchanged; changing it must pass", async () => {
+    const id = await createFor(alice, "alice");
+    // Black text on red to green: the ends pass, the brown between them doesn't.
+    const input: ThemeInput = { ...neon(), preset: "custom", background: { ...neon().background, type: "gradient", color: "#ff0000", gradientTo: "#009400" }, text: { color: "#000000", muted: "#000000" } };
+    const old = canonicalTheme(input);
+    await seed(id, old, old);
+    await save(alice, id, 1, { header: { displayName: "Alice", bio: "A content-only edit" } });
+    expect((await svc.publishProfile(alice, id, { expectedRevision: 2 })).revision).toBe(2);
+    // Save-and-publish sending the same theme back, with a cleared title color, is unchanged too.
+    const resent = { ...input, text: { ...input.text, title: undefined } };
+    expect((await svc.publishProfile(alice, id, { expectedRevision: 2, patch: { ...header, theme: resent } })).revision).toBe(3);
+
+    await save(alice, id, 3, { theme: { ...input, accent: "#111111" } });
+    expect(await code(svc.publishProfile(alice, id, { expectedRevision: 4 }))).toBe("VALIDATION");
+  });
+
   it("a page already published with colors that fail a later check stays online", async () => {
     const id = await createFor(alice, "alice");
     await seed(id, LEGACY, { ...LEGACY, text: { color: "#fafafa", muted: "#fafafa" } });

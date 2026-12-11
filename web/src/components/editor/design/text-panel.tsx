@@ -2,10 +2,11 @@
 
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { FONT_LABELS, FONT_STACKS } from "@/features/themes/css";
 import { FONT_IDS, SCALES, type FontId } from "@/features/themes/schema";
 import { ChoiceGroup, PANEL_ROW } from "./choice-tiles";
-import { SwitchRow, ThemeColor } from "./fields";
+import { SwitchRow, ThemeColor, themeFieldId } from "./fields";
 import { SCALE_LABELS, type PanelProps } from "./model";
 import { PanelCard, PanelShell } from "./panel-shell";
 
@@ -108,6 +109,21 @@ export function TextPanel({ list, theme, onBack, reveal }: PanelProps & { reveal
         />
         {separate && <FontRow id="font-heading-row" label="Title font" font={heading} onOpen={() => open("heading")} />}
         <ThemeColor list={list} path="text.title" label="Title color" value={theme.text.title ?? theme.text.color} />
+        {theme.text.title !== undefined && (
+          <Button
+            type="button"
+            variant="outline"
+            className="justify-self-start rounded-full"
+            onClick={() => {
+              list.setPending("text.title", false);
+              list.update("text.title", undefined);
+              // This button goes away; keep keyboard focus on the field it reset.
+              document.getElementById(themeFieldId("text.title"))?.focus();
+            }}
+          >
+            Use page text color
+          </Button>
+        )}
         <ChoiceGroup
           legend="Text size"
           name="font-scale"

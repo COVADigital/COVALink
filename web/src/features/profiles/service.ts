@@ -1,4 +1,5 @@
 import "server-only";
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, count, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
@@ -406,10 +407,14 @@ function storedDocument(storedDraft: unknown): MergedDraft {
 /**
  * Publishing needs a readable theme with enough contrast. Saving a
  * draft doesn't, and pages already published stay online whatever their
- * stored colors.
+ * stored colors. A theme published before a stricter check can be published
+ * again unchanged, so a content-only edit is never blocked by it; any change
+ * to the theme must pass.
  */
-function assertPublishable(m: MergedDraft) {
+function assertPublishable(m: MergedDraft, published: unknown) {
   if (m.theme.status === "invalid") throw new AppError(THEME_UNREADABLE_MESSAGE, "VALIDATION");
+  // Compared as stored JSON, so a cleared optional key (`title: undefined`) matches its absence.
+  if (published && isDeepStrictEqual(JSON.parse(JSON.stringify(m.write.theme ?? null)), asObject(published).theme ?? null)) return;
   const issues = themeContrastIssues(m.theme.theme);
   if (issues.length) throw new AppError(CONTRAST_MESSAGE, "VALIDATION", contrastFieldErrors(issues));
 }
@@ -498,7 +503,7 @@ export async function publishProfile(ownerId: string, profileId: string, input: 
     const merged = patch
       ? mergePatch(row.draft, row.published, patch, await lockImageSizes(tx, ownerId, imageSources(patch)))
       : storedDocument(row.draft);
-    assertPublishable(merged);
+    assertPublishable(merged, row.published);
     await assertMediaReferences(tx, ownerId, merged.write);
     const { doc, write, theme } = merged;
     const revision = patch ? row.draftRevision + 1 : row.draftRevision;

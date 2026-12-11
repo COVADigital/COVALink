@@ -339,6 +339,16 @@ test("opening the font list or Back keeps a half-typed title color in place", as
   await field(page, "Title color").fill("#123456");
   await page.getByRole("button", { name: "Back to Design" }).click();
   await expect(page.locator("#design-row-text")).toBeFocused();
+
+  // The title color can follow the page text again on its own.
+  await openDesignPanel(page, "Text");
+  const reset = page.getByRole("button", { name: "Use page text color" }).filter({ visible: true });
+  await reset.focus();
+  await page.keyboard.press("Enter");
+  await expect(reset).toHaveCount(0);
+  await expect(field(page, "Title color")).toBeFocused();
+  await field(page, "Page text color").fill("#334155");
+  await expect(field(page, "Title color")).toHaveValue("#334155");
 });
 
 test("warns about low contrast, saves the draft, but the server refuses to publish it", async ({ page }) => {
