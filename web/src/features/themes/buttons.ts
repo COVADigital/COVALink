@@ -15,8 +15,8 @@ export function visibleButtonFields(variant: Variant) {
  */
 /** Resets what the new style's panel hides, so no setting is left that the person can't see or edit. */
 export function buttonForVariant(button: Button, variant: Variant): Button {
-  // Border thickness is only editable for Outline; a glass edge is always 1 px, as in the glass presets.
-  const borderWidth = variant === "outline" ? button.borderWidth : variant === "glass" ? 1 : 0;
+  // Border thickness is only editable for Outline (at least 1 px, as it renders); a glass edge is always 1 px, as in the glass presets.
+  const borderWidth = variant === "outline" ? Math.max(1, button.borderWidth) : variant === "glass" ? 1 : 0;
   if (variant === "fill" || variant === "soft") return { ...button, variant, borderWidth };
   return { ...button, variant, borderWidth, shadow: "none", ...(variant === "glass" ? { color: "#ffffff" } : {}) };
 }

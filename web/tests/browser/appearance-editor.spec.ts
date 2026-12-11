@@ -299,6 +299,10 @@ test("keyboard: the tabs, preset radios and reset work from the keyboard with vi
   await field(page, "Page text").fill("#12");
   await expect(page.locator("#theme-text-color-error")).toHaveText("Use a 6-digit hex color like #1a2b3c");
   await expect(field(page, "Page text")).toHaveAttribute("aria-describedby", /theme-text-color-error/);
+  // Going back keeps the half-typed text: the panel stays open and points at it.
+  await page.getByRole("button", { name: "Back to Design" }).click();
+  await expect(field(page, "Page text")).toBeFocused();
+  await expect(field(page, "Page text")).toHaveValue("#12");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Some appearance settings need attention" })).toBeVisible();
   await expect(field(page, "Page text")).toBeFocused();

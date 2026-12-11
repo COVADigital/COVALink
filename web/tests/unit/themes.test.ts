@@ -749,6 +749,7 @@ describe("title color, blobs, animation, pre-made gradients, matching and button
     expect(buttonForVariant(thick, "outline").borderWidth).toBe(3);
     expect(buttonForVariant(thick, "fill").borderWidth).toBe(0);
     expect(buttonForVariant(thick, "glass").borderWidth).toBe(1);
+    expect(buttonForVariant({ ...strong, borderWidth: 0 }, "outline").borderWidth).toBe(1);
   });
 
   it("matching recolors for any background that one text color can serve (500 random ones) and touches nothing else", async () => {
@@ -768,7 +769,7 @@ describe("title color, blobs, animation, pre-made gradients, matching and button
       if (kind === "pattern") background.pattern = PATTERNS[i % PATTERNS.length];
       if (kind === "blur") background.overlayOpacity = 0.6 + Math.floor(rnd() * 7) / 20;
       const variant = (["fill", "outline", "glass", "soft"] as const)[i % 4];
-      const start = { ...input(), background, button: { ...input().button, variant }, text: { ...input().text, color: "#808080", muted: "#808080", title: "#808080" }, accent: "#808080" } as unknown as ThemeInput;
+      const start = { ...input(), background, button: { ...input().button, variant, ...(variant === "glass" ? { color: "#ffffff" } : {}) }, text: { ...input().text, color: "#808080", muted: "#808080", title: "#808080" }, accent: "#808080" } as unknown as ThemeInput;
       const out = matchThemeToBackground(start);
       expect(themeContrastIssues(out), JSON.stringify(background) + variant).toEqual([]);
       expect(themeInputSchema.safeParse(out).success).toBe(true);
@@ -776,6 +777,7 @@ describe("title color, blobs, animation, pre-made gradients, matching and button
         background: start.background, font: start.font, layout: start.layout, avatar: start.avatar, preset: start.preset,
       });
       expect(out.button.variant).toBe(variant);
+      if (variant === "glass") expect(out.button.color).toBe("#ffffff"); // the hidden tint is left as set
     }
   });
 });

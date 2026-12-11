@@ -28,7 +28,8 @@ export function matchThemeToBackground(theme: ThemeInput): ThemeInput {
             ...theme,
             text: { ...theme.text, color: text, muted: blend(text, stops[0], muted), ...(theme.text.title === undefined ? {} : { title: text }) },
             accent: blend(text, stops[0], accent),
-            button: { ...theme.button, color: text, textColor: solid ? onButton : text },
+            // The glass tint is hidden in the panels, so matching leaves it as set.
+            button: { ...theme.button, color: theme.button.variant === "glass" ? theme.button.color : text, textColor: solid ? onButton : text },
           };
           const issues = themeContrastIssues(next).length;
           if (issues === 0) return next;

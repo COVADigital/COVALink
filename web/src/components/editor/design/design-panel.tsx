@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MediaLibraryState } from "@/components/editor/media-picker";
 import type { ThemeInput } from "@/features/themes/schema";
 import { ButtonsPanel } from "./buttons-panel";
+import { themeFieldId } from "./fields";
 import { ColorsPanel } from "./colors-panel";
 import { FooterPanel } from "./footer-panel";
 import { LayoutPanel } from "./layout-panel";
@@ -66,7 +67,12 @@ export function DesignPanel({
     returnTo.current = panel;
     setView(panel);
   }
-  const back = () => setView("summary");
+  function back() {
+    // Half-typed text lives only in its field: stay and point at it rather than drop it unseen.
+    const unfinished = [...pending].find((k) => k !== "background.imageUrl" && view !== "summary" && panelHosts(view, k));
+    if (unfinished) document.getElementById(themeFieldId(unfinished))?.focus();
+    else setView("summary");
+  }
 
   // Panels with something to fix are marked in words on their row.
   const problems: Partial<Record<PanelId, string>> = {};
