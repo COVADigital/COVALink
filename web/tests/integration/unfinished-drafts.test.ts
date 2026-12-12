@@ -138,6 +138,33 @@ describe("saving an unfinished draft", () => {
   });
 });
 
+describe("the footer flag in an unfinished draft", () => {
+  it("is kept with the unfinished draft, survives a later save that leaves it out, and is published once the problems are fixed", async () => {
+    const saved = await save(alice, 0, patch("Alice", { showBranding: false, blocks: [L(1, "")] }));
+    expect(saved.needsAttention).not.toBeNull();
+    expect((await svc.getOwnedProfile(alice, id)).incomplete?.showBranding).toBe(false);
+    // The stored (last valid) draft still has the default; only the unfinished copy carries the flag.
+    expect(((await stored()).draft.settings as { showBranding: boolean }).showBranding).toBe(true);
+
+    await save(alice, 1, patch("Alice Renamed"));
+    expect((await svc.getOwnedProfile(alice, id)).incomplete?.showBranding).toBe(false);
+
+    // Fixing the block (the patch omits the flag) publishes with the kept flag.
+    await publish(alice, 2, patch("Alice Renamed", { blocks: [L(1)] }));
+    expect(((await stored()).published?.settings as { showBranding: boolean }).showBranding).toBe(false);
+    expect(await publicHtml()).not.toContain("Made with COVALink");
+    expect((await svc.getOwnedProfile(alice, id)).incomplete).toBeNull();
+  });
+
+  it("is published from the kept draft when publishing without a patch", async () => {
+    await save(alice, 0, patch("Alice", { showBranding: false, blocks: [L(1, "")] }));
+    await save(alice, 1, patch("Alice", { blocks: [L(1)] }));
+    expect(((await stored()).draft.settings as { showBranding: boolean }).showBranding).toBe(false);
+    await publish(alice, 2);
+    expect(((await stored()).published?.settings as { showBranding: boolean }).showBranding).toBe(false);
+  });
+});
+
 describe("publishing stays strict", () => {
   it("refuses an unfinished draft on the server, with or without a patch, and changes nothing", async () => {
     await publish(alice, 0, patch("Alice", { blocks: [L(1)] }));

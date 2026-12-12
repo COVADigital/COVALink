@@ -12,14 +12,36 @@ import { isPresetId, storedThemeSchema, THEME_VERSION, type PresetId, type Theme
 export function canonicalTheme(input: ThemeInput): ThemeConfig {
   const { background: bg } = input;
   const base = { color: bg.color, gradientTo: bg.gradientTo, gradientAngle: bg.gradientAngle };
+  let background: ThemeConfig["background"];
+  switch (bg.type) {
+    // An image background keeps its media URL (when chosen) and overlay; a blur keeps the overlay only; others get overlay 0.
+    case "image":
+      background = { type: "image", ...base, ...(bg.imageUrl !== undefined ? { imageUrl: bg.imageUrl } : {}), overlayOpacity: bg.overlayOpacity ?? 0 };
+      break;
+    case "blur":
+      background = { type: "blur", ...base, overlayOpacity: bg.overlayOpacity ?? 0 };
+      break;
+    case "pattern":
+      background = { type: "pattern", ...base, ...(bg.pattern ? { pattern: bg.pattern } : {}), overlayOpacity: 0 };
+      break;
+    case "gradient":
+      // Options are stored only when they differ from the default, so older themes read back byte for byte.
+      background = {
+        type: "gradient",
+        ...base,
+        ...(bg.gradientType === "radial" ? { gradientType: "radial" as const } : {}),
+        ...(bg.noise ? { noise: true } : {}),
+        ...(bg.animate ? { animate: true } : {}),
+        overlayOpacity: 0,
+      };
+      break;
+    default:
+      background = { type: "solid", ...base, overlayOpacity: 0 };
+  }
   return {
     version: THEME_VERSION,
     preset: input.preset,
-    // An image background keeps its media URL (when chosen) and overlay; others get overlay 0 and no image.
-    background:
-      bg.type === "image"
-        ? { type: "image", ...base, ...(bg.imageUrl !== undefined ? { imageUrl: bg.imageUrl } : {}), overlayOpacity: bg.overlayOpacity ?? 0 }
-        : { type: bg.type, ...base, overlayOpacity: 0 },
+    background,
     text: { ...input.text },
     accent: input.accent,
     button: { ...input.button },
@@ -41,12 +63,20 @@ export const DEFAULT_THEME: ThemeConfig = presetTheme("minimal");
 export function toThemeInput(t: ThemeConfig): ThemeInput {
   const bg = t.background;
   const base = { color: bg.color, gradientTo: bg.gradientTo, gradientAngle: bg.gradientAngle };
+  // Optional keys absent from the stored theme are the defaults, so the input omits them too.
+  const background: ThemeInput["background"] =
+    bg.type === "image"
+      ? { type: "image", ...base, ...(bg.imageUrl !== undefined ? { imageUrl: bg.imageUrl } : {}), overlayOpacity: bg.overlayOpacity }
+      : bg.type === "blur"
+        ? { type: "blur", ...base, overlayOpacity: bg.overlayOpacity }
+        : bg.type === "pattern"
+          ? { type: "pattern", ...base, ...(bg.pattern ? { pattern: bg.pattern } : {}) }
+          : bg.type === "gradient"
+            ? { type: "gradient", ...base, ...(bg.gradientType === "radial" ? { gradientType: "radial" as const } : {}), ...(bg.noise ? { noise: true } : {}), ...(bg.animate ? { animate: true } : {}) }
+            : { type: "solid", ...base };
   return {
     preset: t.preset as PresetId,
-    background:
-      bg.type === "image"
-        ? { type: "image", ...base, ...(bg.imageUrl !== undefined ? { imageUrl: bg.imageUrl } : {}), overlayOpacity: bg.overlayOpacity }
-        : { type: bg.type === "gradient" ? "gradient" : "solid", ...base },
+    background,
     text: { ...t.text },
     accent: t.accent,
     button: { ...t.button },

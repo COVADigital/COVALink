@@ -7,10 +7,15 @@ import {
   buttonSurface,
   contrastFieldErrors,
   contrastRatio,
+  imageExtremes,
+  NOISE_ALPHA,
+  PATTERN_ALPHA,
+  patternInk,
   relativeLuminance,
   themeContrastIssues,
+  usesImageRule,
 } from "@/features/themes/contrast";
-import { FONT_STACKS, themeToStyle } from "@/features/themes/css";
+import { blobsLayer, FONT_STACKS, NOISE_LAYER, themeToStyle } from "@/features/themes/css";
 import { getPreset, THEME_PRESETS } from "@/features/themes/presets";
 import {
   ALIGNS,
@@ -18,6 +23,7 @@ import {
   AVATAR_SIZES,
   BUTTON_VARIANTS,
   FONT_IDS,
+  PATTERNS,
   PRESET_IDS,
   RADII,
   SCALES,
@@ -263,7 +269,9 @@ describe("themeToStyle", () => {
   it("emits only validated values for every preset", () => {
     for (const id of PRESET_IDS) {
       for (const [k, val] of Object.entries(themeToStyle(presetTheme(id)) as Record<string, string>)) {
-        expect(`${val}`, `${id} ${k}`).toMatch(/^[#0-9a-zA-Z.,%()' /-]*$/);
+        // The grain and blob layers are constants (checked on their own below); everything else is plain values.
+        const rest = `${val}`.replace(NOISE_LAYER, "").replace(/url\("data:image\/svg\+xml,[^"]*"\)/g, "");
+        expect(rest, `${id} ${k}`).toMatch(/^[#0-9a-zA-Z.,%()' /-]*$/);
       }
     }
   });
@@ -301,7 +309,8 @@ describe("contrast (WCAG 2.x)", () => {
   });
 
   it("checks every gradient stop and reports the worst", () => {
-    expect(backgroundStops(theme({ type: "gradient", bg: "#ffffff", to: "#000000" }))).toEqual(["#ffffff", "#000000"]);
+    const sampled = backgroundStops(theme({ type: "gradient", bg: "#ffffff", to: "#000000" }));
+    expect([sampled[0], sampled.at(-1)]).toEqual(["#ffffff", "#000000"]);
     expect(backgroundStops(theme({ type: "solid", to: "#000000" }))).toEqual(["#ffffff"]);
     const issues = themeContrastIssues(theme({ type: "gradient", to: "#000000" }));
     expect(issues.map((i) => i.field)).toEqual(expect.arrayContaining(["text.color", "text.muted"]));
@@ -333,7 +342,7 @@ describe("contrast (WCAG 2.x)", () => {
     expect(Object.keys(errors).sort()).toEqual(["theme.accent", "theme.text.color"]);
   });
 
-  it("all ten presets pass, including the corrected Creator and Glass", () => {
+  it("every preset passes, including the corrected Creator and Glass", () => {
     expect(THEME_PRESETS.map((p) => p.id)).toEqual([...PRESET_IDS]);
     for (const id of PRESET_IDS) expect(themeContrastIssues(presetTheme(id)), id).toEqual([]);
     expect(getPreset("creator").theme.button.color).toBe("#c2410c");
@@ -416,7 +425,7 @@ describe("theme fonts (self-hosted)", () => {
   it("every recognized font maps to a family the imported Fontsource CSS declares", () => {
     const fontsModule = readFileSync(path.join(SRC, "components/profile/theme-fonts.ts"), "utf8");
     const imports = [...fontsModule.matchAll(/^import "([^"]+\.css)";$/gm)].map((m) => m[1]);
-    expect(imports).toHaveLength(6);
+    expect(imports).toHaveLength(12);
     const declared = new Set(
       imports.flatMap((spec) => [...readFileSync(path.resolve("node_modules", spec), "utf8").matchAll(/font-family: '([^']+)'/g)].map((m) => m[1])),
     );
@@ -424,6 +433,427 @@ describe("theme fonts (self-hosted)", () => {
     for (const id of FONT_IDS) {
       const family = /^'([^']+)'/.exec(FONT_STACKS[id])?.[1];
       expect(declared.has(family ?? ""), `${id} → ${family}`).toBe(true);
+    }
+  });
+});
+
+const MEDIA = "/media/0b9a4b1e-7f55-4d7c-8d2a-3c1f0e6b7a11.webp";
+const bg = (extra: Record<string, unknown>) => {
+  const t = clone(getPreset("custom").theme) as unknown as Record<string, Record<string, unknown>>;
+  t.background = { type: "solid", color: "#336699", gradientTo: "#112233", gradientAngle: 90, ...extra };
+  return t;
+};
+
+describe("theme input contract: wallpaper options, shadow, fonts and the custom preset", () => {
+  it.each<[string, unknown]>([
+    ["a blur with an overlay", bg({ type: "blur", overlayOpacity: 0.5 })],
+    ...PATTERNS.map((pattern): [string, unknown] => [`the ${pattern} pattern`, bg({ type: "pattern", pattern })]),
+    ["a radial gradient", bg({ type: "gradient", gradientType: "radial" })],
+    ["a gradient with grain", bg({ type: "gradient", noise: true })],
+    ["an explicit linear, grain-free gradient", bg({ type: "gradient", gradientType: "linear", noise: false })],
+    ["the strong shadow", { ...bg({}), button: { ...input().button, shadow: "strong" } }],
+  ])("accepts %s", (_label, payload) => {
+    expect(themeInputSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ["a blur without an overlay", bg({ type: "blur" })],
+    ["a blur with an image address", bg({ type: "blur", overlayOpacity: 0.5, imageUrl: MEDIA })],
+    ["a blur overlay above 90%", bg({ type: "blur", overlayOpacity: 0.95 })],
+    ["a pattern without a pattern", bg({ type: "pattern" })],
+    ["an unknown pattern", bg({ type: "pattern", pattern: "waves" })],
+    ["a pattern on a solid fill", bg({ pattern: "blobs" })],
+    ["a pattern on a gradient", bg({ type: "gradient", pattern: "blobs" })],
+    ["an overlay on a pattern", bg({ type: "pattern", pattern: "blobs", overlayOpacity: 0.2 })],
+    ["an overlay on a gradient", bg({ type: "gradient", overlayOpacity: 0.2 })],
+    ["a gradient direction on a solid fill", bg({ gradientType: "radial" })],
+    ["a gradient direction on a pattern", bg({ type: "pattern", pattern: "blobs", gradientType: "radial" })],
+    ["grain on a solid fill", bg({ noise: true })],
+    ["grain on a blur", bg({ type: "blur", overlayOpacity: 0.5, noise: false })],
+    ["an unknown gradient type", bg({ type: "gradient", gradientType: "conic" })],
+    ["grain as text", bg({ type: "gradient", noise: "yes" })],
+    ["an unknown shadow", { ...bg({}), button: { ...input().button, shadow: "huge" } }],
+    ["an unknown background type", bg({ type: "video" })],
+  ])("rejects %s", (_label, payload) => {
+    expect(themeInputSchema.safeParse(payload).success).toBe(false);
+  });
+
+  it("offers twelve fonts and the Custom preset first, and Custom passes contrast with the icon social style", () => {
+    expect(FONT_IDS).toHaveLength(12);
+    expect(PRESET_IDS[0]).toBe("custom");
+    expect(getPreset("custom").socialStyle).toBe("icon");
+    expect(themeContrastIssues(presetTheme("custom"))).toEqual([]);
+  });
+});
+
+describe("canonical theme: options are stored only when they differ from the default", () => {
+  /** What `canonicalTheme` stored before the wallpaper options existed. */
+  const legacyCanonical = (t: ThemeInput) => ({
+    version: 1,
+    preset: t.preset,
+    background: { type: t.background.type, color: t.background.color, gradientTo: t.background.gradientTo, gradientAngle: t.background.gradientAngle, overlayOpacity: 0 },
+    text: t.text,
+    accent: t.accent,
+    button: t.button,
+    font: t.font,
+    layout: t.layout,
+    avatar: t.avatar,
+    social: { style: getPreset(t.preset).socialStyle },
+  });
+
+  it("every earlier preset still stores byte for byte the same JSON; only Midnight and Portfolio moved from soft to fill", () => {
+    const EARLIER = ["minimal", "midnight", "editorial", "creator", "portfolio", "neon", "soft-gradient", "business", "music", "glass"] as const;
+    for (const id of EARLIER) {
+      const preset = getPreset(id).theme;
+      expect(JSON.stringify(presetTheme(id)), id).toBe(JSON.stringify(legacyCanonical(preset)));
+      expect(JSON.stringify(presetTheme(id)), id).not.toMatch(/"(pattern|gradientType|noise)"/);
+    }
+    expect(THEME_PRESETS.filter((p) => p.theme.button.variant === "soft")).toEqual([]);
+    for (const id of ["midnight", "portfolio"] as const) {
+      const fill = presetTheme(id);
+      expect(fill.button).toMatchObject({ variant: "fill", borderWidth: 0 });
+      // The same render as the soft style had at no border: same surface, a zero-width border.
+      const soft = { ...fill, button: { ...fill.button, variant: "soft" as const } };
+      const [a, b] = [themeToStyle(fill), themeToStyle(soft)] as Record<string, string>[];
+      expect(a["--pp-btn-bg"]).toBe(b["--pp-btn-bg"]);
+      expect(a["--pp-btn-border-width"]).toBe("0px");
+      expect(b["--pp-btn-border-width"]).toBe("0px");
+    }
+  });
+
+  it("stores each new option exactly and nothing for its default", () => {
+    const store = (extra: Record<string, unknown>) => canonicalTheme(themeInputSchema.parse(bg(extra))).background;
+    expect(store({ type: "gradient", gradientType: "radial", noise: true })).toEqual({
+      type: "gradient", color: "#336699", gradientTo: "#112233", gradientAngle: 90, gradientType: "radial", noise: true, overlayOpacity: 0,
+    });
+    expect(store({ type: "gradient", gradientType: "linear", noise: false })).toEqual({ type: "gradient", color: "#336699", gradientTo: "#112233", gradientAngle: 90, overlayOpacity: 0 });
+    expect(store({ type: "pattern", pattern: "checker" })).toEqual({ type: "pattern", color: "#336699", gradientTo: "#112233", gradientAngle: 90, pattern: "checker", overlayOpacity: 0 });
+    expect(store({ type: "blur", overlayOpacity: 0.4 })).toEqual({ type: "blur", color: "#336699", gradientTo: "#112233", gradientAngle: 90, overlayOpacity: 0.4 });
+  });
+
+  it("round-trips every new option through the stored form and stays editable", () => {
+    for (const extra of [
+      { type: "gradient", gradientType: "radial" },
+      { type: "gradient", noise: true },
+      { type: "pattern", pattern: "stripes" },
+      { type: "blur", overlayOpacity: 0.7 },
+    ]) {
+      const parsed = themeInputSchema.parse(bg(extra));
+      const stored = canonicalTheme(parsed);
+      expect(assessStoredTheme(stored), JSON.stringify(extra)).toMatchObject({ status: "editable", reasons: [] });
+      expect(toThemeInput(stored)).toEqual(parsed);
+    }
+  });
+
+  it("older stored themes stay editable, a soft button included, and a reading keeps absent options at their defaults", () => {
+    const soft = { ...presetTheme("minimal"), button: { ...presetTheme("minimal").button, variant: "soft" as const } };
+    expect(assessStoredTheme(soft).status).toBe("editable");
+    expect(toThemeInput(assessStoredTheme(soft).theme).button.variant).toBe("soft");
+    expect(toThemeInput(LEGACY_MINIMAL as ThemeConfig).background).toEqual({ type: "solid", color: "#fafafa", gradientTo: "#f4f4f5", gradientAngle: 180 });
+  });
+
+  it.each([
+    ["grain stored on a solid fill", { type: "solid", noise: true }, "fields"],
+    ["a radial type stored on a solid fill", { type: "solid", gradientType: "radial" }, "fields"],
+    ["a default linear type stored explicitly", { type: "gradient", gradientType: "linear" }, "fields"],
+    ["an image address stored on a blur", { type: "blur", overlayOpacity: 0.5, imageUrl: MEDIA }, "image"],
+  ])("locks a stored theme with %s", (_label, extra, reason) => {
+    const raw = { ...clone(LEGACY_MINIMAL), background: { ...LEGACY_MINIMAL.background, ...extra } };
+    const r = assessStoredTheme(raw);
+    expect(r.status).toBe("locked");
+    expect(r.reasons).toContain(reason);
+  });
+
+  it("reads a stored pattern without its pattern as unreadable", () => {
+    expect(assessStoredTheme({ ...clone(LEGACY_MINIMAL), background: { ...LEGACY_MINIMAL.background, type: "pattern" } }).status).toBe("invalid");
+  });
+});
+
+describe("themeToStyle: wallpaper options and shadow draw only fixed values", () => {
+  const style = (extra: Record<string, unknown>, blurImage?: string) =>
+    themeToStyle(canonicalTheme(themeInputSchema.parse(bg(extra))), { blurImage }) as Record<string, string>;
+  const SAFE = /^[#0-9a-zA-Z.,%()' /-]*$/;
+  /** The constants a value may carry besides the plain set: the grain image and an uploaded-media URL. */
+  const stripConstants = (v: string) => v.replace(NOISE_LAYER, "").replace(blobsLayer(patternInk("#336699")), "").replace(/url\("\/media\/[0-9a-f-]{36}\.webp"\)/g, "");
+
+  it("draws a radial gradient from the page's top and linear ones at their angle", () => {
+    expect(style({ type: "gradient", gradientType: "radial" })["--pp-bg"]).toBe("radial-gradient(circle at 50% 0%, #336699, #112233)");
+    expect(style({ type: "gradient" })["--pp-bg"]).toBe("linear-gradient(90deg, #336699, #112233)");
+  });
+
+  it("layers the fixed grain image over a gradient, and only over a gradient", () => {
+    const grain = style({ type: "gradient", noise: true })["--pp-bg"];
+    expect(grain).toBe(`${NOISE_LAYER}, linear-gradient(90deg, #336699, #112233)`);
+    expect(NOISE_LAYER).toMatch(/^url\("data:image\/svg\+xml,[A-Za-z0-9%'()._~!*-]+"\) 0 0 \/ 160px 160px$/);
+    expect(decodeURIComponent(NOISE_LAYER)).toContain(`opacity='${NOISE_ALPHA}'`);
+    expect(style({ type: "gradient", gradientType: "radial", noise: true })["--pp-bg"]).toContain("radial-gradient");
+    expect(style({})["--pp-bg"]).toBe("#336699");
+  });
+
+  it("draws each pattern from its template in the validated ink over the color, without any URL", () => {
+    const ink = patternInk("#336699");
+    expect(ink).toBe(blend("#ffffff", "#336699", PATTERN_ALPHA));
+    const seen = new Set<string>();
+    for (const pattern of PATTERNS) {
+      const v = style({ type: "pattern", pattern })["--pp-bg"];
+      seen.add(v);
+      expect(v, pattern).toContain(pattern === "blobs" ? encodeURIComponent(ink) : ink);
+      expect(v, pattern).toMatch(pattern === "blobs" ? /^url\("data:image\/svg\+xml,[A-Za-z0-9%'()._~!*-]+"\) 0 0 \/ 160px 160px/ : /gradient\(/);
+      expect(v, pattern).toMatch(/, #336699$/);
+      if (pattern !== "blobs") expect(v, pattern).not.toMatch(/url\(/);
+      expect(stripConstants(v) || "", pattern).toMatch(SAFE);
+    }
+    expect(seen.size).toBe(PATTERNS.length);
+    expect(patternInk("#fafafa")).toBe(blend("#000000", "#fafafa", PATTERN_ALPHA));
+  });
+
+  it("draws a blur from an uploaded avatar only, under the overlay; an external avatar never reaches CSS", () => {
+    const blur = { type: "blur", overlayOpacity: 0.5 };
+    const withAvatar = style(blur, MEDIA);
+    expect(withAvatar["--pp-blur-image"]).toBe(`url("${MEDIA}")`);
+    expect(withAvatar["--pp-blur-overlay"]).toBe("rgb(0 0 0 / 0.5)");
+    expect(withAvatar["--pp-bg"]).toBe("linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)), #336699");
+    for (const external of ["https://img.example.com/me.png", "javascript:alert(1)", '/media/x.webp");}body{', undefined]) {
+      const css = style(blur, external);
+      expect(css, String(external)).not.toHaveProperty("--pp-blur-image");
+      expect(JSON.stringify(css), String(external)).not.toMatch(/url\(|example\.com|javascript/);
+    }
+    // Another background type never takes the avatar.
+    expect(style({}, MEDIA)).not.toHaveProperty("--pp-blur-image");
+  });
+
+  it("maps the strong shadow to a fixed, distinct value", () => {
+    const shadows = SHADOWS.map((s) => (themeToStyle(canonicalTheme({ ...input(), button: { ...input().button, shadow: s } })) as Record<string, string>)["--pp-btn-shadow"]);
+    expect(new Set(shadows).size).toBe(SHADOWS.length);
+    expect(shadows[SHADOWS.indexOf("strong")]).toMatch(SAFE);
+  });
+
+  it("every value of every new option is a lookup entry, a validated color, a bounded number or a constant", () => {
+    const options = [
+      { type: "gradient", gradientType: "radial", noise: true },
+      { type: "gradient", noise: true, animate: true },
+      ...PATTERNS.map((pattern) => ({ type: "pattern", pattern })),
+      { type: "blur", overlayOpacity: 0.9 },
+    ];
+    for (const extra of options) {
+      for (const [k, v] of Object.entries(style(extra, MEDIA))) expect(stripConstants(v), `${JSON.stringify(extra)} ${k}`).toMatch(SAFE);
+    }
+  });
+});
+
+describe("contrast: pattern, grain and blur backgrounds", () => {
+  const theme = (background: Record<string, unknown>, over: Partial<{ text: string; muted: string }> = {}) => ({
+    background: { type: "solid", color: "#ffffff", gradientTo: "#ffffff", ...background },
+    text: { color: over.text ?? "#000000", muted: over.muted ?? "#555555" },
+    accent: "#0000ff",
+    button: { variant: "fill", color: "#000000", textColor: "#ffffff" },
+  });
+
+  it("scores a pattern against the color and its ink", () => {
+    const stops = backgroundStops(theme({ type: "pattern", color: "#ffffff" }));
+    expect(stops).toEqual(["#ffffff", patternInk("#ffffff")]);
+    // Text that just passes on the plain color fails on its ink.
+    const edge = "#6f6f6f";
+    expect(contrastRatio(edge, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(edge, patternInk("#ffffff"))).toBeLessThan(4.5);
+    expect(themeContrastIssues(theme({ type: "solid" }, { muted: edge }))).toEqual([]);
+    expect(themeContrastIssues(theme({ type: "pattern" }, { muted: edge })).map((i) => i.field)).toContain("text.muted");
+  });
+
+  it("scores grain as each stop darkened and lightened by the grain's alpha, for radial gradients too", () => {
+    const t = theme({ type: "gradient", color: "#808080", gradientTo: "#202020", noise: true });
+    expect([...backgroundStops(t).slice(0, 2), ...backgroundStops(t).slice(-2)]).toEqual([
+      blend("#000000", "#808080", NOISE_ALPHA),
+      blend("#ffffff", "#808080", NOISE_ALPHA),
+      blend("#000000", "#202020", NOISE_ALPHA),
+      blend("#ffffff", "#202020", NOISE_ALPHA),
+    ]);
+    expect(backgroundStops({ ...t, background: { ...t.background, gradientType: "radial" } })).toEqual(backgroundStops(t));
+    const plain = backgroundStops(theme({ type: "gradient", color: "#808080", gradientTo: "#202020" }));
+    expect([plain[0], plain.at(-1)]).toEqual(["#808080", "#202020"]);
+    expect(backgroundStops(t)).toHaveLength(plain.length * 2);
+  });
+
+  it("scores a gradient's middle, which in sRGB can be darker than both ends", () => {
+    // Black clears 4.5:1 on #ff0000 and on #009400, but not on the brown between them.
+    expect(contrastRatio("#000000", "#ff0000")).toBeGreaterThan(4.5);
+    expect(contrastRatio("#000000", "#009400")).toBeGreaterThan(4.5);
+    const t = theme({ type: "gradient", color: "#ff0000", gradientTo: "#009400" }, { text: "#000000", muted: "#000000" });
+    const issue = themeContrastIssues(t).find((i) => i.field === "text.color");
+    expect(issue?.ratio).toBeLessThan(3.5);
+    // A dip just under the threshold, which evenly spaced samples miss.
+    const near = theme({ type: "gradient", color: "#a7de1d", gradientTo: "#cf04df" }, { text: "#010101", muted: "#010101" });
+    expect(themeContrastIssues(near).find((i) => i.field === "text.color")?.ratio).toBeLessThan(4.5);
+  });
+
+  it("lists exactly the colors a gradient paints, including where two channels round at once", () => {
+    // Every color of the blend, by exact scan: t = k / 2^20 (finer than any span: distinct rounding points are >= 1 / 510^2 apart) plus each rounding point.
+    const oracle = (from: string, to: string) => {
+      const ch = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+      const [a, b] = [ch(from), ch(to)];
+      const out = new Set<string>();
+      const add = (p: number, q: number) =>
+        out.add(`#${a.map((x, i) => Math.floor((2 * (x * q + (b[i] - x) * p) + q) / (2 * q)).toString(16).padStart(2, "0")).join("")}`);
+      for (let i = 0; i < 3; i++) for (let v = 0; v < 255; v++) if (b[i] !== a[i]) { const p = 2 * v + 1 - 2 * a[i], q = 2 * (b[i] - a[i]); if (p / q >= 0 && p / q <= 1) add(q > 0 ? p : -p, Math.abs(q)); }
+      for (let k = 0; k <= 2 ** 20; k++) add(k, 2 ** 20);
+      return out;
+    };
+    for (const [from, to] of [["#000300", "#030000"], ["#030400", "#000100"], ["#a7de1d", "#cf04df"], ["#ff0000", "#009400"], ["#123456", "#123456"]]) {
+      const stops = backgroundStops(theme({ type: "gradient", color: from, gradientTo: to }));
+      expect(stops[0]).toBe(from);
+      expect(new Set(stops)).toEqual(oracle(from, to));
+    }
+    expect(backgroundStops(theme({ type: "gradient", color: "#000300", gradientTo: "#030000" }))).toContain("#030100");
+    expect(backgroundStops(theme({ type: "gradient", color: "#030400", gradientTo: "#000100" }))).not.toContain("#000200");
+  });
+
+  it("scores a blur by the image rule whether or not there is an avatar, as a function of the theme alone", () => {
+    const t = theme({ type: "blur", color: "#111111", overlayOpacity: 0.6 });
+    expect(usesImageRule(t.background)).toBe(true);
+    expect(backgroundStops(t)).toEqual(imageExtremes(0.6));
+    // Dark text can't be guaranteed over any picture; white text with a strong overlay can.
+    expect(themeContrastIssues(t).map((i) => i.field)).toEqual(expect.arrayContaining(["text.color"]));
+    const light = theme({ type: "blur", color: "#111111", overlayOpacity: 0.9 }, { text: "#ffffff", muted: "#e4e4e7" });
+    expect(themeContrastIssues({ ...light, accent: "#ffffff", button: { variant: "fill", color: "#ffffff", textColor: "#111111" } })).toEqual([]);
+    // A mid-luminance color has no guaranteed contrast over a picture.
+    expect(themeContrastIssues(theme({ type: "blur", overlayOpacity: 0 }, { text: "#767676", muted: "#767676" })).find((i) => i.field === "text.color")?.ratio).toBe(1);
+  });
+});
+
+describe("title color, blobs, animation, pre-made gradients, matching and button styles", () => {
+  it("stores a title color only when set; the name uses it, else the text color", () => {
+    const plain = canonicalTheme(input());
+    expect(plain.text).not.toHaveProperty("title");
+    expect((themeToStyle(plain) as Record<string, string>)["--pp-title"]).toBe(plain.text.color);
+    const titled = canonicalTheme(themeInputSchema.parse({ ...input(), text: { ...input().text, title: "#ABCDEF" } }));
+    expect(titled.text.title).toBe("#abcdef");
+    expect((themeToStyle(titled) as Record<string, string>)["--pp-title"]).toBe("#abcdef");
+    expect(assessStoredTheme(titled).status).toBe("editable");
+    expect(toThemeInput(titled).text.title).toBe("#abcdef");
+    expect(themeInputSchema.safeParse({ ...input(), text: { ...input().text, title: "red" } }).success).toBe(false);
+  });
+
+  it("holds the title to 4.5:1 on every stop, reporting it as its own field", () => {
+    const withTitle = (title: string) => canonicalTheme({ ...input(), text: { ...input().text, title } });
+    expect(themeContrastIssues(withTitle("#fafafa")).map((i) => i.field)).toContain("text.title");
+    expect(themeContrastIssues(withTitle("#18181b")).map((i) => i.field)).not.toContain("text.title");
+  });
+
+  it("builds the blobs image from one constant shape; only the validated ink can differ", () => {
+    const [a, b] = ["#aabbcc", "#112233"].map((ink) => decodeURIComponent(blobsLayer(ink)).replace(ink, "INK"));
+    expect(a).toBe(b);
+    expect(a).toContain("fill='INK'");
+    for (const bad of ["red", "#abc", "#AABBCC", "#aabbcc'/><script", ""]) expect(() => blobsLayer(bad), bad).toThrow();
+  });
+
+  it("animates only a gradient, with an explicit size and stored only when on", () => {
+    const g = (extra: Record<string, unknown>) => themeInputSchema.safeParse(bg({ type: "gradient", ...extra }));
+    expect(g({ animate: true }).success).toBe(true);
+    expect(themeInputSchema.safeParse(bg({ animate: true })).success).toBe(false);
+    expect(themeInputSchema.safeParse(bg({ type: "pattern", pattern: "grid", animate: false })).success).toBe(false);
+    const stored = canonicalTheme(themeInputSchema.parse(bg({ type: "gradient", animate: true, noise: true })));
+    expect(stored.background).toMatchObject({ animate: true, noise: true });
+    expect((themeToStyle(stored) as Record<string, string>)["--pp-bg-size"]).toBe("160px 160px, 200% 200%");
+    expect(canonicalTheme(themeInputSchema.parse(bg({ type: "gradient", animate: false }))).background).not.toHaveProperty("animate");
+    expect(themeToStyle(canonicalTheme(themeInputSchema.parse(bg({ type: "gradient" }))))).not.toHaveProperty("--pp-bg-size");
+    // The motion is opt-out for people who ask for less: the rule sits inside no-preference.
+    const css = readFileSync(path.join(SRC, "app/globals.css"), "utf8");
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.pp-root\[data-animate\] \{\s*animation:/);
+  });
+
+  it("offers nine valid pre-made gradients", async () => {
+    const { PREMADE_GRADIENTS } = await import("@/features/themes/gradients");
+    expect(PREMADE_GRADIENTS).toHaveLength(9);
+    expect(new Set(PREMADE_GRADIENTS.map((p) => p.id)).size).toBe(9);
+    for (const p of PREMADE_GRADIENTS) {
+      const background = { type: "gradient", color: p.color, gradientTo: p.gradientTo, gradientAngle: p.gradientAngle, ...(p.gradientType ? { gradientType: p.gradientType } : {}) };
+      expect(themeInputSchema.safeParse(bg(background)).success, p.id).toBe(true);
+    }
+  });
+
+  it("scores a color whose luminance falls between a gradient's stops as having no contrast", () => {
+    for (const gradientType of ["linear", "radial"] as const) {
+      const t = { ...input(), background: { type: "gradient", color: "#000000", gradientTo: "#ffffff", gradientAngle: 90, gradientType }, text: { ...input().text, color: "#757575" } } as unknown as ThemeInput;
+      // #757575 clears 4.5:1 against both ends, but the gradient passes through the same gray.
+      expect(contrastRatio("#757575", "#000000")).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#757575", "#ffffff")).toBeGreaterThanOrEqual(4.5);
+      expect(themeContrastIssues(t).find((i) => i.field === "text.color")?.ratio).toBe(1);
+    }
+    const outside = { ...input(), background: { type: "gradient", color: "#ffffff", gradientTo: "#e5e7eb", gradientAngle: 90 }, text: { ...input().text, color: "#111111" } } as unknown as ThemeInput;
+    expect(themeContrastIssues(outside).find((i) => i.field === "text.color")).toBeUndefined();
+  });
+
+  it("every pre-made gradient, with or without grain, can be matched to readable colors for every button style", async () => {
+    const { matchThemeToBackground } = await import("@/features/themes/match");
+    const { PREMADE_GRADIENTS } = await import("@/features/themes/gradients");
+    const failing: string[] = [];
+    for (const g of PREMADE_GRADIENTS) {
+      for (const noise of [false, true]) {
+        for (const variant of ["fill", "outline", "glass"] as const) {
+          const { id, label, ...colors } = g;
+          void label;
+          const background = { type: "gradient", ...colors, ...(noise ? { noise: true } : {}) };
+          const button = { ...input().button, variant, ...(variant === "glass" ? { color: "#ffffff" } : {}) };
+          const out = matchThemeToBackground({ ...input(), background, button } as unknown as ThemeInput);
+          if (themeContrastIssues(out).length) failing.push(`${id} noise=${noise} ${variant}`);
+        }
+      }
+    }
+    expect(failing).toEqual([]);
+  });
+
+  it("keeps Back on the Text panel when its title color is unfinished", async () => {
+    const { panelHosts } = await import("@/components/editor/design/model");
+    expect(panelHosts("text", "text.title")).toBe(true);
+    expect(panelHosts("text", "text.color")).toBe(true);
+    expect(panelHosts("text", "text.muted")).toBe(false);
+  });
+
+  it("hides the button rows the reference hides and keeps hidden settings from changing the page", async () => {
+    const { visibleButtonFields, buttonForVariant } = await import("@/features/themes/buttons");
+    expect(visibleButtonFields("fill")).toMatchObject({ color: true, shadow: true });
+    expect(visibleButtonFields("outline")).toMatchObject({ color: true, shadow: false });
+    // Glass draws its shadow, so the row shows; its tint row shows only for a tint other than the default white.
+    expect(visibleButtonFields("glass")).toMatchObject({ color: false, shadow: true });
+    expect(visibleButtonFields("glass", "#1e293b")).toMatchObject({ color: true, shadow: true });
+    const strong = { ...input().button, variant: "fill" as const, shadow: "strong" as const, color: "#336699" };
+    expect(buttonForVariant(strong, "glass")).toMatchObject({ variant: "glass", shadow: "strong", color: "#ffffff" });
+    expect(buttonForVariant(strong, "outline")).toMatchObject({ variant: "outline", shadow: "none", color: "#336699" });
+    expect(buttonForVariant({ ...strong, borderWidth: 0 }, "fill")).toEqual({ ...strong, borderWidth: 0 });
+    // Border thickness only shows for Outline: leaving it resets the width (a glass edge is 1 px).
+    const thick = { ...strong, variant: "outline" as const, shadow: "none" as const, borderWidth: 3 };
+    expect(buttonForVariant(thick, "outline").borderWidth).toBe(3);
+    expect(buttonForVariant(thick, "fill").borderWidth).toBe(0);
+    expect(buttonForVariant(thick, "glass").borderWidth).toBe(1);
+    expect(buttonForVariant({ ...strong, borderWidth: 0 }, "outline").borderWidth).toBe(1);
+  });
+
+  it("matching recolors for any background that one text color can serve (500 random ones) and touches nothing else", async () => {
+    const { matchThemeToBackground } = await import("@/features/themes/match");
+    let a = 12345;
+    const rnd = () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const hex = (light: boolean) => {
+      // Light colors sit in the top half of each channel, dark ones in the bottom third.
+      const ch = () => Math.floor(light ? 150 + rnd() * 105 : rnd() * 80).toString(16).padStart(2, "0");
+      return `#${ch()}${ch()}${ch()}`;
+    };
+    for (let i = 0; i < 500; i++) {
+      const light = rnd() < 0.5;
+      const kind = ["solid", "gradient", "pattern", "blur"][i % 4];
+      const background: Record<string, unknown> = { type: kind, color: hex(light), gradientTo: hex(light), gradientAngle: 90 };
+      if (kind === "gradient") Object.assign(background, rnd() < 0.5 ? { noise: true } : {}, rnd() < 0.5 ? { gradientType: "radial" } : {});
+      if (kind === "pattern") background.pattern = PATTERNS[i % PATTERNS.length];
+      if (kind === "blur") background.overlayOpacity = 0.6 + Math.floor(rnd() * 7) / 20;
+      const variant = (["fill", "outline", "glass", "soft"] as const)[i % 4];
+      const start = { ...input(), background, button: { ...input().button, variant, ...(variant === "glass" ? { color: "#ffffff" } : {}) }, text: { ...input().text, color: "#808080", muted: "#808080", title: "#808080" }, accent: "#808080" } as unknown as ThemeInput;
+      const out = matchThemeToBackground(start);
+      expect(themeContrastIssues(out), JSON.stringify(background) + variant).toEqual([]);
+      expect(themeInputSchema.safeParse(out).success).toBe(true);
+      expect({ background: out.background, font: out.font, layout: out.layout, avatar: out.avatar, preset: out.preset }).toEqual({
+        background: start.background, font: start.font, layout: start.layout, avatar: start.avatar, preset: start.preset,
+      });
+      expect(out.button.variant).toBe(variant);
+      if (variant === "glass") expect(out.button.color).toBe("#ffffff"); // the hidden tint is left as set
     }
   });
 });

@@ -3,8 +3,11 @@
  * the editor shows the warnings live and the server enforces them on publish.
  *
  * Blending model (matches `themeToStyle`):
- * - The page background is every gradient stop (or the solid color); a
- *   button or text can sit over any part of a gradient, so the worst stop wins.
+ * - The page background is the solid color, or every color a gradient paints
+ *   along its sRGB blend (which can pass darker or brighter than both ends); a
+ *   button or text can sit over any part of it, so the worst color wins, and,
+ *   as over an image, a color whose luminance falls within the gradient's range
+ *   is scored 1:1.
  * - `fill`/`soft` buttons are opaque `button.color`.
  * - `outline` buttons are transparent: their text sits on the page stop.
  * - `glass` buttons are `button.color` at 16% alpha over the page stop. The
@@ -16,19 +19,26 @@
  *   whose luminance falls between the two surfaces it is checked against
  *   has no guaranteed contrast and is scored 1:1. External image URLs
  *   aren't rendered, so their themes use `background.color` as before.
+ * - A blur background draws the avatar, which can be any image, so it always
+ *   follows the image rule with its overlay, whether or not an avatar exists.
+ * - A pattern draws ink (black or white by the background's lightness) at
+ *   `PATTERN_ALPHA` over the color: the page is the color and that ink.
+ * - Grain draws noise at up to `NOISE_ALPHA`, so each gradient stop can be
+ *   anywhere between itself darkened and lightened by that much (themeToStyle
+ *   draws exactly these constants). Radial gradients have the same stops.
  */
 
 import { isMediaUrl } from "@/lib/validation/media";
 
 export interface ContrastTheme {
-  background: { type: string; color: string; gradientTo: string; imageUrl?: string; overlayOpacity?: number };
-  text: { color: string; muted: string };
+  background: { type: string; color: string; gradientTo: string; imageUrl?: string; overlayOpacity?: number; noise?: boolean; gradientType?: string; pattern?: string };
+  text: { color: string; muted: string; title?: string };
   accent: string;
   button: { variant: string; color: string; textColor: string };
 }
 
 /** Theme field a problem is reported against (dot path under `theme`). */
-export type ContrastField = "text.color" | "text.muted" | "button.textColor" | "button.color" | "accent";
+export type ContrastField = "text.color" | "text.muted" | "text.title" | "button.textColor" | "button.color" | "accent";
 
 export interface ContrastIssue {
   field: ContrastField;
@@ -40,6 +50,8 @@ export interface ContrastIssue {
 export const TEXT_CONTRAST = 4.5;
 export const NON_TEXT_CONTRAST = 3;
 export const GLASS_ALPHA = 0.16;
+export const PATTERN_ALPHA = 0.12;
+export const NOISE_ALPHA = 0.1;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -78,6 +90,14 @@ export function renderedImage(bg: ContrastTheme["background"]): string | null {
   return bg.type === "image" && isMediaUrl(bg.imageUrl) ? bg.imageUrl : null;
 }
 
+/** Blur backgrounds and rendered images can show any luminance, so they are scored by the image rule. */
+export const usesImageRule = (bg: ContrastTheme["background"]): boolean => bg.type === "blur" || renderedImage(bg) !== null;
+
+/** The pattern ink on a background color: black on light colors, white on dark ones, at `PATTERN_ALPHA`. */
+export function patternInk(color: string): string {
+  return blend(relativeLuminance(color) > 0.18 ? "#000000" : "#ffffff", color, PATTERN_ALPHA);
+}
+
 /** The darkest and brightest pixel an image can have under a black overlay of `opacity`. */
 export function imageExtremes(opacity: number): [string, string] {
   // round(255 × (1 − o)), computed on a 6-decimal value so float noise (1 − 0.9 = 0.0999…) can't round the brightest pixel down.
@@ -86,8 +106,30 @@ export function imageExtremes(opacity: number): [string, string] {
 }
 
 export function backgroundStops(theme: ContrastTheme): string[] {
-  if (renderedImage(theme.background)) return imageExtremes(theme.background.overlayOpacity ?? 0);
-  return theme.background.type === "gradient" ? [theme.background.color, theme.background.gradientTo] : [theme.background.color];
+  const bg = theme.background;
+  if (usesImageRule(bg)) return imageExtremes(bg.overlayOpacity ?? 0);
+  if (bg.type === "pattern") return [bg.color, patternInk(bg.color)];
+  if (bg.type !== "gradient") return [bg.color];
+  // The page blends hex stops in sRGB, which can pass darker or brighter than both ends (red to green dips to brown),
+  // so take every color it can paint: the color at each point where a channel rounds to its next value, and between them.
+  // Points are exact fractions [p, q] (q > 0) so channels that round at the same point aren't split by float error.
+  const [from, to] = [channels(bg.color), channels(bg.gradientTo)];
+  const at = ([p, q]: [number, number]) =>
+    `#${from.map((a, i) => Math.floor((2 * (a * q + (to[i] - a) * p) + q) / (2 * q)).toString(16).padStart(2, "0")).join("")}`;
+  const cuts: [number, number][] = [[0, 1], [1, 1]];
+  from.forEach((a, i) => {
+    const d = to[i] - a;
+    // Channel i reaches v + 0.5 at t = (2v + 1 - 2a) / 2d.
+    for (let v = Math.min(a, to[i]); v < Math.max(a, to[i]); v++) cuts.push(d > 0 ? [2 * v + 1 - 2 * a, 2 * d] : [2 * a - 2 * v - 1, -2 * d]);
+  });
+  cuts.sort(([p1, q1], [p2, q2]) => p1 * q2 - p2 * q1);
+  const painted = cuts.flatMap(([p, q], i) => {
+    if (i === 0) return [at([p, q])];
+    const [pp, pq] = cuts[i - 1];
+    return [at([pp * q + p * pq, 2 * pq * q]), at([p, q])];
+  });
+  const stops = [...new Set(painted)];
+  return bg.noise ? stops.flatMap((s) => [blend("#000000", s, NOISE_ALPHA), blend("#ffffff", s, NOISE_ALPHA)]) : stops;
 }
 
 export function buttonSurface(theme: ContrastTheme, pageStop: string): string {
@@ -104,6 +146,7 @@ export function buttonSurface(theme: ContrastTheme, pageStop: string): string {
 const LABELS: Record<ContrastField, string> = {
   "text.color": "Text",
   "text.muted": "Muted text",
+  "text.title": "The title",
   "button.textColor": "Button text",
   "button.color": "The outline button border",
   accent: "The accent (link underlines, focus rings)",
@@ -112,6 +155,7 @@ const LABELS: Record<ContrastField, string> = {
 const AGAINST: Record<ContrastField, string> = {
   "text.color": "the background",
   "text.muted": "the background",
+  "text.title": "the background",
   "button.textColor": "the button",
   "button.color": "the background",
   accent: "the background",
@@ -122,19 +166,21 @@ const fmt = (n: number) => (Math.floor(n * 100) / 100).toFixed(2);
 /** All contrast problems of a theme; empty when it can be published. */
 export function themeContrastIssues(theme: ContrastTheme): ContrastIssue[] {
   const stops = backgroundStops(theme);
-  const image = renderedImage(theme.background) !== null;
+  const image = usesImageRule(theme.background);
+  // An image, and a gradient, take every luminance between their extremes.
+  const continuous = image || theme.background.type === "gradient";
   const worst = (fg: (stop: string) => [string, string]) => {
     const pairs = stops.map(fg);
     const ratio = Math.min(...pairs.map(([f, s]) => contrastRatio(f, s)));
-    if (!image) return ratio;
-    // Over an image the surface takes every value between the two extremes.
-    const [lo, hi] = [relativeLuminance(pairs[0][1]), relativeLuminance(pairs[1][1])].sort((a, b) => a - b);
+    if (!continuous) return ratio;
+    const surfaces = pairs.map(([, s]) => relativeLuminance(s));
     const l = relativeLuminance(pairs[0][0]);
-    return l >= lo && l <= hi ? 1 : ratio;
+    return l >= Math.min(...surfaces) && l <= Math.max(...surfaces) ? 1 : ratio;
   };
   const checks: [ContrastField, number, number][] = [
     ["text.color", worst((s) => [theme.text.color, s]), TEXT_CONTRAST],
     ["text.muted", worst((s) => [theme.text.muted, s]), TEXT_CONTRAST],
+    ...(theme.text.title === undefined ? [] : [["text.title", worst((s) => [theme.text.title!, s]), TEXT_CONTRAST] as [ContrastField, number, number]]),
     ["button.textColor", worst((s) => [theme.button.textColor, buttonSurface(theme, s)]), TEXT_CONTRAST],
     ["accent", worst((s) => [theme.accent, s]), NON_TEXT_CONTRAST],
   ];

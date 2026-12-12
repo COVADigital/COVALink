@@ -5,7 +5,7 @@ import { optionalImageSrcSchema } from "@/lib/validation/media";
 
 /**
  * The only profile-content fields a client may change: the header, SEO
- * settings, the block list and the theme. `.strict()` rejects any
+ * settings, the footer branding flag, the block list and the theme. `.strict()` rejects any
  * other key, so unrelated settings can't be written through this contract;
  * the server merges the patch into the stored draft. `blocks` is
  * checked by `resolveBlockList` against the stored blocks. `theme` is
@@ -44,6 +44,8 @@ export const draftPatchSchema = z
   .object({
     header: headerFieldsSchema,
     seo: seoFieldsSchema,
+    // The only page setting besides SEO a client may write; omitted keeps the stored one.
+    showBranding: z.boolean().optional(),
     blocks: z.array(z.unknown()).optional(),
     // Validated by the service so its problems can be reported per field (`theme.<path>`).
     theme: z.unknown().optional(),
@@ -74,6 +76,7 @@ export const savablePatchSchema = z
   .strictObject({
     header: draftHeader,
     seo: draftSeo,
+    showBranding: z.boolean().optional(),
     blocks: z.array(z.unknown()).optional(),
     theme: z.unknown().optional(),
     replaceTheme: z.enum(PRESET_IDS).optional(),
@@ -92,6 +95,7 @@ const messages = z.record(z.string(), z.array(z.string()));
 export const incompleteDraftSchema = z.object({
   header: draftHeader,
   seo: draftSeo,
+  showBranding: z.boolean().optional(),
   blocks: z.array(draftBlockSchema).max(MAX_BLOCKS).optional(),
   theme: draftThemeSchema.optional(),
   issues: z.object({

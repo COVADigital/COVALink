@@ -1,4 +1,5 @@
 import "server-only";
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, count, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
@@ -230,9 +231,14 @@ function readIncomplete(storedDraft: unknown): IncompleteDraft | null {
  * draft is unfinished, those are the kept ones, not the last valid ones, so
  * an unfinished part is never dropped or published by leaving it out.
  */
-function withKept<P extends { blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
+function withKept<P extends { showBranding?: boolean; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
   if (!kept) return patch;
-  return { ...patch, blocks: patch.blocks ?? kept.blocks, theme: patch.theme ?? (patch.replaceTheme === undefined ? kept.theme : undefined) };
+  return {
+    ...patch,
+    showBranding: patch.showBranding ?? kept.showBranding,
+    blocks: patch.blocks ?? kept.blocks,
+    theme: patch.theme ?? (patch.replaceTheme === undefined ? kept.theme : undefined),
+  };
 }
 
 /**
@@ -270,6 +276,7 @@ async function keepIncomplete(
   const incomplete: IncompleteDraft = {
     header: patch.header,
     seo: patch.seo,
+    ...(patch.showBranding !== undefined ? { showBranding: patch.showBranding } : {}),
     ...(blocks ? { blocks: blocks.draft } : {}),
     ...(theme ? { theme } : {}),
     issues: {
@@ -291,7 +298,7 @@ async function keepIncomplete(
  * `doc` is the validated, parsed view (returned to the editor); `write` is
  * what gets stored: the stored JSON with only the parts the client changed
  * replaced. Stored blocks the client didn't edit, the theme when the client
- * didn't send one, settings other than SEO and unrelated fields are kept
+ * didn't send one, settings other than SEO and the branding flag and unrelated fields are kept
  * exactly as stored. Parsing is a canonical view that can strip unknown keys,
  * so it never stands in for stored data. `theme` classifies
  * the theme being written.
@@ -379,9 +386,10 @@ function mergePatch(storedDraft: unknown, storedPublished: unknown, patch: Draft
     themeState = assessStoredTheme(theme);
   }
 
-  const merged = { ...raw, header: patch.header, settings: { ...settings, seo: patch.seo }, blocks, theme };
+  const branding = patch.showBranding === undefined ? {} : { showBranding: patch.showBranding };
+  const merged = { ...raw, header: patch.header, settings: { ...settings, seo: patch.seo, ...branding }, blocks, theme };
   const doc = parseDocument(merged, themeState, "This profile's saved content is invalid and can't be updated.");
-  const write = { ...raw, header: doc.header, settings: { ...settings, seo: doc.settings.seo }, blocks, theme };
+  const write = { ...raw, header: doc.header, settings: { ...settings, seo: doc.settings.seo, ...branding }, blocks, theme };
   return { doc, write: write as unknown as ProfileDocument, theme: themeState };
 }
 
@@ -399,10 +407,14 @@ function storedDocument(storedDraft: unknown): MergedDraft {
 /**
  * Publishing needs a readable theme with enough contrast. Saving a
  * draft doesn't, and pages already published stay online whatever their
- * stored colors.
+ * stored colors. A theme published before a stricter check can be published
+ * again unchanged, so a content-only edit is never blocked by it; any change
+ * to the theme must pass.
  */
-function assertPublishable(m: MergedDraft) {
+function assertPublishable(m: MergedDraft, published: unknown) {
   if (m.theme.status === "invalid") throw new AppError(THEME_UNREADABLE_MESSAGE, "VALIDATION");
+  // Compared as stored JSON, so a cleared optional key (`title: undefined`) matches its absence.
+  if (published && isDeepStrictEqual(JSON.parse(JSON.stringify(m.write.theme ?? null)), asObject(published).theme ?? null)) return;
   const issues = themeContrastIssues(m.theme.theme);
   if (issues.length) throw new AppError(CONTRAST_MESSAGE, "VALIDATION", contrastFieldErrors(issues));
 }
@@ -485,13 +497,13 @@ export async function publishProfile(ownerId: string, profileId: string, input: 
     const patch = sent
       ? withKept(sent, kept)
       : kept
-        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, blocks: kept.blocks, theme: kept.theme })
+        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, blocks: kept.blocks, theme: kept.theme })
         : undefined;
     if (patch) assertExternalAvatar(patch.header.avatarUrl);
     const merged = patch
       ? mergePatch(row.draft, row.published, patch, await lockImageSizes(tx, ownerId, imageSources(patch)))
       : storedDocument(row.draft);
-    assertPublishable(merged);
+    assertPublishable(merged, row.published);
     await assertMediaReferences(tx, ownerId, merged.write);
     const { doc, write, theme } = merged;
     const revision = patch ? row.draftRevision + 1 : row.draftRevision;
