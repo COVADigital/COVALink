@@ -41,13 +41,19 @@ export function Messages({ id, error, warning: contrast, hint }: { id: string; e
   );
 }
 
-/** Reports "not pending" when the field goes away, so text left half-typed can't block saving unseen. */
-function usePendingCleanup(onPending: (pending: boolean) => void) {
+/**
+ * Reports "not pending" when the field goes away or a new value replaces its
+ * text (`synced`), so half-typed text that is no longer shown can't block saving.
+ */
+function usePendingCleanup(onPending: (pending: boolean) => void, synced: string | number) {
   const latest = useRef(onPending);
   useEffect(() => {
     latest.current = onPending;
   });
-  useEffect(() => () => latest.current(false), []);
+  useEffect(() => {
+    latest.current(false);
+    return () => latest.current(false);
+  }, [synced]);
 }
 
 export function ColorField({
@@ -75,7 +81,7 @@ export function ColorField({
     setSynced(value);
     setText(value);
   }
-  usePendingCleanup(onPending);
+  usePendingCleanup(onPending, synced);
   const hexError = HEX.test(text) ? undefined : HEX_MESSAGE;
   const shown = hexError ?? error;
   function edit(next: string) {
@@ -137,7 +143,7 @@ export function AngleField({
     setSynced(value);
     setText(String(value));
   }
-  usePendingCleanup(onPending);
+  usePendingCleanup(onPending, synced);
   const n = Number(text);
   const valid = /^\d{1,3}$/.test(text) && n >= 0 && n <= 360;
   const shown = valid ? error : "Use 0 to 360 degrees";

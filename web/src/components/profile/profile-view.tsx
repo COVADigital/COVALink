@@ -1,5 +1,6 @@
 import { BadgeCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import type { Visitor } from "@/features/blocks/visibility";
 import { ProfileBlocks, type ViewBlock } from "@/components/profile/blocks";
 import type { ProfileDocument } from "@/features/profiles/document";
 import { themeToStyle } from "@/features/themes/css";
@@ -68,6 +69,8 @@ export function ProfileView({
   mode,
   clickTrackingProfileId,
   subscribeLive,
+  visitor,
+  now,
   intro,
 }: {
   document: ViewDocument;
@@ -77,6 +80,9 @@ export function ProfileView({
   clickTrackingProfileId?: string;
   /** Public page only: whether Subscribe blocks are shown (RenderContext). */
   subscribeLive?: boolean;
+  /** Who is looking and when, for rules and schedules (RenderContext). */
+  visitor?: Visitor;
+  now: number;
   /** Public page only: shown under the header, inside the theme (the business card's welcome panel). */
   intro?: ReactNode;
 }) {
@@ -99,6 +105,8 @@ export function ProfileView({
             socialStyle: document.theme.social.style,
             displayName: document.header.displayName,
             subscribeLive,
+            visitor,
+            now,
           }}
         />
         {document.settings.showBranding && (

@@ -3,7 +3,9 @@ import { config } from "dotenv";
 import postgres from "postgres";
 import { assertTestDatabaseMarker, assertTestDatabaseUrl } from "../../scripts/test-db-guard.mjs";
 import { blend, contrastRatio } from "../../src/features/themes/contrast";
-import { choice, expect, openDesignPanel, test } from "./fixtures";
+import { getPreset } from "../../src/features/themes/presets";
+import { canonicalTheme } from "../../src/features/themes/theme";
+import { addBlock, choice, expect, openBlock, openDesignPanel, test } from "./fixtures";
 
 /**
  * Browser workflows for the Design panels: presets and every control,
@@ -130,8 +132,9 @@ async function themedStyles(root: Locator) {
 /**
  * Writes a profile's stored draft theme directly (standing in for data from
  * an older or newer version), through the same guards as global-setup.ts.
+ * `published` writes it to the published page too.
  */
-async function seedDraftTheme(handle: string, theme: unknown) {
+async function seedDraftTheme(handle: string, theme: unknown, published = false) {
   const fileEnv: Record<string, string> = {};
   config({ path: ".env", quiet: true, processEnv: fileEnv });
   const { url } = assertTestDatabaseUrl(process.env.E2E_DATABASE_URL ?? fileEnv.E2E_DATABASE_URL, {
@@ -141,6 +144,7 @@ async function seedDraftTheme(handle: string, theme: unknown) {
   try {
     await assertTestDatabaseMarker(sql, new URL(url).pathname.slice(1));
     await sql`update profiles set draft = jsonb_set(draft, '{theme}', ${sql.json(theme as never)}) where handle = ${handle}`;
+    if (published) await sql`update profiles set published = draft, published_revision = draft_revision where handle = ${handle}`;
   } finally {
     await sql.end();
   }
@@ -157,10 +161,10 @@ test("chooses a preset and sets every supported control; the preview follows and
   await page.locator("[data-hydrated]").waitFor();
 
   // Content to style: a link button and a text block with a Markdown link.
-  await page.getByRole("group", { name: "Add block" }).getByRole("button", { name: "Link", exact: true }).click();
+  await addBlock(page, "link");
   await page.locator('[id^="blk-"][id$="-title"]').fill("Shop");
   await page.locator('[id^="blk-"][id$="-url"]').fill("shop.example.com");
-  await page.getByRole("group", { name: "Add block" }).getByRole("button", { name: "Text", exact: true }).click();
+  await addBlock(page, "text");
   await page.locator('[id^="blk-"][id$="-markdown"]').fill("Read [the blog](https://blog.example.com) today.");
 
   await openDesignPanel(page, "Theme");
@@ -289,7 +293,11 @@ test("chooses a preset and sets every supported control; the preview follows and
 test("keyboard: the tabs, preset radios and reset work from the keyboard with visible focus", async ({ page }) => {
   await openEditor(page);
   await page.getByRole("tab", { name: "Content" }).focus();
-  await page.keyboard.press("ArrowRight");
+  // The sections are in a column at this width.
+  await page.keyboard.press("ArrowDown");
+  // Focus moves just after the key, and the next press counts from it.
+  await expect(page.getByRole("tab", { name: "Header" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("tab", { name: /Design/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: /Design/ })).toBeFocused();
 
@@ -386,6 +394,37 @@ test("opening the font list or Back keeps a half-typed title color in place", as
   await expect(field(page, "Title color")).toHaveValue("#334155");
 });
 
+for (const panel of ["Text", "Colors"] as const) {
+  test(`a half-typed title color stops blocking when a new page text color replaces it (${panel})`, async ({ page }) => {
+    const pageText = panel === "Text" ? "Page text color" : "Page text";
+    const title = panel === "Text" ? "Title color" : "Title";
+    const next = panel === "Text" ? "#334155" : "#1e293b"; // A new color each time: the draft keeps the last one
+    await openEditor(page);
+    await choosePreset(page, "minimal"); // The title color follows the page text
+    await openDesignPanel(page, panel);
+    await field(page, title).fill("#12");
+    await expect(page.locator("#theme-text-title-error")).toBeVisible();
+    await field(page, pageText).fill(next);
+    await expect(field(page, title)).toHaveValue(next);
+    await expect(page.locator("#theme-text-title-error")).toHaveCount(0);
+    // Nothing is left unfinished: Save and Back both work.
+    await saveDraft(page);
+    await page.getByRole("button", { name: "Back to Design" }).filter({ visible: true }).click();
+    await expect(page.locator(`#design-row-${panel.toLowerCase()}`)).toBeFocused();
+  });
+}
+
+test("a theme with the slight corner shows it selected, and it can be picked again", async ({ page }) => {
+  await openEditor(page);
+  await choosePreset(page, "portfolio");
+  await openDesignPanel(page, "Buttons");
+  await expect(page.getByTestId("corners-sm")).toBeChecked();
+  await choice(page, "Corner roundness", "Full").click();
+  await expect(page.getByTestId("corners-sm")).not.toBeChecked();
+  await choice(page, "Corner roundness", "Slight").click();
+  await expect(page.getByTestId("corners-sm")).toBeChecked();
+});
+
 test("warns about low contrast, saves the draft, but the server refuses to publish it", async ({ page }) => {
   await openEditor(page);
   await choosePreset(page, "minimal");
@@ -413,6 +452,29 @@ test("warns about low contrast, saves the draft, but the server refuses to publi
   await expect(warning).toHaveCount(0);
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(status(page)).toContainText("Published");
+});
+
+test("an unchanged published theme with low contrast isn't reported as unpublishable; a changed one is", async ({ page }) => {
+  const low = canonicalTheme({ ...getPreset("minimal").theme, text: { color: "#fafafa", muted: "#52525b" } });
+  await seedDraftTheme(HANDLE, low, true);
+  await openEditor(page);
+  await openDesignPanel(page, "Colors");
+  const summary = page.getByTestId("contrast-summary");
+  const mark = page.getByRole("tab", { name: /Design/ }).getByRole("img", { name: "needs attention" });
+  await expect(summary).toContainText("you can keep publishing");
+  await expect(mark).toHaveCount(0);
+
+  await setColor(page, "Accent", "#222222");
+  await expect(summary).toContainText("can't be published");
+  await expect(mark).toBeVisible();
+  // Saved like that and changed back, it is the published theme again.
+  await saveDraft(page);
+  await expect(summary).toContainText("can't be published");
+  await setColor(page, "Accent", low.accent);
+  await expect(summary).toContainText("you can keep publishing");
+  await page.getByRole("button", { name: /^Publish/ }).click();
+  await expect(status(page)).toContainText("Published");
+  await expect(summary).toContainText("you can keep publishing");
 });
 
 test("preview and public page agree on computed styles for three different presets; fonts are self-hosted", async ({ page, context, baseURL }) => {
@@ -576,7 +638,7 @@ test("stored themes the editor can't carry are read-only until replaced after co
 
   // Replacement waits for other changes, then asks for confirmation.
   const replace = page.getByRole("button", { name: "Replace saved appearance" });
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#bio").fill("Unsaved bio");
   await appearanceTab(page);
   await expect(replace).toBeDisabled();
@@ -605,7 +667,7 @@ test("stored themes the editor can't carry are read-only until replaced after co
   await openEditor(page, url);
   await expect(page.getByTestId("publish-blocked").filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#bio").fill("Still editable");
   await saveDraft(page);
   await appearanceTab(page);
@@ -626,8 +688,7 @@ test("link descriptions render at the validated button text color, at least 4.5:
     .getByTestId("block-card")
     .filter({ visible: true })
     .filter({ has: page.getByTestId("block-label").getByText("Shop", { exact: true }) });
-  await shop.getByRole("button", { name: /^Edit / }).click();
-  await shop.locator('[id$="-description"]').fill("New arrivals every week");
+  await (await openBlock(page, shop)).locator('[id$="-description"]').fill("New arrivals every week");
 
   for (const preset of ["creator", "glass"]) {
     await choosePreset(page, preset);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { cn } from "cn";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { selectProfileAction } from "@/features/profiles/actions";
@@ -18,11 +18,14 @@ export function ProfileSwitcher({
   profiles,
   activeId,
   triggerClassName,
+  leading,
 }: {
   profiles: SwitcherProfile[];
   activeId: string | null;
   /** Lets the focused editor shell meet its 40/44 px target sizes. */
   triggerClassName?: string;
+  /** Shown before the name in the editor's pill, which then leaves the address to the list. */
+  leading?: ReactNode;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -55,7 +58,8 @@ export function ProfileSwitcher({
           className={cn("max-w-44", triggerClassName)}
           data-testid="profile-switcher"
         >
-          <SelectValue placeholder="Choose profile" />
+          {leading}
+          <SelectValue placeholder="Choose profile">{leading ? <span className="truncate">{profiles.find((p) => p.id === activeId)?.label}</span> : undefined}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {profiles.map((p) => (

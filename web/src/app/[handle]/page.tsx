@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CardWelcome } from "@/components/profile/card-welcome";
 import { ProfileView } from "@/components/profile/profile-view";
 import { ViewBeacon } from "@/components/profile/view-beacon";
+import { isPublicNow } from "@/features/blocks/visibility";
+import { visitorOf } from "@/features/blocks/visitor";
 import { resolveHandleParam } from "@/features/profiles/handle";
 import { buildProfileMetadata } from "@/features/profiles/metadata";
 import { getLiveProfile, getPublishedDocument } from "@/features/profiles/public";
@@ -43,9 +46,16 @@ export async function generateMetadata({ params }: PageProps<"/[handle]">): Prom
   });
 }
 
+/** When this request came and from whom, for schedules and link rules. */
+async function visit() {
+  const visitor = visitorOf(await headers());
+  return { now: Date.now(), visitor };
+}
+
 export default async function PublicProfilePage({ params }: PageProps<"/[handle]">) {
   const { live, published } = await load((await params).handle);
-  const hasSubscribe = published.blocks.some((b) => b.type === "subscribe" && b.visible);
+  const { now, visitor } = await visit();
+  const hasSubscribe = published.blocks.some((b) => b.type === "subscribe" && isPublicNow(b, published.blocks, now));
   const card = await getCard(live.id, published.header.displayName);
   // Sign-ups (Subscribe blocks and the card's share-back form) need email, a trusted client address, the admin setting and a verified owner.
   const signupsLive = (hasSubscribe || card.shareBack) && (await subscribeStatus()).live && (await ownerVerified(live.ownerId));
@@ -62,6 +72,8 @@ export default async function PublicProfilePage({ params }: PageProps<"/[handle]
         mode="public"
         clickTrackingProfileId={live.id}
         subscribeLive={hasSubscribe && signupsLive}
+        visitor={visitor}
+        now={now}
         intro={intro}
       />
       {/* Analytics: one view beacon after hydration; link blocks go through /go. */}

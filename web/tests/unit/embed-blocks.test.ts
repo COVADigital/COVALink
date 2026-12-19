@@ -274,7 +274,7 @@ describe("shared renderer", () => {
   const block = (type: "video" | "music", config: object, visible = true) => ({ id: ID(1), type, version: 2, visible, config }) as unknown as Block;
   const render = (blocks: ViewDocument["blocks"], mode: "public" | "preview" = "public") => {
     const base = createDefaultDocument("Ana");
-    return renderToStaticMarkup(createElement(ProfileView, { document: { ...base, blocks }, verified: false, mode }));
+    return renderToStaticMarkup(createElement(ProfileView, { document: { ...base, blocks }, verified: false, mode, now: Date.now() }));
   };
 
   it("renders only local content before Load: no iframe and no provider resource", () => {

@@ -45,7 +45,7 @@ The app is down between steps 2 and 7: seconds to minutes, depending on the data
 
 ### Handling backups
 
-Backups are **security-sensitive**. The database contains password hashes, active session tokens, email addresses and every profile, and the media archive contains people's images.
+Backups are **security-sensitive**. The database contains password hashes, active session tokens, email addresses and every profile, including the readable codes, passwords and addresses of locked links, and the media archive contains people's images.
 
 - **Location:** store backups outside the `pgdata` and `media` volumes, and outside anything a web server serves.
 - **Permissions:** keep the 0700 directories and 0600 files the script creates.
@@ -167,3 +167,14 @@ A migration that breaks the previous release says so in its file and in the tabl
 | `0000_init` to `0004_analytics` | 0.1.0 | Not applicable: 0.1.0 is the first release. |
 
 Each later migration is added to this table with its release, and whether the previous release can still run after it.
+
+### Profile content written by a newer release
+
+Profile content is stored as versioned blocks, so it can be newer than the code without a migration. An older release leaves stored content unchanged and skips any block it doesn't know:
+
+- Collections, and links that use a thumbnail, a featured layout, a collection or a power-up (schedule, animate, prioritize, rules or lock), disappear from public pages until the newer release is back. Other links keep working.
+- A block of social icons with a hidden icon disappears as a whole.
+- Archived blocks stay off the page.
+- A locked link's address isn't exposed, because the whole link is skipped.
+
+So that nothing is lost, the older editor refuses to save changes to a profile that has any of these, until the newer release is back. The exception is an **unfinished draft** (one saved with problems still to fix): when only the unfinished draft uses them, the older editor doesn't show it, opens the last valid draft instead, and replaces the unfinished one at the next save. Keep the backup from before the rollback if such drafts matter.

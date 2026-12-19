@@ -84,7 +84,7 @@ async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
   const doc = live ? await getPublishedDocument(live) : null;
   if (!live || !doc) return null;
-  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", clickTrackingProfileId: live.id }));
+  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now(), clickTrackingProfileId: live.id }));
 }
 const blockTypes = (html: string) => [...html.matchAll(/data-block-type="([^"]+)"/g)].map((m) => m[1]);
 

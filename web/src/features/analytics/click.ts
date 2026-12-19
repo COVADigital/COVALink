@@ -1,19 +1,23 @@
 import "server-only";
 import { z } from "zod";
 import type { Block } from "@/features/blocks/block";
-import { isRenderableBlockType } from "@/features/blocks/definitions";
+import type { BlockConfig } from "@/features/blocks/definitions";
+import { isPublicNow } from "@/features/blocks/visibility";
 import { socialDestination } from "@/features/blocks/social-platforms";
 import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import { parseLinkUrl } from "@/lib/validation/url";
 import { recordEvent, type EventOutcome } from "./ingest";
+import { SHARED_LINK, SOURCE_PARAM } from "./paths";
 
 /**
  * `GET /go/{profileId}/{blockId}`: tracked navigation for published link
  * blocks and linked image blocks. The destination always
  * comes from the profile's *current* published document, never from the
  * request: the profile must be live (published, owner present and not
- * banned), the block must be a visible, valid link block, or image block with
- * a link, in it, and its stored URL is revalidated with the link-write rules.
+ * banned), the block must be a valid link block, or image block with a link,
+ * on the page now (`isPublicNow`), and its stored URL is revalidated with the
+ * link-write rules. `?r=<index>` picks the address one of the link's rules
+ * sets, by its position. A locked link is never opened here (features/links/unlock.ts).
  * Every other case is the same 404. The redirect is temporary and
  * uncacheable, so unpublish, edits and bans apply at once.
  *
@@ -39,15 +43,25 @@ export interface ClickDeps {
   deadlineMs: number;
 }
 
-/** A visible, reviewed block of a live profile's current published document, or null. */
-async function publishedBlock(profileId: string, blockId: string) {
+/** A block that is on a live profile's page now, from its current published document, or null. */
+export async function publishedBlock(profileId: string, blockId: string) {
   if (!uuid.safeParse(profileId).success || !uuid.safeParse(blockId).success) return null;
   const live = await getLiveProfileById(profileId);
   if (!live) return null;
   const published = await getPublishedDocument(live);
   const block = published?.blocks.find((b) => b.id === blockId);
-  if (!block || !block.visible || !isRenderableBlockType(block.type)) return null;
+  if (!published || !block || !isPublicNow(block, published.blocks, Date.now())) return null;
   return { live, block };
+}
+
+/** Records a click, waiting at most the deadline; a storage failure never reaches the visitor. */
+export async function recordClick(request: Request, live: { id: string; ownerId: string }, blockId: string, deps: Partial<ClickDeps> = {}) {
+  const record = deps.record ?? recordEvent;
+  const shared = new URL(request.url).searchParams.get(SOURCE_PARAM) === SHARED_LINK;
+  await withDeadline(
+    record({ type: "click", profileId: live.id, ownerId: live.ownerId, blockId, headers: request.headers, shared }),
+    deps.deadlineMs ?? CLICK_RECORD_DEADLINE_MS,
+  );
 }
 
 async function navigate(
@@ -60,25 +74,29 @@ async function navigate(
   // Only a GET navigation is a click. HEAD (link checkers, previews,
   // monitors; Next.js would also answer it through GET) is validated and
   // redirected identically but never recorded.
-  if (request.method === "GET") {
-    const record = deps.record ?? recordEvent;
-    await withDeadline(
-      record({ type: "click", profileId: live.id, ownerId: live.ownerId, blockId, headers: request.headers }),
-      deps.deadlineMs ?? CLICK_RECORD_DEADLINE_MS,
-    );
-  }
+  if (request.method === "GET") await recordClick(request, live, blockId, deps);
   return new Response(null, {
     status: 302,
     headers: { location: destination.toString(), "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" },
   });
 }
 
-/** The revalidated destination of a link block or a linked (never decorative) image block. */
-function blockDestination(block: Block): URL | null {
-  if (block.type === "link") return parseLinkUrl(block.config.url);
+/** A link's revalidated address: its own, or the one its rule at `rule` sets. Null when that rule sets none. */
+export function linkDestination(config: BlockConfig<"link">, rule?: number): URL | null {
+  if (rule === undefined) return parseLinkUrl(config.url);
+  const r = config.rules?.[rule];
+  return r?.then === "change" ? parseLinkUrl(r.url || config.url) : null;
+}
+
+/** The revalidated destination of an unlocked link block or a linked (never decorative) image block. */
+function blockDestination(block: Block, rule?: number): URL | null {
+  if (block.type === "link") return block.config.lock ? null : linkDestination(block.config, rule);
   if (block.type === "image" && block.config.href && !block.config.decorative) return parseLinkUrl(block.config.href);
   return null;
 }
+
+/** A canonical position: `0`, or 1–99 without a leading zero (blocks hold at most 24 items, links 10 rules). */
+const ITEM_INDEX = /^(0|[1-9][0-9]?)$/;
 
 export async function handleClick(
   request: Request,
@@ -86,14 +104,14 @@ export async function handleClick(
   blockId: string,
   deps: Partial<ClickDeps> = {},
 ): Promise<Response> {
+  const rule = new URL(request.url).searchParams.get("r");
+  // A rule that was removed since the page loaded falls back to a 404, never to another address.
+  if (rule !== null && !ITEM_INDEX.test(rule)) return notFound();
   const found = await publishedBlock(profileId, blockId);
-  const destination = found ? blockDestination(found.block) : null;
+  const destination = found ? blockDestination(found.block, rule === null ? undefined : Number(rule)) : null;
   if (!found || !destination) return notFound();
   return navigate(request, found.live, found.block.id, destination, deps);
 }
-
-/** A canonical item index: `0`, or 1–99 without a leading zero (blocks hold at most 24 items). */
-const ITEM_INDEX = /^(0|[1-9][0-9]?)$/;
 
 /**
  * `GET /go/{profileId}/{blockId}/{index}`: one item of a
@@ -113,7 +131,7 @@ export async function handleSocialClick(
   const found = await publishedBlock(profileId, blockId);
   if (found?.block.type !== "social") return notFound();
   const item = found.block.config.items[Number(index)];
-  const destination = item ? socialDestination(item.platform, item.url) : null;
+  const destination = item && !item.hidden ? socialDestination(item.platform, item.url) : null;
   if (!destination) return notFound();
   return navigate(request, found.live, found.block.id, destination, deps);
 }

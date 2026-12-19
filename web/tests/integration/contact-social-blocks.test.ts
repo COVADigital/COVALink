@@ -116,7 +116,7 @@ async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
   const doc = live ? await getPublishedDocument(live) : null;
   if (!live || !doc) return null;
-  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", clickTrackingProfileId: live.id }));
+  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now(), clickTrackingProfileId: live.id }));
 }
 
 const req = (path: string, method = "GET") => new Request(`${TEST_APP_URL}${path}`, { method, headers: { "user-agent": BROWSER } });
@@ -274,7 +274,7 @@ describe("stored-data compatibility", () => {
     await seed(profileId, STORED_V1, STORED_V1);
     const owned = await svc.getOwnedProfile(alice, profileId);
     expect(owned.protectedBlocks).toBe(0);
-    expect(owned.draft.blocks.map((b) => [b.type, b.version])).toEqual([["social", 2], ["email", 2], ["phone", 2], ["contact", 2], ["spacer", 1]]);
+    expect(owned.draft.blocks.map((b) => [b.type, b.version])).toEqual([["social", 3], ["email", 2], ["phone", 2], ["contact", 2], ["spacer", 1]]);
     const html = (await publicHtml("ana"))!;
     expect(html).toContain(`href="/go/${profileId}/${ID(11)}/0"`);
     expect(html).toContain('href="tel:5550100"');
@@ -429,6 +429,15 @@ describe("social /go", () => {
 
     const stats = await getProfileAnalytics(alice, profileId, { range: "7" });
     expect(stats.topLinks).toEqual([{ blockId: ID(1), title: "Social links", hidden: false, clicks: 2 }]);
+  });
+
+  it("doesn't open an icon that is turned off, and stores such a block as a newer version", async () => {
+    const items = [{ platform: "github", url: "https://github.com/ana", hidden: true }, { platform: "website", url: "https://ana.example/" }];
+    await publish(alice, profileId, 1, [SOC(1, { items })]);
+    const stored = (await svc.getOwnedProfile(alice, profileId)).draft.blocks[0];
+    expect(stored).toMatchObject({ version: 3, config: { items } });
+    expect((await social(profileId, ID(1), "0")).status).toBe(404);
+    expect((await social(profileId, ID(1), "1")).headers.get("location")).toBe("https://ana.example/");
   });
 
   it("validates HEAD identically but never records it", async () => {

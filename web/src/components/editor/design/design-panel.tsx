@@ -85,7 +85,7 @@ export function DesignPanel({
   const shown: DesignView = theme || view === "footer" ? view : "summary";
   const panel = { list, theme: theme as ThemeInput, onBack: back };
   return (
-    <fieldset disabled={disabled} className="min-w-0 rounded-3xl border border-cl-line bg-cl-surface p-4 ed-md:p-6">
+    <fieldset disabled={disabled} className="min-w-0 rounded-3xl border border-cl-line bg-cl-surface p-4 ed-md:p-6 ed-lg:rounded-none ed-lg:border-0 ed-lg:p-0">
       <legend className="sr-only">Design</legend>
       <p role="status" className="sr-only" data-testid="design-announcer">
         {list.held}

@@ -4,6 +4,7 @@ import { isMediaUrl } from "@/lib/validation/media";
 import { linkUrlSchema, parseLinkUrl } from "@/lib/validation/url";
 import { canonicalPhone, EMAIL_MAX_LENGTH, hasControlChars, hasControlCharsExceptLf, SUBJECT_MAX_LENGTH } from "./contact-points";
 import { embedUrlProblem, parseEmbed, type EmbedKind } from "./embeds";
+import { LINK_OPTION_KEYS, linkOptionFields, linkOptionRules } from "./link-options";
 import { getSocialPlatform, SOCIAL_PLATFORM_IDS, socialDestination } from "./social-platforms";
 
 /**
@@ -38,6 +39,14 @@ export interface BlockDefinition<TSchema extends z.ZodType> {
    * stored key that doesn't survive parsing counts as data loss.
    */
   retiredFields?: readonly string[];
+  /** The oldest version that can hold a config, stored instead of `version` so an earlier release can still read it. */
+  storedVersion?: (config: Record<string, unknown>) => number;
+}
+
+/** The version number to store with a valid config. */
+export function versionToStore(type: BlockType, config: unknown): number {
+  const def: BlockDefinition<z.ZodType> = BLOCK_DEFINITIONS[type];
+  return def.storedVersion?.(config as Record<string, unknown>) ?? def.version;
 }
 
 function define<const T extends string, S extends z.ZodType>(def: BlockDefinition<S> & { type: T }) {
@@ -112,11 +121,12 @@ const sameConfig = (config: unknown) => config;
  * Link v1 (the original scaffold) also stored `icon`, `thumbnailUrl` and `featured`,
  * which never had an editor or a reviewed renderer. v2 is the narrow
  * editable contract; `migrate` maps v1 onto it by keeping title, url and description
- * and dropping the three presentation fields.
+ * and dropping the three presentation fields. v3 adds the options in
+ * link-options.ts; a link that uses none of them is still stored as v2.
  */
 const linkBlock = define({
   type: "link",
-  version: 2,
+  version: 3,
   label: "Link",
   description: "A button that opens a web address.",
   category: "links",
@@ -125,15 +135,48 @@ const linkBlock = define({
       title: z.string().trim().min(1, "Add a title").max(100, "Use at most 100 characters"),
       url: linkUrlSchema,
       description: optionalText(160, "Use at most 160 characters"),
+      ...linkOptionFields,
     })
-    .strict(),
-  defaults: () => ({ title: "", url: "", description: "" }),
+    .strict()
+    .superRefine(linkOptionRules),
+  defaults: () => ({
+    title: "",
+    url: "",
+    description: "",
+    thumbnail: "",
+    icon: "" as const,
+    layout: "classic" as const,
+    animation: "none" as const,
+    showAt: "",
+    hideAt: "",
+    priority: "none" as const,
+    lock: "none" as const,
+    lockSecret: "",
+    lockAge: "" as const,
+    lockNote: "",
+    collection: "",
+    rules: [],
+  }),
+  storedVersion: (config) => (LINK_OPTION_KEYS.some((k) => config[k] !== undefined) ? 3 : 2),
   retiredFields: ["icon", "thumbnailUrl", "featured"],
   migrate: (config, fromVersion) => {
     if (fromVersion !== 1 || !config || typeof config !== "object") return config;
     const { title, url, description } = config as Record<string, unknown>;
     return { title, url, description };
   },
+});
+
+export const COLLECTION_LAYOUTS = ["list", "grid", "carousel", "showcase"] as const;
+
+/** A group of links. The links name it in their `collection` field; their order in the block list is the order inside it. */
+const collectionBlock = define({
+  type: "collection",
+  version: 1,
+  label: "Collection",
+  description: "A group of links under one title, as a list, grid, carousel or showcase.",
+  category: "links",
+  schema: z.object({ title: optionalPlainText(100), layout: z.enum(COLLECTION_LAYOUTS) }).strict(),
+  defaults: () => ({ title: "", layout: "list" as const }),
 });
 
 const ALIGN = z.enum(["inherit", "left", "center"]);
@@ -253,6 +296,8 @@ const socialItem = z
   .object({
     platform: z.enum(SOCIAL_PLATFORM_IDS, "Choose a platform"),
     url: z.string().trim().min(1, "Add the profile address").max(2048, "URL is too long"),
+    /** Turned off: kept in the list, not shown. */
+    hidden: z.literal(true).optional(),
   })
   .strict()
   .transform((item, ctx) => {
@@ -268,13 +313,16 @@ const socialItem = z
       });
       return z.NEVER;
     }
-    return { platform: item.platform, url: destination.toString() };
+    return { platform: item.platform, url: destination.toString(), ...(item.hidden && { hidden: item.hidden }) };
   });
 
-/** v2: 1–24 strict items with the https destination rule; v1 allowed 0 items, `http:` and unknown keys. */
+/**
+ * v2: 1–24 strict items with the https destination rule; v1 allowed 0 items, `http:` and unknown keys.
+ * v3 adds `hidden` to an item; a block without one is still stored as v2.
+ */
 const socialBlock = define({
   type: "social",
-  version: 2,
+  version: 3,
   label: "Social links",
   description: "A row of icons linking to your accounts.",
   category: "links",
@@ -285,6 +333,7 @@ const socialBlock = define({
     })
     .strict(),
   defaults: () => ({ items: [{ platform: SOCIAL_PLATFORM_IDS[0], url: "" }], style: "inherit" as const }),
+  storedVersion: (config) => ((config.items as { hidden?: true }[]).some((i) => i.hidden) ? 3 : 2),
   migrate: sameConfig,
 });
 
@@ -441,6 +490,7 @@ export const BLOCK_DEFINITIONS = {
   phone: phoneBlock,
   contact: contactBlock,
   subscribe: subscribeBlock,
+  collection: collectionBlock,
 } as const;
 
 export type BlockType = keyof typeof BLOCK_DEFINITIONS;
@@ -472,6 +522,7 @@ export const EDITABLE_BLOCK_TYPES = [
   "video",
   "music",
   "subscribe",
+  "collection",
 ] as const satisfies readonly BlockType[];
 export type EditableBlockType = (typeof EDITABLE_BLOCK_TYPES)[number];
 
@@ -490,6 +541,7 @@ export const RENDERABLE_BLOCK_TYPES = [
   "video",
   "music",
   "subscribe",
+  "collection",
 ] as const satisfies readonly BlockType[];
 export type RenderableBlockType = (typeof RENDERABLE_BLOCK_TYPES)[number];
 
@@ -522,4 +574,5 @@ export const BLOCK_INPUT_SCHEMAS = {
   video: videoBlock.schema,
   music: musicBlock.schema,
   subscribe: subscribeBlock.schema,
+  collection: collectionBlock.schema,
 } satisfies Record<EditableBlockType, z.ZodType>;

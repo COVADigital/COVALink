@@ -1,7 +1,8 @@
 "use client";
 
-import { ChartLine, IdCard, LayoutGrid, LogOut, Menu, Monitor, Moon, Shield, Sun, User, Users, type LucideIcon } from "lucide-react";
+import { ChartLine, IdCard, LayoutGrid, LogOut, Menu, Monitor, Moon, Shield, Sun, User, Users, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { Dialog as DialogPrimitive } from "radix-ui";
 import { useState, useTransition } from "react";
 import { useSignOut } from "@/components/auth/sign-out-button";
 import { useColorMode } from "@/components/color-mode";
@@ -23,9 +24,9 @@ import type { WorkspaceLink } from "./workspace-links";
 export type { WorkspaceLink };
 
 /*
- * Workspace navigation for the editor and the dashboard shell. On desktop a
- * quiet icon rail; below 75rem the same destinations sit in a menu in the top
- * bar.
+ * Workspace navigation: a drawer in the profile editor, and a menu in the
+ * dashboard shell. Both list the same destinations, the dashboard theme and
+ * sign-out.
  */
 
 const ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { profiles: LayoutGrid, analytics: ChartLine, audience: Users, card: IdCard, account: User, admin: Shield };
@@ -46,62 +47,116 @@ const THEMES: { value: ColorMode; label: string; Icon: LucideIcon }[] = [
   { value: "dark", label: "Dark", Icon: Moon },
 ];
 
-const railItem =
-  "relative grid size-10 place-items-center rounded-cl-md text-cl-ink-2 outline-none hover:bg-cl-inset hover:text-cl-ink focus-visible:ring-2 focus-visible:ring-cl-accent";
+/** The dashboard theme choice, saved in a cookie; Next re-renders the route with it. */
+function useThemeChoice() {
+  const mode = useColorMode();
+  const [pending, startTransition] = useTransition();
+  const [failed, setFailed] = useState(false);
+  const choose = (value: string) =>
+    startTransition(async () => {
+      setFailed(false);
+      try {
+        const r = await setColorModeAction(parseColorMode(value));
+        if (!r.ok) setFailed(true);
+      } catch {
+        setFailed(true);
+      }
+    });
+  return { mode, pending, failed, choose };
+}
 
-/** Desktop icon rail. `current` marks the section the page belongs to, if any. */
-export function WorkspaceRail({ links, current }: { links: WorkspaceLink[]; current?: WorkspaceLink["icon"] }) {
+const drawerItem =
+  "flex min-h-11 w-full items-center gap-3 rounded-cl-md px-3 text-left text-sm outline-none hover:bg-cl-inset focus-visible:ring-2 focus-visible:ring-cl-accent ed-lg:min-h-10 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-cl-ink-2";
+
+/** The editor's menu button and the drawer it opens over the left edge. The page behind stays visible. */
+export function WorkspaceDrawer({ links, current }: { links: WorkspaceLink[]; current?: WorkspaceLink["icon"] }) {
+  const { signOut, pending, failed } = useSignOut();
+  const theme = useThemeChoice();
+  const [open, setOpen] = useState(false);
   return (
-    <nav
-      aria-label="Main"
-      className="sticky top-0 hidden h-dvh w-16 shrink-0 flex-col items-center gap-1 border-r border-cl-line bg-cl-canvas py-3 ed-lg:flex"
-    >
-      <Link
-        href="/dashboard"
-        aria-label="COVALink dashboard"
-        className="mb-3 grid size-10 place-items-center rounded-cl-md outline-none focus-visible:ring-2 focus-visible:ring-cl-accent"
-      >
-        <Mark />
-      </Link>
-      {links.map((l) => {
-        const Icon = ICONS[l.icon];
-        const active = l.icon === current;
-        return (
-          <Link
-            key={l.href}
-            href={l.href}
-            aria-label={l.label}
-            title={l.label}
-            aria-current={active ? "page" : undefined}
-            className={`${railItem} ${active ? "bg-cl-inset text-cl-ink before:absolute before:inset-y-2.5 before:-left-3 before:w-0.75 before:rounded-r before:bg-cl-ink" : ""}`}
-          >
-            <Icon className="size-4" aria-hidden="true" />
-          </Link>
-        );
-      })}
-      <div className="mt-auto">
-        <WorkspaceMenu links={[]} label="Account menu" />
-      </div>
-    </nav>
+    <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
+      <DialogPrimitive.Trigger asChild>
+        <button
+          type="button"
+          aria-label="Workspace menu"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-cl-ink outline-none hover:bg-cl-inset focus-visible:ring-2 focus-visible:ring-cl-accent ed-lg:size-10 ed-lg:bg-cl-inset ed-lg:hover:bg-cl-line"
+        >
+          <Menu className="size-4.5" aria-hidden="true" />
+        </button>
+      </DialogPrimitive.Trigger>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-open:animate-in data-open:fade-in-0 ed-md:bg-transparent" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          className="editor-scope fixed inset-y-0 left-0 z-50 flex w-64 max-w-[85vw] flex-col gap-0.5 overflow-y-auto rounded-r-3xl border-r border-cl-line bg-cl-surface px-2.5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-cl-ink shadow-[0_8px_40px_rgb(0_0_0/0.14)] outline-none motion-safe:data-open:animate-in motion-safe:data-open:slide-in-from-left-8 motion-safe:data-open:fade-in-0"
+        >
+          <div className="mb-3 flex items-center gap-2.5 pl-1.5">
+            <Mark />
+            <DialogPrimitive.Title className="flex-1 text-sm font-semibold">COVALink</DialogPrimitive.Title>
+            <DialogPrimitive.Close asChild>
+              <button type="button" aria-label="Close menu" className="grid size-11 place-items-center rounded-full outline-none hover:bg-cl-inset focus-visible:ring-2 focus-visible:ring-cl-accent ed-lg:size-10">
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </DialogPrimitive.Close>
+          </div>
+          <nav aria-label="Main" className="grid gap-0.5">
+            {links.map((l) => {
+              const Icon = ICONS[l.icon];
+              const active = l.icon === current;
+              return (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`${drawerItem} ${active ? "bg-cl-inset font-medium" : ""}`}
+                  // Stays open while the unsaved-changes question is up, so focus can return to this link.
+                  onClick={(e) => !e.defaultPrevented && setOpen(false)}
+                >
+                  <Icon aria-hidden="true" />
+                  {l.label}
+                </Link>
+              );
+            })}
+          </nav>
+          <fieldset className="mt-4 grid gap-0.5" disabled={theme.pending}>
+            <legend className="px-3 pb-1 text-xs font-medium text-cl-ink-2">Dashboard theme</legend>
+            {THEMES.map(({ value, label, Icon }) => (
+              <label
+                key={value}
+                className={`${drawerItem} cursor-pointer has-checked:bg-cl-inset has-checked:font-medium has-focus-visible:ring-2 has-focus-visible:ring-cl-accent`}
+              >
+                <input type="radio" name="dashboard-theme" value={value} checked={theme.mode === value} onChange={() => theme.choose(value)} className="sr-only" />
+                <Icon aria-hidden="true" />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          {theme.failed && (
+            <p role="alert" className="px-3 py-1.5 text-xs text-cl-danger">
+              Couldn&apos;t change the theme. Try again.
+            </p>
+          )}
+          <div className="mt-auto pt-4">
+            <button type="button" className={drawerItem} disabled={pending} onClick={() => void signOut()}>
+              <LogOut aria-hidden="true" />
+              {pending ? "Signing out…" : "Sign out"}
+            </button>
+            {failed && (
+              <p role="alert" className="px-3 py-1.5 text-xs text-cl-danger">
+                Sign-out failed. Try again.
+              </p>
+            )}
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 
 /** Below 75rem: every destination plus sign-out. On the rail: sign-out only. */
 export function WorkspaceMenu({ links, label = "Workspace menu", className }: { links: WorkspaceLink[]; label?: string; className?: string }) {
   const { signOut, pending, failed } = useSignOut();
-  const mode = useColorMode();
-  const [themePending, startTransition] = useTransition();
-  const [themeFailed, setThemeFailed] = useState(false);
-  const chooseTheme = (value: string) =>
-    startTransition(async () => {
-      setThemeFailed(false);
-      try {
-        const r = await setColorModeAction(parseColorMode(value));
-        if (!r.ok) setThemeFailed(true); // on success Next re-renders the route with the new cookie
-      } catch {
-        setThemeFailed(true);
-      }
-    });
+  const theme = useThemeChoice();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -128,15 +183,15 @@ export function WorkspaceMenu({ links, label = "Workspace menu", className }: { 
           </>
         )}
         <DropdownMenuLabel>Dashboard theme</DropdownMenuLabel>
-        <DropdownMenuRadioGroup aria-label="Dashboard theme" value={mode} onValueChange={chooseTheme}>
+        <DropdownMenuRadioGroup aria-label="Dashboard theme" value={theme.mode} onValueChange={theme.choose}>
           {THEMES.map(({ value, label, Icon }) => (
-            <DropdownMenuRadioItem key={value} value={value} disabled={themePending} className="min-h-11 ed-lg:min-h-9" onSelect={(e) => e.preventDefault()}>
+            <DropdownMenuRadioItem key={value} value={value} disabled={theme.pending} className="min-h-11 ed-lg:min-h-9" onSelect={(e) => e.preventDefault()}>
               <Icon aria-hidden="true" />
               {label}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-        {themeFailed && (
+        {theme.failed && (
           <p role="alert" className="px-2 py-1.5 text-xs text-destructive">
             Couldn&apos;t change the theme. Try again.
           </p>

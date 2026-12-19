@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { attemptsUsed, consumeAttempt, countAttempt, purgeAttempts, refundAttempt } from "@/features/account/throttle";
 import { readBounded } from "@/features/analytics/beacon";
 import { isBot } from "@/features/analytics/classify";
+import { isPublicNow } from "@/features/blocks/visibility";
 import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
@@ -179,7 +180,7 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
   const card = blockId ? null : await getCard(live.id, published.header.displayName);
   if (blockId) {
     const block = published.blocks.find((b) => b.id === blockId);
-    if (!block || block.type !== "subscribe" || !block.visible) return accepted;
+    if (!block || block.type !== "subscribe" || !isPublicNow(block, published.blocks, Date.now())) return accepted;
   } else if (!card?.shareBack || !visitorName) return accepted;
   if (!(await ownerVerified(live.ownerId))) return accepted;
 

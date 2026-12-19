@@ -15,7 +15,11 @@ import { vcardDataUrl, vcardFileNames, vcardPath } from "@/features/blocks/vcard
 import { Markdown, type MarkdownLinkProps } from "@/lib/markdown";
 import { isMediaUrl } from "@/lib/validation/media";
 import { consentText } from "@/features/audience/consent";
+import { isPublicNow, matchingRule, type Visitor } from "@/features/blocks/visibility";
+import { Carousel } from "./carousel";
 import { EmbedPlayer } from "./embed-player";
+import { LINK_ICON_COMPONENTS } from "./link-icons";
+import { LockedLink } from "./locked-link";
 import { SubscribeForm } from "./subscribe-form";
 
 /**
@@ -46,6 +50,10 @@ export interface RenderContext {
    * configured and the operator allows them). The preview always shows them, inert.
    */
   subscribeLive?: boolean;
+  /** Who is looking, for link rules. Without it (the preview, until "View as" sets one) no rule applies. */
+  visitor?: Visitor;
+  /** The time schedules are checked against. The public page passes the request's time. */
+  now: number;
 }
 
 /** An editor block that doesn't validate yet; rendered as a placeholder in the preview only. */
@@ -54,6 +62,8 @@ export interface IncompleteBlock {
   type: BlockType;
   visible: boolean;
   incomplete: true;
+  /** The collection an unfinished link is in. */
+  collection?: string;
 }
 
 export type ViewBlock = Block | IncompleteBlock;
@@ -76,18 +86,77 @@ export function linkProps(ctx: RenderContext): MarkdownLinkProps {
     : { rel: "noopener nofollow ugc" };
 }
 
-function linkBlockHref(block: { id: string }, url: string, ctx: RenderContext): string {
-  return ctx.mode === "public" && ctx.clickTrackingProfileId ? clickPath(ctx.clickTrackingProfileId, block.id) : url;
+function linkBlockHref(block: { id: string }, url: string, ctx: RenderContext, rule?: number): string {
+  if (ctx.mode !== "public" || !ctx.clickTrackingProfileId) return url;
+  return clickPath(ctx.clickTrackingProfileId, block.id, rule);
 }
 
-const LinkRenderer = ({ block, config, ctx }: BlockRendererProps<"link">) => (
-  <a className="pp-btn" href={linkBlockHref(block, config.url, ctx)} {...linkProps(ctx)}>
-    <span className="pp-btn-label">
-      <span className="pp-btn-title">{config.title}</span>
-      {config.description && <span className="pp-btn-desc">{config.description}</span>}
+/** The picture, icon and text inside a link. A card always shows a picture area, so a grid stays even. */
+function LinkFace({ config, card }: { config: BlockConfig<"link">; card: boolean }) {
+  const Icon = config.icon ? LINK_ICON_COMPONENTS[config.icon] : null;
+  const image = isMediaUrl(config.thumbnail) ? (
+    // eslint-disable-next-line @next/next/no-img-element -- same-origin uploaded media in a fixed box; no optimizer
+    <img className="pp-thumb" src={config.thumbnail} alt="" loading="lazy" decoding="async" />
+  ) : Icon ? (
+    <span className="pp-thumb pp-thumb-icon" aria-hidden="true">
+      <Icon />
     </span>
-  </a>
-);
+  ) : card ? (
+    <span className="pp-thumb pp-thumb-icon" aria-hidden="true">
+      <LINK_ICON_COMPONENTS.globe />
+    </span>
+  ) : null;
+  return (
+    <>
+      {image}
+      <span className="pp-btn-label">
+        <span className="pp-btn-title">{config.title}</span>
+        {config.description && <span className="pp-btn-desc">{config.description}</span>}
+      </span>
+    </>
+  );
+}
+
+/**
+ * A link as a button or, when featured or inside a grid, carousel or showcase
+ * collection, as a card. A rule can change its title and address for this
+ * visitor. A locked link carries no address at all.
+ */
+const LinkRenderer = ({ block, config: stored, ctx, card: inCards = false }: BlockRendererProps<"link"> & { card?: boolean }) => {
+  const match = ctx.visitor && matchingRule(stored.rules, ctx.visitor);
+  const config = match?.rule.then === "change" ? { ...stored, title: match.rule.title || stored.title, url: match.rule.url || stored.url } : stored;
+  const rule = config === stored ? undefined : match?.index;
+  // A featured link needs a picture; without one it stays a button.
+  const card = inCards || (config.layout === "featured" && isMediaUrl(config.thumbnail));
+  const className = card ? "pp-btn pp-card" : config.thumbnail || config.icon ? "pp-btn pp-btn-media" : "pp-btn";
+  const face = <LinkFace config={config} card={card} />;
+  const link = config.lock ? (
+    <LockedLink
+      profileId={ctx.mode === "public" ? ctx.clickTrackingProfileId : undefined}
+      blockId={block.id}
+      rule={rule}
+      title={config.title}
+      lock={config.lock}
+      age={config.lockAge}
+      note={config.lockNote}
+      className={className}
+      newTab={ctx.openLinksInNewTab}
+    >
+      {face}
+    </LockedLink>
+  ) : (
+    <a className={className} href={linkBlockHref(block, config.url, ctx, rule)} {...linkProps(ctx)}>
+      {face}
+    </a>
+  );
+  return config.animation ? (
+    <div className="pp-motion-link" data-motion={config.animation}>
+      {link}
+    </div>
+  ) : (
+    link
+  );
+};
 
 /** Always an <h2> (the profile name is the page's <h1>); `size` is visual only. */
 const HeadingRenderer = ({ config }: BlockRendererProps<"heading">) => (
@@ -116,7 +185,7 @@ const SocialRenderer = ({ block, config, ctx }: BlockRendererProps<"social">) =>
   const links = config.items.flatMap((item, index) => {
     const platform = getSocialPlatform(item.platform);
     const destination = socialDestination(item.platform, item.url);
-    if (!platform || !destination) return [];
+    if (!platform || !destination || item.hidden) return [];
     const href = tracked ? socialClickPath(tracked, block.id, index) : destination.toString();
     return [{ index, platform, href }];
   });
@@ -243,6 +312,34 @@ const SubscribeRenderer = ({ block, config, ctx }: BlockRendererProps<"subscribe
   />
 );
 
+/** A collection's title and links. `ProfileBlocks` passes the links; an empty collection isn't shown to visitors. */
+const CollectionRenderer = ({ block, config, ctx, links = [] }: BlockRendererProps<"collection"> & { links?: readonly ViewBlock[] }) => {
+  if (links.length === 0) {
+    return ctx.mode === "preview" ? <p className="pp-incomplete">Empty collection: add a link to show it on your page.</p> : null;
+  }
+  const items = links.map((link) => (
+    <li key={link.id} className="pp-block" id={`profile-block-${link.id}`} data-block-id={link.id} data-block-type="link">
+      <BlockContent block={link} ctx={ctx} card={config.layout !== "list"} />
+    </li>
+  ));
+  return (
+    <section className="pp-collection" aria-labelledby={config.title ? `collection-${block.id}` : undefined}>
+      {config.title && (
+        <h2 className="pp-heading" id={`collection-${block.id}`}>
+          {config.title}
+        </h2>
+      )}
+      {config.layout === "carousel" ? (
+        <Carousel label={config.title}>{items}</Carousel>
+      ) : (
+        <ul className="pp-cards" data-layout={config.layout}>
+          {items}
+        </ul>
+      )}
+    </section>
+  );
+};
+
 type RendererMap = { [K in RenderableBlockType]: ComponentType<BlockRendererProps<K>> };
 
 export const BLOCK_RENDERERS: RendererMap = {
@@ -259,39 +356,58 @@ export const BLOCK_RENDERERS: RendererMap = {
   video: VideoRenderer,
   music: MusicRenderer,
   subscribe: SubscribeRenderer,
+  collection: CollectionRenderer,
 };
 
 function isIncomplete(block: ViewBlock): block is IncompleteBlock {
   return "incomplete" in block;
 }
 
-/** What a visitor would see: visible blocks of a reviewed type, in stored order. */
-export function isShownPublicly(block: ViewBlock): boolean {
-  return block.visible && !isIncomplete(block) && isRenderableBlockType(block.type);
-}
-
-function RenderBlock({ block, ctx }: { block: Block; ctx: RenderContext }) {
+function RenderBlock({ block, ctx, ...rest }: { block: Block; ctx: RenderContext; card?: boolean; links?: readonly ViewBlock[] }) {
   if (!isRenderableBlockType(block.type)) return null;
   const Renderer = BLOCK_RENDERERS[block.type] as ComponentType<BlockRendererProps<RenderableBlockType>>;
-  return <Renderer block={block as never} config={block.config as never} ctx={ctx} />;
+  return <Renderer block={block as never} config={block.config as never} ctx={ctx} {...rest} />;
 }
 
-export function ProfileBlocks({ blocks, ctx }: { blocks: readonly ViewBlock[]; ctx: RenderContext }) {
-  const shown = blocks.filter(
-    (b) =>
-      (isShownPublicly(b) && !(ctx.mode === "public" && b.type === "subscribe" && !ctx.subscribeLive)) ||
-      (ctx.mode === "preview" && b.visible && isIncomplete(b)),
+function BlockContent({ block, ctx, ...rest }: { block: ViewBlock; ctx: RenderContext; card?: boolean; links?: readonly ViewBlock[] }) {
+  return isIncomplete(block) ? (
+    <p className="pp-incomplete">Incomplete {BLOCK_DEFINITIONS[block.type].label.toLowerCase()}: finish it in the editor.</p>
+  ) : (
+    <RenderBlock block={block} ctx={ctx} {...rest} />
   );
-  if (shown.length === 0) return null;
+}
+
+/**
+ * The blocks this visitor gets, in stored order: on the page now
+ * (`isPublicNow`) and not hidden from them by a rule. The preview also keeps
+ * visible unfinished blocks, as placeholders.
+ */
+export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext, "mode" | "now" | "visitor" | "subscribeLive">): ViewBlock[] {
+  const complete = blocks.filter((b): b is Block => !isIncomplete(b));
+  return blocks.filter((b) => {
+    if (isIncomplete(b)) {
+      const parent = b.collection ? complete.find((c) => c.id === b.collection) : undefined;
+      return ctx.mode === "preview" && b.visible && (!parent || parent.visible);
+    }
+    if (!isPublicNow(b, complete, ctx.now)) return false;
+    if (b.type === "subscribe") return ctx.mode === "preview" || Boolean(ctx.subscribeLive);
+    return b.type !== "link" || !ctx.visitor || matchingRule(b.config.rules, ctx.visitor)?.rule.then !== "hide";
+  });
+}
+
+const collectionOf = (b: ViewBlock) => (isIncomplete(b) ? b.collection : b.type === "link" ? b.config.collection : undefined);
+
+export function ProfileBlocks({ blocks, ctx }: { blocks: readonly ViewBlock[]; ctx: RenderContext }) {
+  const shown = blocksFor(blocks, ctx);
+  const collections = new Set(shown.filter((b) => b.type === "collection").map((b) => b.id));
+  const inCollection = (b: ViewBlock) => collections.has(collectionOf(b) ?? "");
+  const top = shown.filter((b) => !inCollection(b) && (ctx.mode === "preview" || b.type !== "collection" || shown.some((l) => collectionOf(l) === b.id)));
+  if (top.length === 0) return null;
   return (
     <div className="pp-blocks">
-      {shown.map((block) => (
+      {top.map((block) => (
         <div key={block.id} className="pp-block" id={`profile-block-${block.id}`} data-block-id={block.id} data-block-type={block.type}>
-          {isIncomplete(block) ? (
-            <p className="pp-incomplete">Incomplete {BLOCK_DEFINITIONS[block.type].label.toLowerCase()}: finish it in the editor.</p>
-          ) : (
-            <RenderBlock block={block} ctx={ctx} />
-          )}
+          <BlockContent block={block} ctx={ctx} {...(block.type === "collection" ? { links: shown.filter((l) => collectionOf(l) === block.id) } : {})} />
         </div>
       ))}
     </div>

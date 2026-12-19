@@ -1,12 +1,12 @@
 import { z } from "zod";
 import type { BlockListErrors } from "@/lib/errors";
 import { isMediaUrl } from "@/lib/validation/media";
-import { parseBlock, type Block } from "./block";
-import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, EDITABLE_BLOCK_TYPES, isEditableBlockType, type EditableBlockType } from "./definitions";
+import { archivedSchema, parseBlock, type Archived, type Block } from "./block";
+import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, EDITABLE_BLOCK_TYPES, isEditableBlockType, versionToStore, type EditableBlockType } from "./definitions";
 
 /**
  * Client block-list contract. A client sends the
- * complete ordered list of editable blocks `{id, type, visible, config}` (no
+ * complete ordered list of editable blocks `{id, type, visible, config}`, plus `archived` (no
  * `version`: the server stamps it). Order is array position. An entry left out
  * is deleted, which is safe because a draft holding anything the editor doesn't
  * receive is refused before the list is read (`protectedCount`).
@@ -14,11 +14,11 @@ import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, EDITABLE_BLOCK_TYPES, isEditabl
 
 export const MAX_BLOCKS = 100;
 
-const blockEnvelope = z.object({ id: z.string(), type: z.string(), visible: z.boolean(), config: z.unknown() }).strict();
+const blockEnvelope = z.object({ id: z.string(), type: z.string(), visible: z.boolean(), archived: archivedSchema.optional(), config: z.unknown() }).strict();
 const uuid = z.uuid();
-const ENVELOPE_KEYS = new Set(["id", "type", "version", "visible", "config"]);
+const ENVELOPE_KEYS = new Set(["id", "type", "version", "visible", "archived", "config"]);
 
-export type BlockInput = { id: string; type: EditableBlockType; visible: boolean; config: unknown };
+export type BlockInput = { id: string; type: EditableBlockType; visible: boolean; archived?: Archived; config: unknown };
 
 /** A readable stored draft block: its exact stored JSON and its parsed view. */
 export interface StoredBlock {
@@ -127,7 +127,7 @@ export const IMAGE_NOT_IN_LIBRARY = "This image isn't in your library any more. 
 /**
  * A block as an unfinished draft may keep it: a well-formed envelope around
  * the kind of config the editor's forms produce (text, a switch, a social
- * block's rows), bounded in size. Its content isn't validated, so it is never
+ * block's rows, a link's rules), bounded in size. Its content isn't validated, so it is never
  * rendered publicly; publishing validates it like any client block.
  * `resolveBlockList` decides which lists qualify.
  */
@@ -137,11 +137,12 @@ const draftConfigSchema = z
     z.union([
       z.string().max(5000),
       z.boolean(),
-      z.array(z.strictObject({ platform: z.string().max(100), url: z.string().max(5000) })).max(50),
+      z.array(z.strictObject({ platform: z.string().max(100), url: z.string().max(5000), hidden: z.literal(true).optional() })).max(50),
+      z.array(z.record(z.enum(["on", "op", "values", "then", "title", "url"]), z.string().max(5000))).max(50),
     ]),
   )
   .refine((config) => Object.keys(config).length <= 40);
-export const draftBlockSchema = z.strictObject({ id: z.uuid(), type: z.enum(EDITABLE_BLOCK_TYPES), visible: z.boolean(), config: draftConfigSchema });
+export const draftBlockSchema = z.strictObject({ id: z.uuid(), type: z.enum(EDITABLE_BLOCK_TYPES), visible: z.boolean(), archived: archivedSchema.optional(), config: draftConfigSchema });
 const draftBlockListSchema = z.array(draftBlockSchema).max(MAX_BLOCKS);
 export type DraftBlockInput = z.output<typeof draftBlockSchema>;
 
@@ -185,7 +186,9 @@ export function resolveBlockList(input: unknown, stored: StoredBlocks, images?: 
     const env = blockEnvelope.safeParse(raw);
     if (!env.success) return refuse({ index, message: "This block is malformed." });
 
-    const { id, type, visible, config } = env.data;
+    const { id, type, archived, config } = env.data;
+    const visible = env.data.visible && !archived;
+    const aside = archived ? { archived } : {};
     if (!uuid.safeParse(id).success) return refuse({ index, message: "This block has an invalid id." });
     if (seen.has(id)) return refuse({ index, message: "Two blocks share the same id." });
     seen.add(id);
@@ -193,7 +196,7 @@ export function resolveBlockList(input: unknown, stored: StoredBlocks, images?: 
     if (!isEditableBlockType(type)) return refuse({ index, id, message: "This kind of block can't be created or edited yet." });
     const knownType = stored.knownTypes.get(id);
     if (knownType !== undefined && knownType !== type) return refuse({ index, id, message: "A block can't change its type." });
-    sent.push({ id, type, visible, config });
+    sent.push({ id, type, visible, ...aside, config });
 
     const parsed = BLOCK_INPUT_SCHEMAS[type].safeParse(config);
     if (!parsed.success) {
@@ -215,7 +218,7 @@ export function resolveBlockList(input: unknown, stored: StoredBlocks, images?: 
       if (!stamped.success) return refuse({ index, id, ...configProblems(stamped.error) });
       canonical = stamped.data;
     }
-    const block = { id, type, version: BLOCK_DEFINITIONS[type].version, visible, config: canonical } as Block;
+    const block = { id, type, version: versionToStore(type, canonical), visible, ...aside, config: canonical } as Block;
     blocks.push(block);
     write.push(block);
   });

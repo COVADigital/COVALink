@@ -1,6 +1,6 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import * as img from "../support/images";
-import { expect, test } from "./fixtures";
+import { addBlock, blockDetail, chooseFromRow, expect, openBlock, showBlocks, test } from "./fixtures";
 
 /**
  * Browser workflows for uploaded image blocks: upload and selection
@@ -63,16 +63,10 @@ const status = (page: Page) => page.getByTestId("editor-status").filter({ visibl
 const preview = (page: Page) => page.getByTestId("profile-preview").filter({ visible: true });
 const picker = (page: Page) => page.getByTestId("media-image").filter({ visible: true });
 const pickerItems = (page: Page) => picker(page).getByTestId("media-item");
-const addButton = (page: Page, name: string) => page.getByRole("group", { name: "Add block" }).getByRole("button", { name, exact: true });
 const byIdSuffix = (scope: Page | Locator, suffix: string) => scope.locator(`[id$="${suffix}"]`).filter({ visible: true });
 
-async function expand(c: Locator) {
-  const toggle = c.getByRole("button", { name: /^Edit / });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-}
-
 async function upload(page: Page, name: string, w: number, h: number, color: string) {
-  await card(page).getByTestId("media-file-image").setInputFiles({ name, mimeType: "image/png", buffer: await img.png(w, h, color) });
+  await blockDetail(page).getByTestId("media-file-image").setInputFiles({ name, mimeType: "image/png", buffer: await img.png(w, h, color) });
   await expect(picker(page).getByTestId("media-status")).toHaveText("Uploaded and selected. Save or publish to use it on your page.");
 }
 
@@ -87,7 +81,7 @@ test("adds an image block with upload, inline validation and focus; it persists 
   await page.locator("[data-hydrated]").waitFor();
 
   // A new image block focuses its upload control; the wording is "image", never "background image".
-  await addButton(page, "Image").click();
+  await addBlock(page, "image");
   const uploadButton = byIdSuffix(page, "-src");
   await expect(uploadButton).toBeFocused();
   await expect(uploadButton).toHaveText("Upload image");
@@ -106,9 +100,9 @@ test("adds an image block with upload, inline validation and focus; it persists 
   await expect(pickerItems(page).first().getByRole("button", { name: /^Use lighthouse\.png, 1600 × 900 px$/ })).toHaveAttribute("aria-pressed", "true");
 
   // Alt text is required unless the image is decorative.
-  const alt = byIdSuffix(card(page), "-alt");
+  const alt = byIdSuffix(page, "-alt");
   await expect(alt).toHaveAttribute("aria-invalid", "true");
-  await expect(card(page).getByText("Describe the image, or mark it as decorative")).toBeVisible();
+  await expect(blockDetail(page).getByText("Describe the image, or mark it as decorative")).toBeVisible();
   await alt.fill("A lighthouse at dusk");
   await expect(alt).not.toHaveAttribute("aria-invalid", "true");
   const previewImage = preview(page).locator("img.pp-image");
@@ -117,16 +111,16 @@ test("adds an image block with upload, inline validation and focus; it persists 
   await expect(previewImage).toHaveAttribute("alt", "A lighthouse at dusk");
 
   // Decorative: the description must be empty and a link isn't allowed; nothing is cleared silently.
-  const decorative = card(page).getByRole("switch", { name: "Decorative image", exact: true });
+  const decorative = blockDetail(page).getByRole("switch", { name: "Decorative image", exact: true });
   await decorative.click();
   await expect(decorative).toHaveAttribute("aria-checked", "true");
-  await expect(card(page).getByText("Leave the description empty for a decorative image")).toBeVisible();
+  await expect(blockDetail(page).getByText("Leave the description empty for a decorative image")).toBeVisible();
   await expect(alt).toHaveValue("A lighthouse at dusk");
   await alt.fill("");
-  const href = byIdSuffix(card(page), "-href");
+  const href = byIdSuffix(page, "-href");
   await href.fill("lighthouse.example.com/tour");
   await href.blur();
-  await expect(card(page).getByText("A decorative image can't be a link. Add a description instead.")).toBeVisible();
+  await expect(blockDetail(page).getByText("A decorative image can't be a link. Add a description instead.")).toBeVisible();
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(href).toBeFocused();
   await expect(preview(page)).toContainText("Incomplete image");
@@ -134,8 +128,8 @@ test("adds an image block with upload, inline validation and focus; it persists 
   await decorative.press("Space");
   await expect(decorative).toHaveAttribute("aria-checked", "false");
   await alt.fill("A lighthouse at dusk");
-  await byIdSuffix(card(page), "-caption").fill("Point Reyes");
-  await card(page).getByRole("combobox", { name: "Shape" }).selectOption("wide");
+  await byIdSuffix(page, "-caption").fill("Point Reyes");
+  await blockDetail(page).getByRole("combobox", { name: "Shape" }).selectOption("wide");
   await expect(page.getByTestId("unsaved-indicator")).toBeVisible();
 
   // The preview links directly to the destination in a new tab; nothing is counted there.
@@ -150,13 +144,14 @@ test("adds an image block with upload, inline validation and focus; it persists 
 
   // Everything persists across a reload.
   await openEditor(page);
-  await expand(card(page));
-  await expect(byIdSuffix(card(page), "-alt")).toHaveValue("A lighthouse at dusk");
-  await expect(byIdSuffix(card(page), "-caption")).toHaveValue("Point Reyes");
-  await expect(byIdSuffix(card(page), "-href")).toHaveValue(DESTINATION);
-  await expect(card(page).getByRole("combobox", { name: "Shape" })).toHaveValue("wide");
-  await expect(card(page).getByRole("switch", { name: "Decorative image", exact: true })).toHaveAttribute("aria-checked", "false");
+  await openBlock(page, card(page).first());
+  await expect(byIdSuffix(page, "-alt")).toHaveValue("A lighthouse at dusk");
+  await expect(byIdSuffix(page, "-caption")).toHaveValue("Point Reyes");
+  await expect(byIdSuffix(page, "-href")).toHaveValue(DESTINATION);
+  await expect(blockDetail(page).getByRole("combobox", { name: "Shape" })).toHaveValue("wide");
+  await expect(blockDetail(page).getByRole("switch", { name: "Decorative image", exact: true })).toHaveAttribute("aria-checked", "false");
   await expect(pickerItems(page).first().getByRole("button", { name: /^Use lighthouse\.png/ })).toHaveAttribute("aria-pressed", "true");
+  await showBlocks(page);
   await expect(card(page).getByTestId("block-label")).toHaveText("A lighthouse at dusk");
 
   // Draft only: the public page doesn't exist yet. Then publish.
@@ -167,7 +162,7 @@ test("adds an image block with upload, inline validation and focus; it persists 
 
 test("an image chosen in a block can't be deleted from the library, saved or not", async ({ page }) => {
   await openEditor(page);
-  await expand(card(page));
+  await openBlock(page, card(page).first());
   const dialog = page.getByRole("alertdialog");
   await pickerItems(page).first().getByTestId("media-delete").click();
   await expect(dialog.getByRole("heading")).toHaveText("This image can't be deleted yet");
@@ -175,10 +170,9 @@ test("an image chosen in a block can't be deleted from the library, saved or not
   await dialog.getByRole("button", { name: "Close" }).click();
 
   // A second image selected in a duplicated block but not saved is protected too.
-  await card(page).first().getByRole("button", { name: "Duplicate “A lighthouse at dusk”" }).click();
+  await chooseFromRow(page, card(page).first(), "Duplicate");
   await expect(card(page)).toHaveCount(2);
-  const copy = card(page).nth(1);
-  await expand(copy);
+  const copy = await openBlock(page, card(page).nth(1));
   await copy.getByTestId("media-file-image").setInputFiles({ name: "second.png", mimeType: "image/png", buffer: await img.png(800, 800, "#663322") });
   await expect(copy.getByTestId("media-status")).toHaveText("Uploaded and selected. Save or publish to use it on your page.");
   await copy.getByTestId("media-item").first().getByTestId("media-delete").click();
@@ -186,8 +180,12 @@ test("an image chosen in a block can't be deleted from the library, saved or not
   await dialog.getByRole("button", { name: "Close" }).click();
 
   // Delete the copy without saving: back to the saved state.
-  await copy.getByRole("button", { name: "Delete “A lighthouse at dusk”" }).click();
+  await chooseFromRow(page, card(page).nth(1), "Archive");
   await expect(card(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Archive, 1 block" }).click();
+  await page.getByTestId("archived-block").getByRole("button", { name: /^Delete/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Back to your content" }).click();
   await expect(page.getByTestId("unsaved-indicator")).toHaveCount(0);
 });
 
@@ -249,8 +247,8 @@ test("the public page reserves the image's space before it loads and shifts noth
 
   // Original shape: only the width/height attributes reserve the box (the upload is 1600 × 900).
   await openEditor(page);
-  await expand(card(page));
-  await card(page).getByRole("combobox", { name: "Shape" }).selectOption("auto");
+  await openBlock(page, card(page).first());
+  await blockDetail(page).getByRole("combobox", { name: "Shape" }).selectOption("auto");
   await page.getByRole("button", { name: /^Publish/ }).click();
   await expect(status(page)).toContainText("Published");
   const auto = await checkReservedSpace(browser, baseURL);
@@ -265,28 +263,23 @@ test.describe("phone viewport", () => {
   test("the image editor and public page fit at 390 px, and every interactive target is at least 44 × 44 px", async ({ page }) => {
     const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     await openEditor(page);
-    await expand(card(page));
+    await openBlock(page, card(page).first());
     await expect(pickerItems(page)).toHaveCount(2);
     expect(await noOverflow()).toBe(true);
 
     const small = await page.evaluate(() => {
-      const scope = [...document.querySelectorAll('[data-testid="block-list"]')].filter((e) => (e as HTMLElement).offsetParent !== null);
+      const scope = [...document.querySelectorAll('[data-testid="block-detail"]')].filter((e) => (e as HTMLElement).offsetParent !== null);
       const out: string[] = [];
       for (const root of scope) {
         for (const el of root.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href]")) {
           if (el.offsetParent === null) continue;
-          if (el.getAttribute("role") === "switch") {
-            // The switch's hit area is its ::after box (extended below `sm`).
-            const after = getComputedStyle(el, "::after");
-            const h = el.offsetHeight - parseFloat(after.top) - parseFloat(after.bottom);
-            const w = el.offsetWidth - parseFloat(after.left) - parseFloat(after.right);
-            if (h < 44 || w < 44) out.push(`switch ${w}×${h}`);
-            continue;
-          }
-          const isIcon = el.tagName === "BUTTON" && !el.textContent?.trim();
-          if (el.offsetHeight < 44 || (isIcon && el.offsetWidth < 44)) {
-            out.push(`${el.tagName.toLowerCase()} "${el.getAttribute("aria-label") ?? el.id ?? el.textContent}" ${el.offsetWidth}×${el.offsetHeight}`);
-          }
+          // The hit area includes a ::after that extends it.
+          const after = getComputedStyle(el, "::after");
+          const grown = after.content !== "none" && after.display !== "none" && after.position === "absolute";
+          const h = el.offsetHeight - (grown ? parseFloat(after.top) + parseFloat(after.bottom) : 0);
+          const w = el.offsetWidth - (grown ? parseFloat(after.left) + parseFloat(after.right) : 0);
+          const isIcon = el.getAttribute("role") === "switch" || (el.tagName === "BUTTON" && !el.textContent?.trim());
+          if (h < 44 || (isIcon && w < 44)) out.push(`${el.tagName.toLowerCase()} "${el.getAttribute("aria-label") ?? el.id ?? el.textContent}" ${w}×${h}`);
         }
       }
       return out;

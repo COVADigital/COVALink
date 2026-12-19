@@ -1,0 +1,451 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Block } from "@/features/blocks/block";
+import { BLOCK_DEFINITIONS, MAX_SOCIAL_ITEMS, type EditableBlockType } from "@/features/blocks/definitions";
+import { MAX_BLOCKS } from "@/features/blocks/input";
+import type { BlockListErrors } from "@/lib/errors";
+import { blockFieldId, FIRST_FIELD, rowControlId } from "./block-editors";
+import {
+  collectionOf,
+  createItem,
+  duplicateItem,
+  imageSources,
+  itemLabel,
+  moveItem,
+  newBlockId,
+  newSocialRow,
+  putBack,
+  rowLabel,
+  serializeItems,
+  setAside,
+  toBlockInput,
+  toEditorItems,
+  toViewBlocks,
+  validateItem,
+  type EditableItem,
+  type FieldValues,
+  type ImageSizes,
+  type ItemValidation,
+  type LoadedBlock,
+  type RuleInput,
+  type SocialRow,
+} from "./block-items";
+
+/** Stable ids of a block's controls, so focus can be restored after a re-render. */
+export const ctrlId = (blockId: string, control: "toggle" | "menu" | "back") => `blk-${blockId}-${control}`;
+
+export type LinkTab = "details" | "powerups" | "insights";
+export type PowerUp = "schedule" | "animate" | "prioritize" | "rules" | "lock";
+export type OpenBlock = { id: string; tab: LinkTab; sub?: PowerUp };
+
+/** Where a link's field is edited. */
+function placeOf(field: string | undefined): { tab: LinkTab; sub?: PowerUp } {
+  const sub: PowerUp | undefined = !field
+    ? undefined
+    : /^(show|hide)At/.test(field)
+      ? "schedule"
+      : field.startsWith("lock")
+        ? "lock"
+        : field.startsWith("rules")
+          ? "rules"
+          : field === "priority"
+            ? "prioritize"
+            : field === "animation"
+              ? "animate"
+              : undefined;
+  return sub ? { tab: "powerups", sub } : { tab: "details" };
+}
+
+type ItemErrors = { message?: string; fields?: Record<string, string[]> };
+
+/** Server block errors by the items that were sent (by id, else by position). */
+function serverErrors(errors: BlockListErrors, sent: readonly EditableItem[]) {
+  const byId: Record<string, ItemErrors> = {};
+  const list = [...errors.list];
+  for (const e of errors.items) {
+    const id = e.id ?? sent[e.index]?.id;
+    if (id) byId[id] = { message: e.message, fields: e.fields };
+    else if (e.message) list.push(e.message);
+  }
+  return { list, byId };
+}
+
+/**
+ * State and operations for the block list; owned by the profile editor.
+ * `kept` reopens an unfinished draft: its blocks as they were sent, with the
+ * problems reported when it was saved.
+ */
+export function useBlockList(initial: readonly Block[], kept?: { blocks?: readonly LoadedBlock[]; errors?: BlockListErrors; sizes?: ImageSizes }) {
+  const [items, setItems] = useState<EditableItem[]>(() => toEditorItems(kept?.blocks ?? initial, kept?.sizes));
+  // The items as last saved: what "unsaved changes" compares with and what leaving without saving restores.
+  const [savedItems, setSavedItems] = useState(items);
+  const saved = useMemo(() => serializeItems(savedItems), [savedItems]);
+  // The block whose settings fill the panel, and where in them the editor is.
+  const [open, setOpen] = useState<OpenBlock | null>(null);
+  // The last change that can be taken back, and what it did.
+  const [undo, setUndo] = useState<{ key: string; text: string; restore: (items: EditableItem[]) => EditableItem[] } | null>(null);
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+  const [submitted, setSubmitted] = useState(kept !== undefined);
+  const [server, setServer] = useState<{ list: string[]; byId: Record<string, ItemErrors> }>(() =>
+    kept?.errors ? serverErrors(kept.errors, items) : { list: [], byId: {} },
+  );
+  const [announcement, setAnnouncement] = useState("");
+  /** Announces a message; repeating one changes it invisibly, or it wouldn't be read again. */
+  const say = (text: string) => setAnnouncement((last) => (last === text ? `${text}\u00a0` : text));
+  // The block being worked on; the editor marks it in the preview.
+  const [selected, setSelected] = useState<string | null>(null);
+  const pendingFocus = useRef<string[] | null>(null);
+
+  const settleFocus = () => {
+    const ids = pendingFocus.current;
+    if (!ids) return;
+    pendingFocus.current = null;
+    for (const id of ids) {
+      const el = document.getElementById(id) as HTMLButtonElement | null;
+      if (!el || el.disabled) continue;
+      // Disabled only by the editor's fieldset while a request is in flight: focus it once that ends.
+      if (el.matches(":disabled")) pendingFocus.current = ids;
+      else {
+        el.focus();
+        // A menu that is still closing takes focus back; it asks again once it has closed.
+        if (document.activeElement !== el) pendingFocus.current = ids;
+      }
+      return;
+    }
+  };
+  // Runs after every commit: move focus once the element it targets exists.
+  useEffect(settleFocus);
+
+  const validations = useMemo(() => {
+    const m = new Map<string, ItemValidation>();
+    for (const i of items) m.set(i.id, validateItem(i));
+    return m;
+  }, [items]);
+  const viewBlocks = useMemo(() => toViewBlocks(items), [items]);
+  const dirty = useMemo(() => serializeItems(items) !== saved, [items, saved]);
+  const images = useMemo(() => imageSources(items), [items]);
+
+  const focus = (...ids: string[]) => {
+    pendingFocus.current = ids;
+  };
+  const change = (ids: readonly string[], fn: (item: EditableItem) => EditableItem) =>
+    setItems((xs) => xs.map((i) => (ids.includes(i.id) ? fn(i) : i)));
+  const inContainer = (container: string) => items.filter((i) => !i.archived && collectionOf(i, items) === container);
+  const place = (item: EditableItem) => {
+    const collection = items.find((i) => i.id === collectionOf(item, items));
+    return collection ? ` in “${itemLabel(collection)}”` : "";
+  };
+  /** Opens a block's settings where `field` is, and focuses it. */
+  function openAt(item: EditableItem, field?: string) {
+    if (item.type === "collection") setOpen(null);
+    else setOpen({ id: item.id, ...placeOf(field) });
+    setSelected(item.id);
+    focus(...(field ? [blockFieldId(item.id, field)] : []), ctrlId(item.id, "back"), ctrlId(item.id, "toggle"));
+  }
+  /** Names for a group of blocks in messages: one by its label, more by number. */
+  const named = (group: readonly EditableItem[]) => (group.length === 1 ? `“${itemLabel(group[0])}”` : `${group.length} blocks`);
+  const clearServer = (id: string) =>
+    setServer((s) => {
+      if (!s.byId[id]) return s;
+      const byId = { ...s.byId };
+      delete byId[id];
+      return { ...s, byId };
+    });
+
+  function load(blocks: readonly Block[]) {
+    const next = toEditorItems(blocks);
+    setItems(next);
+    setSavedItems(next);
+    setSubmitted(false);
+    setTouched(new Set());
+    setServer({ list: [], byId: {} });
+    setUndo(null);
+    setOpen((o) => (o && next.some((i) => i.id === o.id) ? o : null));
+  }
+
+  return {
+    items,
+    /** Blocks at the top level, or in a collection, in order. Archived ones are only in `archived`. */
+    inContainer,
+    archived: items.filter((i) => i.archived),
+    open,
+    undo,
+    viewBlocks,
+    dirty,
+    announcement,
+    selected,
+    /** Uploaded images chosen in image blocks, saved or not. */
+    images,
+    listErrors: server.list,
+    toInput: () => toBlockInput(items),
+    /** After a successful save/publish/discard: adopt the server's canonical blocks. */
+    load,
+    /** After an unfinished draft was saved: the items sent are the saved ones, exactly as typed. */
+    markSaved: (sent: EditableItem[]) => setSavedItems(sent),
+    /** Drops unsaved edits, going back to the items as last saved. */
+    revert() {
+      setItems(savedItems);
+      setUndo(null);
+      setOpen((o) => (o && savedItems.some((i) => i.id === o.id) ? o : null));
+    },
+
+    errorsFor(item: EditableItem): { message?: string; fields: Record<string, string | undefined>; attention: boolean } {
+      const s = server.byId[item.id];
+      const v = validations.get(item.id);
+      const fields: Record<string, string | undefined> = {};
+      const clientFields = v && !v.ok ? v.fields : {};
+      for (const f of new Set([...Object.keys(clientFields), ...Object.keys(s?.fields ?? {})])) {
+        fields[f] = s?.fields?.[f]?.[0] ?? (submitted || touched.has(`${item.id}:${f}`) ? clientFields[f]?.[0] : undefined);
+      }
+      const clientInvalid = !!v && !v.ok;
+      return { message: s?.message ?? (submitted && v && !v.ok ? v.message : undefined), fields, attention: !!s || (submitted && clientInvalid) };
+    },
+
+    /** Before saving: if any block is invalid, reveal the problems and focus the first one. */
+    revealProblems(): boolean {
+      const bad = items.filter((i) => validations.get(i.id)?.ok === false);
+      if (bad.length === 0) return false;
+      setSubmitted(true);
+      const v = validations.get(bad[0].id);
+      openAt(bad[0], v && !v.ok ? Object.keys(v.fields)[0] : undefined);
+      return true;
+    },
+
+    /** Maps server block errors onto the items that were sent (by id, else by position). */
+    applyServerErrors(errors: BlockListErrors, sent: readonly EditableItem[]) {
+      const next = serverErrors(errors, sent);
+      setServer(next);
+      setSubmitted(true);
+      const first = items.find((i) => next.byId[i.id]);
+      if (first) openAt(first, Object.keys(next.byId[first.id].fields ?? {})[0]);
+    },
+
+    /** Opens a block's settings (the row's button, a menu, or the preview). */
+    edit(id: string, at: Partial<OpenBlock> = {}) {
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+      openAt(item);
+      setOpen({ id, tab: "details", ...at });
+    },
+    /** Moves between the tabs and power-ups of the open block. Leaving a power-up puts focus on its row. */
+    go(at: Partial<OpenBlock>) {
+      setOpen((o) => o && { ...o, sub: undefined, ...at });
+      if (open) focus(...(open.sub && !at.sub ? [blockFieldId(open.id, `powerup-${open.sub}`)] : []), ctrlId(open.id, "back"));
+    },
+    /** Switches between a link's tabs, leaving focus on the tab. */
+    tab(tab: LinkTab) {
+      setOpen((o) => o && { id: o.id, tab });
+    },
+    close() {
+      if (open) focus(ctrlId(open.id, "toggle"), "archive-back", "add-block");
+      setOpen(null);
+    },
+
+    /** Adds a block at the end, before another one, or at the end of a collection, and opens it. */
+    add(type: EditableBlockType, { before, collection, values }: { before?: string; collection?: string; values?: FieldValues } = {}) {
+      if (items.length >= MAX_BLOCKS) return;
+      const item = createItem(type);
+      item.values = { ...item.values, ...values, ...(collection ? { collection } : {}) };
+      const at = before ? items.findIndex((i) => i.id === before) : -1;
+      setItems(at < 0 ? [...items, item] : [...items.slice(0, at), item, ...items.slice(at)]);
+      const name = BLOCK_DEFINITIONS[type].label.toLowerCase();
+      say(`Added a ${type === "collection" ? name : `${name} block`}${at < 0 ? " at the end" : ""}${place(item)}.`);
+      openAt(item, FIRST_FIELD[type]);
+    },
+
+    /** Adds social icons above the other blocks, starting with one platform; the dialog that asked stays open. */
+    addSocial(platform: string) {
+      if (items.length >= MAX_BLOCKS) return;
+      const item = createItem("social");
+      item.rows = [{ ...newSocialRow(), platform }];
+      setItems([item, ...items]);
+      say("Added social icons at the top.");
+      focus(blockFieldId(item.id, "items.0.url"));
+    },
+
+    update(id: string, field: string, value: string) {
+      setItems((xs) => xs.map((i) => (i.id === id ? { ...i, values: { ...i.values, [field]: value } } : i)));
+      clearServer(id);
+    },
+    /** Sets one option of a link, turning it off on every other link, archived ones too: only one can have it, also after a restore. */
+    updateOnly(id: string, field: "animation" | "priority", value: string) {
+      const others = items.filter((i) => i.type === "link" && i.id !== id && i.values[field] !== "none");
+      setItems((xs) =>
+        xs.map((i) => (i.id === id ? { ...i, values: { ...i.values, [field]: value } } : value !== "none" && others.some((o) => o.id === i.id) ? { ...i, values: { ...i.values, [field]: "none" } } : i)),
+      );
+      clearServer(id);
+      if (value !== "none" && others.length) say(`Turned off for ${named(others)}.`);
+    },
+    /** `focusId`: where focus goes when the control used is gone afterwards. */
+    setRules(id: string, rules: RuleInput[], message: string, focusId?: string) {
+      change([id], (i) => ({ ...i, rules }));
+      clearServer(id);
+      say(message);
+      if (focusId) focus(focusId);
+    },
+
+    /** Social rows: Move up / Move down keep focus on the control used and announce the move, like blocks. */
+    rows(id: string) {
+      const item = items.find((i) => i.id === id);
+      const rows = item?.rows ?? [];
+      const updateRows = (fn: (current: SocialRow[]) => SocialRow[]) => {
+        setItems((xs) => xs.map((i) => (i.id === id ? { ...i, rows: fn(i.rows ?? []) } : i)));
+        clearServer(id);
+      };
+      return {
+        add(platform?: string) {
+          if (rows.length >= MAX_SOCIAL_ITEMS) return;
+          updateRows((current) => [...current, { ...newSocialRow(), ...(platform ? { platform } : {}) }]);
+          say(`Added social link ${rows.length + 1} of ${rows.length + 1}.`);
+          focus(blockFieldId(id, `items.${rows.length}.${platform ? "url" : "platform"}`));
+        },
+        remove(index: number) {
+          const row = rows[index];
+          if (!row) return;
+          updateRows((current) => current.filter((r) => r.key !== row.key));
+          say(`Removed social link ${index + 1} (${rowLabel(row)}). Save to keep this change.`);
+          const target = index < rows.length - 1 ? index : index - 1;
+          focus(...(target >= 0 ? [rowControlId(id, target, "remove")] : []), blockFieldId(id, "items"));
+        },
+        move(from: number, to: number, via: "up" | "down" | "drag") {
+          if (to < 0 || to >= rows.length || from === to) return;
+          updateRows((current) => moveItem(current, from, to));
+          say(`Moved social link ${rowLabel(rows[from])} to position ${to + 1} of ${rows.length}.`);
+          if (via !== "drag") focus(rowControlId(id, to, via), rowControlId(id, to, via === "up" ? "down" : "up"));
+        },
+        change(index: number, field: "platform" | "url", value: string) {
+          updateRows((current) => current.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
+        },
+        show(index: number, on: boolean) {
+          updateRows((current) => current.map((r, i) => (i === index ? { ...r, hidden: on ? undefined : true } : r)));
+        },
+      };
+    },
+
+    touch(id: string, field: string) {
+      setTouched((s) => (s.has(`${id}:${field}`) ? s : new Set([...s, `${id}:${field}`])));
+    },
+
+    setVisible(ids: readonly string[], visible: boolean) {
+      const group = items.filter((i) => ids.includes(i.id));
+      change(ids, (i) => ({ ...i, visible }));
+      ids.forEach(clearServer);
+      say(`${visible ? "Shown" : "Hidden"}: ${named(group)}.`);
+    },
+
+    select: (id: string) => setSelected(id),
+    /** Moves focus once the next render is done. */
+    focus,
+    /** Finishes a move of focus that something else, like a closing menu, held up. */
+    settleFocus,
+
+    /**
+     * Moves a block among the blocks it is listed with and announces it. Focus stays on the control
+     * used ("menu": the row's menu button, which moves with the block).
+     */
+    move(id: string, to: number, via: "drag" | "menu") {
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+      const around = inContainer(collectionOf(item, items));
+      const from = around.indexOf(item);
+      if (to < 0 || to >= around.length || from === to) return;
+      setItems(moveItem(items, items.indexOf(item), items.indexOf(around[to])));
+      say(`Moved “${itemLabel(item)}” to position ${to + 1} of ${around.length}${place(item)}.`);
+      if (via === "menu") focus(ctrlId(id, "menu"));
+    },
+
+    /** Puts links at the end of a collection ("" takes them out), or before one of its links. */
+    moveTo(ids: readonly string[], collection: string, before?: string) {
+      const group = items.filter((i) => ids.includes(i.id) && i.type === "link").map((i) => ({ ...i, values: { ...i.values, collection } }));
+      if (group.length === 0) return;
+      const rest = items.filter((i) => !group.some((g) => g.id === i.id));
+      const at = before ? rest.findIndex((i) => i.id === before) : -1;
+      setItems(at < 0 ? [...rest, ...group] : [...rest.slice(0, at), ...group, ...rest.slice(at)]);
+      const target = items.find((i) => i.id === collection);
+      say(`Moved ${named(group)} ${target ? `to “${itemLabel(target)}”` : "out of the collection"}.`);
+      // The row is drawn again in its new place, so its button is a new one.
+      if (group.length === 1) focus(ctrlId(group[0].id, "menu"));
+    },
+
+    duplicate(id: string) {
+      const index = items.findIndex((i) => i.id === id);
+      if (index < 0 || items.length >= MAX_BLOCKS) return;
+      const copy = duplicateItem(items[index]);
+      setItems([...items.slice(0, index + 1), copy, ...items.slice(index + 1)]);
+      setOpen(null);
+      say(`Duplicated “${itemLabel(copy)}”. The copy is right after it.`);
+      focus(ctrlId(copy.id, "toggle"));
+    },
+
+    /** Sets blocks aside. Restoring puts each back where it was. */
+    archive(ids: readonly string[]) {
+      const group = items.filter((i) => ids.includes(i.id) && i.type !== "collection");
+      if (group.length === 0) return;
+      const gone = group.map((i) => i.id);
+      const text = `Archived ${named(group)}`;
+      change(gone, setAside);
+      setUndo({ key: newBlockId(), text, restore: (xs) => xs.map((i) => (gone.includes(i.id) ? putBack(i) : i)) });
+      say(`${text}. Find it in the archive.`);
+      setOpen(null);
+      const around = inContainer(collectionOf(group[0], items));
+      const after = around.slice(around.indexOf(group[0])).find((i) => !gone.includes(i.id));
+      focus(...(after ? [ctrlId(after.id, "toggle")] : []), "add-block");
+    },
+    restore(ids: readonly string[]) {
+      change(ids, putBack);
+      say(`Restored ${named(items.filter((i) => ids.includes(i.id)))}.`);
+      focus("archive-back", ...ids.map((id) => ctrlId(id, "back")));
+    },
+
+    /** Deletes a collection; its links are archived. */
+    removeCollection(id: string) {
+      const index = items.findIndex((i) => i.id === id);
+      const item = items[index];
+      if (!item) return;
+      const links = inContainer(id).map((i) => i.id);
+      setItems(items.filter((i) => i.id !== id).map((i) => (links.includes(i.id) ? setAside(i) : i)));
+      const text = `Deleted “${itemLabel(item)}”`;
+      // Back before the block that followed it, wherever that is by then; at the end once it's gone.
+      const next = items[index + 1]?.id;
+      setUndo({
+        key: newBlockId(),
+        text,
+        restore: (xs) => {
+          const back = xs.map((i) => (links.includes(i.id) ? putBack(i) : i));
+          const at = back.findIndex((i) => i.id === next);
+          return at < 0 ? [...back, item] : [...back.slice(0, at), item, ...back.slice(at)];
+        },
+      });
+      say(`${text}. ${links.length ? `Its ${links.length === 1 ? "link is" : `${links.length} links are`} in the archive.` : ""}`);
+      focus("undo", "add-block");
+    },
+    /** Deletes an archived block for good. */
+    remove(id: string) {
+      const item = items.find((i) => i.id === id);
+      if (!item) return;
+      setItems(items.filter((i) => i.id !== id));
+      clearServer(id);
+      setUndo(null);
+      say(`Deleted “${itemLabel(item)}”. Save to keep this change.`);
+      focus("archive-back");
+    },
+
+    takeBack() {
+      if (!undo) return;
+      const back = undo.restore(items);
+      if (back.length > MAX_BLOCKS) return say(`There's no room to undo this: a profile can have ${MAX_BLOCKS} blocks.`);
+      setItems(back);
+      setUndo(null);
+      say("Undone.");
+      focus("add-block");
+    },
+    /** Closes the offer to undo; `button` when the visitor closed it themselves. */
+    dismissUndo(button = false) {
+      setUndo(null);
+      if (button) focus("add-block", "select-blocks");
+    },
+  };
+}
+
+export type BlockListState = ReturnType<typeof useBlockList>;

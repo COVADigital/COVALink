@@ -1,8 +1,15 @@
 import { z } from "zod";
 import { BLOCK_DEFINITIONS, type BlockConfig, type BlockConfigInput, type BlockType, isBlockType } from "./definitions";
 
+/**
+ * Set aside in the editor; "hidden" when its owner had already hidden it, so restoring doesn't show it.
+ * Stored with `visible: false`, so a release that doesn't know it hides the block too.
+ */
+export const archivedSchema = z.union([z.literal(true), z.literal("hidden")]);
+export type Archived = z.infer<typeof archivedSchema>;
+
 export type Block = {
-  [K in BlockType]: { id: string; type: K; version: number; visible: boolean; config: BlockConfig<K> };
+  [K in BlockType]: { id: string; type: K; version: number; visible: boolean; archived?: Archived; config: BlockConfig<K> };
 }[BlockType];
 
 /** Unvalidated editor-side block (what the user is typing). */
@@ -15,6 +22,7 @@ const envelope = z.object({
   type: z.string(),
   version: z.number().int().min(1),
   visible: z.boolean().default(true),
+  archived: archivedSchema.optional(),
   config: z.unknown(),
 });
 
@@ -37,7 +45,8 @@ function migrateConfig(type: BlockType, version: number, config: unknown): unkno
 export function parseBlock(raw: unknown): BlockParseResult {
   const env = envelope.safeParse(raw);
   if (!env.success) return { success: false, error: env.error };
-  const { id, type, version, visible } = env.data;
+  const { id, type, version, archived } = env.data;
+  const visible = env.data.visible && !archived;
   if (!isBlockType(type)) return { success: false, id, type, error: `Unknown block type "${type}"` };
   const def = BLOCK_DEFINITIONS[type];
   if (version > def.version) return { success: false, id, type, error: `Block version ${version} is newer than supported` };
@@ -48,7 +57,7 @@ export function parseBlock(raw: unknown): BlockParseResult {
   const config = migrateConfig(type, version, env.data.config);
   const parsed = def.schema.safeParse(config);
   if (!parsed.success) return { success: false, id, type, error: parsed.error };
-  return { success: true, block: { id, type, version: def.version, visible, config: parsed.data } as Block };
+  return { success: true, block: { id, type, version: def.version, visible, ...(archived ? { archived } : {}), config: parsed.data } as Block };
 }
 
 /** Zod schema for a block, used inside the profile document schema. */

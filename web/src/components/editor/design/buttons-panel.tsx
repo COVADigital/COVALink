@@ -8,9 +8,9 @@ import { PanelCard, PanelShell } from "./panel-shell";
 
 const STYLES = ["fill", "glass", "outline"] as const;
 const SHADOW_ORDER = ["none", "soft", "strong", "hard"] as const;
-// Four corner choices; a stored "sm" (an older, slighter corner) stays valid and simply shows none selected.
 const CORNERS = [
   { value: "none", label: "Square", r: 0 },
+  { value: "sm", label: "Slight", r: 2 },
   { value: "md", label: "Round", r: 5 },
   { value: "lg", label: "Rounder", r: 9 },
   { value: "full", label: "Full", r: 16 },

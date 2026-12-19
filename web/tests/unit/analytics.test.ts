@@ -288,11 +288,11 @@ describe("public link rendering", () => {
     } as ViewDocument;
   };
   const render = (props: Partial<Parameters<typeof ProfileView>[0]>) =>
-    renderToStaticMarkup(createElement(ProfileView, { document: doc(), verified: false, mode: "public", ...props }));
+    renderToStaticMarkup(createElement(ProfileView, { document: doc(), verified: false, mode: "public", now: Date.now(), ...props }));
 
   it("routes published link blocks through /go, keeping rel and target", () => {
     expect(render({ clickTrackingProfileId: PROFILE })).toContain(`<a class="pp-btn" href="/go/${PROFILE}/${ID(1)}" rel="noopener nofollow ugc">`);
-    expect(renderToStaticMarkup(createElement(ProfileView, { document: doc(true), verified: false, mode: "public", clickTrackingProfileId: PROFILE }))).toContain(
+    expect(renderToStaticMarkup(createElement(ProfileView, { document: doc(true), verified: false, mode: "public", now: Date.now(), clickTrackingProfileId: PROFILE }))).toContain(
       `href="/go/${PROFILE}/${ID(1)}" target="_blank" rel="noopener noreferrer nofollow ugc"`,
     );
   });

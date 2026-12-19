@@ -3,11 +3,13 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { profiles } from "@/db/schema";
+import { isPublicNow } from "@/features/blocks/visibility";
 import { readDocument } from "@/features/profiles/document";
 import { getSetting } from "@/features/settings/service";
 import { AppError } from "@/lib/errors";
 import { DEVICES, type Device } from "./classify";
 import { fillDaily, totals, type DailyRow, type Totals } from "./metrics";
+import { SHARED_LINK } from "./paths";
 import { rangeDays, resolveRange, type AnalyticsRange, type RangeInput } from "./range";
 
 /**
@@ -114,7 +116,7 @@ export async function getProfileAnalytics(
               ? `Image: ${block.config.alt}`
               : "Image"
             : null;
-    return { blockId: r.block_id, title, hidden: Boolean(block && !block.visible), clicks: r.clicks };
+    return { blockId: r.block_id, title, hidden: Boolean(block && !isPublicNow(block, blocks, Date.now())), clicks: r.clicks };
   });
   const deviceCounts = new Map<string | null, number>(deviceRows.map((r) => [r.key, r.views]));
 
@@ -139,4 +141,28 @@ async function breakdown(column: "referrer_host" | "device" | "source", scope: R
     where ${scope} and type = 'view'
     group by 1 order by views desc, key nulls last limit ${TOP_LIMIT}`);
   return rows.map((r) => ({ key: r.key, views: r.views }));
+}
+
+export interface BlockClicks {
+  /** Every click still kept (the retention setting decides how far back). */
+  total: number;
+  week: number;
+  /** Of those, the ones on an address the owner shared. */
+  shared: number;
+  sharedWeek: number;
+}
+
+/** Clicks per block of one of the owner's profiles, for the editor's rows and each link's Insights tab. */
+export async function getBlockClicks(ownerId: string, profileId: string): Promise<{ days: number; clicks: Record<string, BlockClicks> }> {
+  const days = await getSetting("analytics.retentionDays");
+  if (!z.uuid().safeParse(profileId).success) return { days, clicks: {} };
+  const rows = await db.execute<{ block_id: string; total: number; week: number; shared: number; shared_week: number }>(sql`
+    select e.block_id, count(*)::int as total, count(*) filter (where e.occurred_at > now() - interval '7 days')::int as week,
+           count(*) filter (where e.source = ${SHARED_LINK})::int as shared,
+           count(*) filter (where e.source = ${SHARED_LINK} and e.occurred_at > now() - interval '7 days')::int as shared_week
+    from analytics_events e join profiles p on p.id = e.profile_id
+    where e.profile_id = ${profileId} and p.owner_id = ${ownerId} and e.type = 'click' and e.block_id is not null
+      and e.occurred_at > now() - make_interval(days => ${days}::int)
+    group by e.block_id`);
+  return { days, clicks: Object.fromEntries(rows.map((r) => [r.block_id, { total: r.total, week: r.week, shared: r.shared, sharedWeek: r.shared_week }])) };
 }

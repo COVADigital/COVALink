@@ -21,7 +21,7 @@ Open **Profiles** in the dashboard to create a profile and to switch between you
 
 ### Editing and publishing
 
-The editor shows a live preview beside your changes.
+The editor has four sections, **Content**, **Header**, **Design** and **Settings**, with a live preview beside them.
 
 - **Save draft** keeps your changes in the profile's **draft**. Visitors never see the draft.
 - A draft doesn't have to be finished to be saved. Missing or invalid details (an empty name, a link without a valid address, an image background with no image chosen) are saved as you typed them and marked **Saved · needs attention**, with each problem shown on its field. They are still there when you come back.
@@ -30,15 +30,22 @@ The editor shows a live preview beside your changes.
 - **Unpublish** takes the public page offline without deleting anything.
 - If the same profile is open in two places, saving an older copy is refused rather than overwriting newer changes. Reload to get the current version.
 
-**Header and SEO:** the profile's name, bio and avatar, an optional page title and description for search engines and link previews, and an option asking search engines not to index the page.
+**Header** holds the profile's name, bio and avatar. **Settings** holds the page address, an optional page title and description for search engines and link previews, an option asking search engines not to index the page, and deleting the profile.
 
 ### Blocks
 
-The page is a list of blocks. Add a block, edit it, then reorder it with drag and drop or the Move up and Move down buttons; you can also duplicate, hide or delete each block. Hidden blocks stay in the draft but aren't shown publicly.
+The **Content** section lists the page's blocks in order. **Add** opens everything you can add; paste an address there and press Enter to add it as a link. Choose a block to change its settings.
+
+- **Order:** drag a block, or use **Move** in its ⋯ menu, which does the same from the keyboard.
+- **Hide:** the eye on a block takes it off your page. It stays in the draft.
+- **Archive:** sets a block aside. Archived blocks aren't on your page; open the archive at the top of the list to restore one or delete it for good. They count towards the limit of 100 blocks.
+- **Several at once:** the checklist button at the top lets you hide, move or archive several blocks together.
+- **Share:** gives the address of one block on your page. Clicks on a link that was opened this way are also counted separately under its **Insights**.
 
 | Block | What it shows |
 |---|---|
-| Link | A button that links to a web address, with an optional description |
+| Link | A button that links to a web address, with an optional description, thumbnail and featured layout |
+| Collection | A titled group of links, shown as a list, a grid, a carousel or a showcase with a large first link |
 | Heading | A section heading |
 | Text | A paragraph, with Markdown links |
 | Divider | A horizontal line |
@@ -53,6 +60,18 @@ The page is a list of blocks. Add a block, edit it, then reorder it with drag an
 | Subscribe | An email sign-up form with a title, an optional description and a button label ([Audience](#audience)) |
 
 **Links** must be `http` or `https` addresses. Addresses without a scheme, such as `example.com`, are saved as `https`.
+
+**Collections:** drag links in and out, or use **Move**. Hiding a collection hides its links. Deleting one moves its links to the archive.
+
+**Link power-ups** are under **Power-ups** when you open a link. They take effect when you publish.
+
+- **Schedule** shows the link only from, until or between times you choose.
+- **Animate** plays a short effect when the page opens, and never for visitors who ask for reduced motion. One link at a time.
+- **Prioritize** sends every visitor straight to one link instead of your page.
+- **Rules** hide or change a link by the site a visitor comes from, their device or their browser's language. **View as** beside the preview shows the result. Rules use what the browser reports, so they tailor the page; they don't keep a link private.
+- **Lock** asks for something before the link opens: a code of 6 to 8 digits, a password of at least 8 characters, a date of birth or a confirmation that the content is sensitive. Until then, the page shows the link's title, description and thumbnail, but doesn't contain the address.
+
+**What a lock does and doesn't do:** it keeps the address from people who don't have the code. Once someone opens the link they can pass the address on, so protect the destination itself if it matters. The code or password is shared with your visitors and stored readably, because the editor shows it to you: never reuse a real password. The date of birth isn't verified and isn't stored. After 10 wrong answers from one visitor (when the installation can tell visitors apart), or 150 for one link from everyone together, a code or password lock refuses answers for up to 15 minutes.
 
 **Images:** describe each image for people using screen readers, or mark it as decorative. A decorative image has no description and can't be a link.
 

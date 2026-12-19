@@ -1,7 +1,10 @@
 /** Public analytics paths (client-safe). */
 
-/** Tracked navigation for a published link block (`app/go/[profileId]/[blockId]`). */
-export const clickPath = (profileId: string, blockId: string) => `/go/${profileId}/${blockId}`;
+/** Tracked navigation for a published link block (`app/go/[profileId]/[blockId]`), with the place of the rule that changed it for this visitor. */
+export const clickPath = (profileId: string, blockId: string, rule?: number) => `/go/${profileId}/${blockId}${rule === undefined ? "" : `?r=${rule}`}`;
+
+/** The `src` of a link address copied from the editor, so its clicks can be told from those on the page. */
+export const SHARED_LINK = "share";
 
 /** Tracked navigation for one item of a published social block (`app/go/[profileId]/[blockId]/[index]`). */
 export const socialClickPath = (profileId: string, blockId: string, index: number) => `/go/${profileId}/${blockId}/${index}`;

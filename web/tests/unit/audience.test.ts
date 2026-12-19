@@ -64,7 +64,7 @@ describe("subscribe block", () => {
   const render = (ctx: Parameters<typeof ProfileBlocks>[0]["ctx"]) => renderToStaticMarkup(createElement(ProfileBlocks, { blocks: [block], ctx }));
 
   it("is hidden on the public page unless sign-ups can work, and inert in the preview", () => {
-    const base = { openLinksInNewTab: false, displayName: "Alice", clickTrackingProfileId: "00000000-0000-4000-8000-000000000009" };
+    const base = { now: Date.now(), openLinksInNewTab: false, displayName: "Alice", clickTrackingProfileId: "00000000-0000-4000-8000-000000000009" };
     expect(render({ ...base, mode: "public" })).toBe("");
     expect(render({ ...base, mode: "public", subscribeLive: false })).toBe("");
     const live = render({ ...base, mode: "public", subscribeLive: true });

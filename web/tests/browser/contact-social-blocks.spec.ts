@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import { blend, contrastRatio } from "../../src/features/themes/contrast";
 import { THEME_PRESETS } from "../../src/features/themes/presets";
-import { expect, openDesignPanel, test } from "./fixtures";
+import { addBlock, blockDetail, expect, openBlock, openDesignPanel, showBlocks, test } from "./fixtures";
 
 /**
  * Browser workflows for contact, social and spacer blocks: the five
@@ -66,13 +66,7 @@ const status = (page: Page) => page.getByTestId("editor-status").filter({ visibl
 const announcer = (page: Page) => page.getByTestId("blocks-announcer").filter({ visible: true });
 const preview = (page: Page) => page.getByTestId("profile-preview").filter({ visible: true });
 const previewTypes = (page: Page) => preview(page).locator("[data-block-type]").evaluateAll((els) => els.map((e) => e.getAttribute("data-block-type")));
-const addButton = (page: Page, name: string) => page.getByRole("group", { name: "Add block" }).getByRole("button", { name, exact: true });
 const byIdSuffix = (scope: Page | Locator, suffix: string) => scope.locator(`[id$="${suffix}"]`).filter({ visible: true });
-
-async function expand(c: Locator) {
-  const toggle = c.getByRole("button", { name: /^Edit / });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-}
 
 async function saveDraft(page: Page) {
   await page.getByRole("button", { name: "Save draft" }).click();
@@ -102,7 +96,7 @@ test("adds all five block types with inline validation and focus, and they persi
   await page.locator("[data-hydrated]").waitFor();
 
   // Social links: the first platform is focused; an http address is refused inline and on save.
-  await addButton(page, "Social links").click();
+  const social = await addBlock(page, "social");
   const platform0 = byIdSuffix(page, "-items.0.platform");
   await expect(platform0).toBeFocused();
   await platform0.selectOption("github");
@@ -120,7 +114,6 @@ test("adds all five block types with inline validation and focus, and they persi
   await url0.fill("github.com/cora");
   await expect(url0).not.toHaveAttribute("aria-invalid", "true");
 
-  const social = cardOf(page, "social");
   await social.getByRole("button", { name: "Add social link" }).click();
   const platform1 = byIdSuffix(page, "-items.1.platform");
   await expect(platform1).toBeFocused();
@@ -130,51 +123,51 @@ test("adds all five block types with inline validation and focus, and they persi
   await social.getByRole("combobox", { name: "Style" }).selectOption("pill");
 
   // Email, phone (an extension is refused), contact card and spacer.
-  await addButton(page, "Email").click();
-  const emailLabel = byIdSuffix(cardOf(page, "email"), "-label");
+  await addBlock(page, "email");
+  const emailLabel = byIdSuffix(page, "-label");
   await expect(emailLabel).toBeFocused();
   await emailLabel.fill("Email Cora");
-  await byIdSuffix(cardOf(page, "email"), "-email").fill("cora@example.com");
-  await byIdSuffix(cardOf(page, "email"), "-subject").fill("Hello & welcome");
+  await byIdSuffix(page, "-email").fill("cora@example.com");
+  await byIdSuffix(page, "-subject").fill("Hello & welcome");
 
-  await addButton(page, "Phone").click();
-  await expect(byIdSuffix(cardOf(page, "phone"), "-label")).toBeFocused();
-  const phone = byIdSuffix(cardOf(page, "phone"), "-phone");
+  await addBlock(page, "phone");
+  await expect(byIdSuffix(page, "-label")).toBeFocused();
+  const phone = byIdSuffix(page, "-phone");
   await phone.fill("555 0100 x12");
   await phone.blur();
   await expect(phone).toHaveAttribute("aria-invalid", "true");
-  await expect(cardOf(page, "phone").getByText("Enter a phone number with 4 to 15 digits")).toBeVisible();
+  await expect(blockDetail(page).getByText("Enter a phone number with 4 to 15 digits")).toBeVisible();
   await phone.fill("+1 (555) 010-0100");
   await expect(phone).not.toHaveAttribute("aria-invalid", "true");
 
-  await addButton(page, "Contact card").click();
-  const first = byIdSuffix(cardOf(page, "contact"), "-firstName");
+  await addBlock(page, "contact");
+  const first = byIdSuffix(page, "-firstName");
   await expect(first).toBeFocused();
   await first.fill("Cora");
-  await byIdSuffix(cardOf(page, "contact"), "-lastName").fill("Ng");
-  await byIdSuffix(cardOf(page, "contact"), "-organization").fill("Acme; Labs");
-  await byIdSuffix(cardOf(page, "contact"), "-note").fill("Line one\nLine two");
+  await byIdSuffix(page, "-lastName").fill("Ng");
+  await byIdSuffix(page, "-organization").fill("Acme; Labs");
+  await byIdSuffix(page, "-note").fill("Line one\nLine two");
 
-  await addButton(page, "Spacer").click();
-  const size = byIdSuffix(cardOf(page, "spacer"), "-size");
+  await addBlock(page, "spacer");
+  const size = byIdSuffix(page, "-size");
   await expect(size).toBeFocused();
   await size.selectOption("lg");
 
+  await showBlocks(page);
   expect(await labels(page)).toEqual(["GitHub, Website", "Email Cora", "Call me", "Cora Ng", "Spacer (large)"]);
   expect(await previewTypes(page)).toEqual(["social", "email", "phone", "contact", "spacer"]);
   await saveDraft(page);
   await page.reload();
   await page.locator("[data-hydrated]").waitFor();
   expect(await labels(page)).toEqual(["GitHub, Website", "Email Cora", "Call me", "Cora Ng", "Spacer (large)"]);
-  await expand(cardOf(page, "social"));
+  await openBlock(page, cardOf(page, "social"));
   await expect(byIdSuffix(page, "-items.0.url")).toHaveValue("https://github.com/cora");
   await expect(byIdSuffix(page, "-items.1.url")).toHaveValue("https://cora.example/");
 });
 
 test("orders social items from the keyboard with Move up / Move down, keeping focus and announcing each move", async ({ page }) => {
   await openEditor(page);
-  const social = cardOf(page, "social");
-  await expand(social);
+  const social = await openBlock(page, cardOf(page, "social"));
   const up = social.getByRole("button", { name: "Move link 2 (Website) up" });
   await up.focus();
   await page.keyboard.press("Enter");
@@ -189,7 +182,7 @@ test("orders social items from the keyboard with Move up / Move down, keeping fo
   await expect(announcer(page)).toHaveText("Moved social link Website to position 2 of 2.");
   await page.keyboard.press("Space");
   await expect(social.getByRole("button", { name: "Move link 1 (Website) down" })).toBeFocused();
-  expect(await labels(page)).toContain("Website, GitHub");
+  await expect(social.getByRole("heading", { name: "Website, GitHub" })).toBeVisible();
 
   // Add a third item, then remove it: focus moves to the previous item's Remove and the removal is announced.
   await social.getByRole("button", { name: "Add social link" }).click();
@@ -299,34 +292,29 @@ test.describe("phone viewport", () => {
   test("the block editor and public page fit at 390 px, and every interactive target is at least 44 × 44 px", async ({ page }) => {
     const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     await openEditor(page);
-    for (const type of ["social", "email", "phone", "contact", "spacer"]) await expand(cardOf(page, type));
-    expect(await noOverflow()).toBe(true);
-
-    const small = await page.evaluate(() => {
-      const scope = [...document.querySelectorAll('[data-testid="block-list"], [role="group"][aria-labelledby="add-block-label"]')].filter(
-        (e) => (e as HTMLElement).offsetParent !== null,
-      );
+    const small = () => page.evaluate(() => {
+      const scope = [...document.querySelectorAll('[data-testid="block-list"], [data-testid="block-detail"]')].filter((e) => (e as HTMLElement).offsetParent !== null);
       const out: string[] = [];
       for (const root of scope) {
         for (const el of root.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href]")) {
           if (el.offsetParent === null) continue;
-          if (el.getAttribute("role") === "switch") {
-            // The switch's hit area is its ::after box (extended below `sm`).
-            const after = getComputedStyle(el, "::after");
-            const h = el.offsetHeight - parseFloat(after.top) - parseFloat(after.bottom);
-            const w = el.offsetWidth - parseFloat(after.left) - parseFloat(after.right);
-            if (h < 44 || w < 44) out.push(`switch ${w}×${h}`);
-            continue;
-          }
-          const isIcon = el.tagName === "BUTTON" && !el.textContent?.trim();
-          if (el.offsetHeight < 44 || (isIcon && el.offsetWidth < 44)) {
-            out.push(`${el.tagName.toLowerCase()} "${el.getAttribute("aria-label") ?? el.id ?? el.textContent}" ${el.offsetWidth}×${el.offsetHeight}`);
-          }
+          // The hit area includes a ::after that extends it.
+          const after = getComputedStyle(el, "::after");
+          const grown = after.content !== "none" && after.display !== "none" && after.position === "absolute";
+          const h = el.offsetHeight - (grown ? parseFloat(after.top) + parseFloat(after.bottom) : 0);
+          const w = el.offsetWidth - (grown ? parseFloat(after.left) + parseFloat(after.right) : 0);
+          const isIcon = el.getAttribute("role") === "switch" || (el.tagName === "BUTTON" && !el.textContent?.trim());
+          if (h < 44 || (isIcon && w < 44)) out.push(`${el.tagName.toLowerCase()} "${el.getAttribute("aria-label") ?? el.id ?? el.textContent}" ${w}×${h}`);
         }
       }
       return out;
     });
-    expect(small).toEqual([]);
+    expect(await small()).toEqual([]);
+    for (const type of ["social", "email", "phone", "contact", "spacer"]) {
+      await openBlock(page, cardOf(page, type));
+      expect(await noOverflow(), type).toBe(true);
+      expect(await small(), type).toEqual([]);
+    }
 
     await page.goto(`/${HANDLE}`);
     await expect(page.locator(".pp-social-link").first()).toBeVisible();

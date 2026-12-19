@@ -137,7 +137,7 @@ async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
   const doc = live ? await getPublishedDocument(live) : null;
   if (!doc) return null;
-  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public" }));
+  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now() }));
 }
 
 beforeEach(async () => {
@@ -186,7 +186,7 @@ describe("saving blocks", () => {
     const bad: unknown[][] = [
       [{ ...L(2), version: 2 }],
       [{ ...L(2), extra: true }],
-      [{ ...L(2), config: { ...L(2).config, icon: "star" } }],
+      [{ ...L(2), config: { ...L(2).config, featured: true } }],
       [{ ...L(2), id: "1" }],
       [L(2), L(2)],
       [{ id: ID(2), type: "html", visible: true, config: { html: "<script>" } }],
@@ -285,7 +285,7 @@ describe("compatibility with stored blocks", () => {
     const owned = await svc.getOwnedProfile(alice, id);
     expect(owned.protectedBlocks).toBe(0);
     expect(owned.draft.blocks).toEqual([
-      { id: ID(80), type: "link", version: 2, visible: true, config: { title: "Legacy", url: "https://legacy.example.com/", description: "Old link" } },
+      { id: ID(80), type: "link", version: 3, visible: true, config: { title: "Legacy", url: "https://legacy.example.com/", description: "Old link" } },
     ]);
 
     await save(alice, id, 1, [{ id: ID(80), type: "link", visible: true, config: { title: "Legacy, edited", url: "legacy.example.com/new", description: "Old link" } }]);
@@ -499,7 +499,7 @@ describe("authorization", () => {
     });
 
     const ok = await actions.saveDraftAction(id, { ...input, expectedRevision: 1 });
-    expect(ok).toMatchObject({ ok: true, data: { revision: 2, needsAttention: null, blocks: [{ id: ID(1), version: 2 }] } });
+    expect(ok).toMatchObject({ ok: true, data: { revision: 2, needsAttention: null, blocks: [{ id: ID(1), version: 3 }] } });
     expect((await row(id)).draft).not.toHaveProperty("incomplete");
   });
 });

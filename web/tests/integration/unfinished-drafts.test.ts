@@ -61,7 +61,7 @@ const seedDraft = (draft: object) => testSql()`update profiles set draft = ${tes
 async function publicHtml() {
   const live = await getLiveProfile("alice");
   const doc = live ? await getPublishedDocument(live) : null;
-  return doc ? renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public" })) : null;
+  return doc ? renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now() })) : null;
 }
 
 /** An image background still waiting for its image: what the Design panel holds right after choosing "Image". */

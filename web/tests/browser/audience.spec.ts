@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { expect, test } from "./fixtures";
+import { addBlock, expect, openWorkspaceMenu, test } from "./fixtures";
 
 /**
  * Browser workflows for the Subscribe block and the Audience page. Without
@@ -109,7 +109,7 @@ test("without email: the Audience page and the block editor say so, and the publ
   await expect(page).toHaveURL(/\/dashboard\/profiles\/[0-9a-f-]{36}$/);
   profileUrl = page.url();
 
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Audience" }).click();
+  await (await openWorkspaceMenu(page)).getByRole("link", { name: "Audience" }).click();
   await expect(page).toHaveURL(`${profileUrl}/audience`);
   await expect(page.getByRole("heading", { level: 1, name: "Audience" })).toBeVisible();
   await expect(page.getByRole("note").filter({ hasText: "Email isn't set up on this server" })).toBeVisible();
@@ -118,8 +118,7 @@ test("without email: the Audience page and the block editor say so, and the publ
   await expect(page).toHaveURL(profileUrl);
   await page.locator("[data-hydrated]").waitFor();
 
-  await page.getByRole("group", { name: "Add block" }).getByRole("button", { name: "Subscribe", exact: true }).click();
-  const card = page.getByTestId("block-card").and(page.locator('[data-block-type="subscribe"]')).filter({ visible: true });
+  const card = await addBlock(page, "subscribe");
   await expect(card.getByRole("note").filter({ hasText: "Email isn't set up on this server" })).toBeVisible();
   await card.getByLabel("Title").fill("Join the club");
   await card.getByLabel("Button label").fill("Sign me up");
