@@ -510,9 +510,9 @@ describe("CSP split", () => {
 });
 
 describe("contrast", () => {
-  it("every color the box uses is one the theme contrast check validates, under all ten presets", () => {
+  it("every color the box uses is one the theme contrast check validates, under every preset", () => {
     // Title and Open link: text.color. Notice: text.muted. Load: the button's text on its surface. The box has no surface of its own.
-    expect(THEME_PRESETS).toHaveLength(10);
+    expect(THEME_PRESETS).toHaveLength(20);
     for (const preset of THEME_PRESETS) expect(themeContrastIssues(preset.theme), preset.id).toEqual([]);
   });
 });

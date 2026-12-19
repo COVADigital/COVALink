@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { choice, expect, openDesignPanel, test } from "./fixtures";
 
 /**
  * Unfinished drafts in the editor: incomplete profile details, an invalid
@@ -250,8 +250,8 @@ test("an unfinished appearance and block are saved and reopened while visitors k
   await page.setViewportSize({ width: 1440, height: 900 });
   await openEditor(page);
   await addLink(page, "Coming soon", "");
-  await tab(page, "Design").click();
-  await page.locator("#theme-background-type-image").check();
+  await openDesignPanel(page, "Wallpaper");
+  await choice(page, "Wallpaper style", "Image").click();
   await expect(page.getByTestId("media-error").filter({ visible: true })).toHaveText("Choose or upload a background image.");
 
   await save(page).click();
@@ -270,13 +270,13 @@ test("an unfinished appearance and block are saved and reopened while visitors k
   await openEditor(page);
   await expect(topStatus(page)).toHaveText("Saved · needs attention");
   await expect(card(page, "Coming soon").getByText("Needs attention")).toBeAttached();
-  await tab(page, "Design").click();
-  await expect(page.locator("#theme-background-type-image")).toBeChecked();
+  await openDesignPanel(page, "Wallpaper");
+  await expect(page.getByTestId("wallpaper-image")).toBeChecked();
   await expect(page.getByTestId("media-error").filter({ visible: true })).toContainText("background image");
   await expect(publish(page)).toBeDisabled();
 
   // Corrections abandoned on the way out: the saved unfinished appearance and block come back.
-  await page.locator("#theme-background-type-solid").check();
+  await choice(page, "Wallpaper style", "Fill").click();
   await tab(page, "Content").click();
   await expand(page, "Coming soon");
   await card(page, "Coming soon").getByLabel("Web address").fill("soon.example.com");
@@ -285,12 +285,12 @@ test("an unfinished appearance and block are saved and reopened while visitors k
   await expand(page, "Coming soon");
   await expect(card(page, "Coming soon").getByLabel("Web address")).toHaveValue("");
   await expect(card(page, "Coming soon").getByText("Needs attention")).toBeAttached();
-  await tab(page, "Design").click();
-  await expect(page.locator("#theme-background-type-image")).toBeChecked();
+  await openDesignPanel(page, "Wallpaper");
+  await expect(page.getByTestId("wallpaper-image")).toBeChecked();
   await expect(page.getByTestId("media-error").filter({ visible: true })).toContainText("background image");
 
   // Finishing both publishes.
-  await page.locator("#theme-background-type-solid").check();
+  await choice(page, "Wallpaper style", "Fill").click();
   await tab(page, "Content").click();
   await expand(page, "Coming soon");
   await card(page, "Coming soon").getByLabel("Web address").fill("soon.example.com");

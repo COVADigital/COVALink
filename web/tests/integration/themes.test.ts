@@ -317,6 +317,22 @@ describe("contrast enforcement (server)", () => {
     expect(err?.fieldErrors).toHaveProperty(["theme.text.color"]);
   });
 
+  it("a published theme that fails a later check can be republished unchanged; changing it must pass", async () => {
+    const id = await createFor(alice, "alice");
+    // Black text on red to green: the ends pass, the brown between them doesn't.
+    const input: ThemeInput = { ...neon(), preset: "custom", background: { ...neon().background, type: "gradient", color: "#ff0000", gradientTo: "#009400" }, text: { color: "#000000", muted: "#000000" } };
+    const old = canonicalTheme(input);
+    await seed(id, old, old);
+    await save(alice, id, 1, { header: { displayName: "Alice", bio: "A content-only edit" } });
+    expect((await svc.publishProfile(alice, id, { expectedRevision: 2 })).revision).toBe(2);
+    // Save-and-publish sending the same theme back, with a cleared title color, is unchanged too.
+    const resent = { ...input, text: { ...input.text, title: undefined } };
+    expect((await svc.publishProfile(alice, id, { expectedRevision: 2, patch: { ...header, theme: resent } })).revision).toBe(3);
+
+    await save(alice, id, 3, { theme: { ...input, accent: "#111111" } });
+    expect(await code(svc.publishProfile(alice, id, { expectedRevision: 4 }))).toBe("VALIDATION");
+  });
+
   it("a page already published with colors that fail a later check stays online", async () => {
     const id = await createFor(alice, "alice");
     await seed(id, LEGACY, { ...LEGACY, text: { color: "#fafafa", muted: "#fafafa" } });
@@ -430,5 +446,101 @@ describe("cache and authorization", () => {
       blockErrors: undefined,
     });
     expect((await rawRow(id)).draft_revision).toBe(0);
+  });
+});
+
+describe("wallpaper options, shadow and fonts", () => {
+  const custom = (): ThemeInput => clone(getPreset("custom").theme);
+  const withBackground = (background: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    ({ ...custom(), ...extra, background: { color: "#ffffff", gradientTo: "#e0f2fe", gradientAngle: 180, ...background } }) as unknown as ThemeInput;
+  /** Dark overlay and light colors: publishable over any avatar. */
+  const overBlur = (overlayOpacity: number, text = "#ffffff") =>
+    withBackground(
+      { type: "blur", color: "#111111", overlayOpacity },
+      { text: { color: text, muted: "#e4e4e7" }, accent: "#ffffff", button: { ...custom().button, color: "#ffffff", textColor: "#111111" } },
+    );
+
+  const cases: [string, ThemeInput, Record<string, unknown>][] = [
+    ["a radial gradient", withBackground({ type: "gradient", gradientType: "radial" }), { type: "gradient", gradientType: "radial", overlayOpacity: 0 }],
+    ["a gradient with grain", withBackground({ type: "gradient", noise: true }), { type: "gradient", noise: true, overlayOpacity: 0 }],
+    ["a radial gradient with grain", withBackground({ type: "gradient", gradientType: "radial", noise: true }), { type: "gradient", gradientType: "radial", noise: true, overlayOpacity: 0 }],
+    ["an animated gradient", withBackground({ type: "gradient", animate: true }), { type: "gradient", animate: true, overlayOpacity: 0 }],
+    ["the grid pattern", withBackground({ type: "pattern", pattern: "grid" }), { type: "pattern", pattern: "grid", overlayOpacity: 0 }],
+    ["the blobs pattern", withBackground({ type: "pattern", pattern: "blobs" }), { type: "pattern", pattern: "blobs", overlayOpacity: 0 }],
+    ["the stripes pattern", withBackground({ type: "pattern", pattern: "stripes" }), { type: "pattern", pattern: "stripes", overlayOpacity: 0 }],
+    ["the checker pattern", withBackground({ type: "pattern", pattern: "checker" }), { type: "pattern", pattern: "checker", overlayOpacity: 0 }],
+    ["a blur with a dark overlay", overBlur(0.9), { type: "blur", color: "#111111", overlayOpacity: 0.9 }],
+  ];
+
+  it.each(cases)("saves and publishes %s with exactly this stored background", async (_label, theme, extra) => {
+    const id = await createFor(alice, "alice");
+    const r = await save(alice, id, 0, { theme });
+    expect(r.needsAttention).toBeNull();
+    const expected = { type: "solid", color: "#ffffff", gradientTo: "#e0f2fe", gradientAngle: 180, ...extra };
+    // Key order isn't part of the contract; the set of keys and their values are.
+    expect((await storedDraft(id)).theme).toMatchObject({ version: 1, preset: "custom", background: expected });
+    expect(Object.keys(((await storedDraft(id)).theme as { background: object }).background).sort()).toEqual(Object.keys(expected).sort());
+    await svc.publishProfile(alice, id, { expectedRevision: 1 });
+    const published = (await storedTheme(id)).published_text;
+    expect(published).toBe((await storedTheme(id)).draft_text);
+    expect(await publicHtml("alice")).toContain("--pp-bg:");
+  });
+
+  it("saves the strong shadow and the new fonts, and publishes them", async () => {
+    const id = await createFor(alice, "alice");
+    const theme = { ...custom(), button: { ...custom().button, shadow: "strong" as const }, font: { body: "space-mono" as const, heading: "playfair-display" as const, scale: "md" as const } };
+    await save(alice, id, 0, { theme });
+    expect((await storedDraft(id)).theme).toMatchObject({ button: { shadow: "strong" }, font: { body: "space-mono", heading: "playfair-display" } });
+    await svc.publishProfile(alice, id, { expectedRevision: 1 });
+    expect(await publicHtml("alice")).toContain("Space Mono");
+  });
+
+  it("saves and publishes a title color, stored only when set", async () => {
+    const id = await createFor(alice, "alice");
+    await save(alice, id, 0, { theme: custom() });
+    expect(((await storedDraft(id)).theme as { text: object }).text).not.toHaveProperty("title");
+    await save(alice, id, 1, { theme: { ...custom(), text: { ...custom().text, title: "#7C2D12" } } });
+    expect((await storedDraft(id)).theme).toMatchObject({ text: { title: "#7c2d12" } });
+    await svc.publishProfile(alice, id, { expectedRevision: 2 });
+    expect(await publicHtml("alice")).toContain("--pp-title:#7c2d12");
+    // A title that fails contrast is refused on publish, named by its own field.
+    await save(alice, id, 2, { theme: { ...custom(), text: { ...custom().text, title: "#fafafa" } } });
+    const err = await failure(svc.publishProfile(alice, id, { expectedRevision: 3 }));
+    expect(Object.keys(err?.fieldErrors ?? {})).toContain("theme.text.title");
+  });
+
+  it("refuses the options on the wrong background type, per field, and writes nothing", async () => {
+    const id = await createFor(alice, "alice");
+    const before = await rawRow(id);
+    const err = await failure(save(alice, id, 0, { theme: withBackground({ type: "solid", pattern: "blobs", noise: true, gradientType: "radial" }) }));
+    // The strict contract names each stray option; nothing is written (an unfinished draft only keeps what the editor can produce).
+    expect(err).toMatchObject({ code: "VALIDATION" });
+    expect(Object.keys(err?.fieldErrors ?? {}).sort()).toEqual(["theme.background.gradientType", "theme.background.noise", "theme.background.pattern"]);
+    expect(await rawRow(id)).toEqual(before);
+  });
+
+  it("a header-only save, and a publish of the stored draft, leave an older stored theme (a soft button) byte for byte unchanged", async () => {
+    const id = await createFor(alice, "alice");
+    const soft = { ...presetTheme("midnight"), button: { ...presetTheme("midnight").button, variant: "soft" } };
+    await seed(id, soft);
+    const before = (await storedTheme(id)).draft_text;
+    await save(alice, id, 0);
+    expect((await storedTheme(id)).draft_text).toBe(before);
+    await svc.publishProfile(alice, id, { expectedRevision: 1 });
+    expect((await storedTheme(id)).published_text).toBe(before);
+  });
+
+  it("saves a blur with a low overlay and dark text but refuses to publish it, naming the colors", async () => {
+    const id = await createFor(alice, "alice");
+    const risky = overBlur(0.2, "#111111");
+    expect((await save(alice, id, 0, { theme: risky })).needsAttention).toBeNull();
+    const err = await failure(svc.publishProfile(alice, id, { expectedRevision: 1 }));
+    expect(err).toMatchObject({ code: "VALIDATION" });
+    expect(Object.keys(err?.fieldErrors ?? {})).toEqual(expect.arrayContaining(["theme.text.color"]));
+    expect((await storedTheme(id)).published).toBeNull();
+    // A dark overlay with light text publishes, with no avatar at all.
+    await save(alice, id, 1, { theme: overBlur(0.9) });
+    await svc.publishProfile(alice, id, { expectedRevision: 2 });
+    expect(await publicHtml("alice")).not.toContain("--pp-blur-image");
   });
 });

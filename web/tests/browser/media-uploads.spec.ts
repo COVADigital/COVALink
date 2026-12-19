@@ -1,6 +1,6 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import * as img from "../support/images";
-import { expect, test } from "./fixtures";
+import { choice, expect, openDesignPanel, test } from "./fixtures";
 
 /**
  * Browser workflows for uploaded media: avatar and background uploads
@@ -73,18 +73,20 @@ async function uploadInto(page: Page, kind: "avatar" | "background", file: { nam
   await page.getByTestId(`media-file-${kind}`).setInputFiles(file);
 }
 
-async function appearanceTab(page: Page) {
-  await page.getByRole("tab", { name: /Design/ }).click();
-  await expect(page.getByRole("tab", { name: /Design/ })).toHaveAttribute("aria-selected", "true");
-}
-
 async function publish(page: Page) {
   await page.getByRole("button", { name: /^Publish/ }).click();
   await expect(status(page)).toContainText("Published");
 }
 
 async function background(root: Locator) {
-  await root.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))));
+  await root.evaluate((el) =>
+    Promise.all(
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   return root.evaluate((el) => {
     const s = getComputedStyle(el);
     return { image: s.backgroundImage, color: s.backgroundColor, size: s.backgroundSize, position: s.backgroundPosition, repeat: s.backgroundRepeat, text: s.color };
@@ -131,8 +133,8 @@ test("shows upload errors from the server: an SVG disguised as a PNG is refused"
 
 test("background image: required before saving, contrast checked over the image, preview and public page agree", async ({ page }) => {
   await openEditor(page);
-  await appearanceTab(page);
-  await field(page, "Image").check();
+  await openDesignPanel(page, "Wallpaper");
+  await choice(page, "Wallpaper style", "Image").click();
   await expect(picker(page, "background").getByTestId("media-error")).toHaveText("Choose or upload a background image.");
   // Saving with no image chosen is refused client-side and focuses the upload control.
   await page.getByRole("button", { name: /^Publish/ }).click();
@@ -145,15 +147,18 @@ test("background image: required before saving, contrast checked over the image,
 
   // The Minimal preset's dark text can't be guaranteed over an image.
   await expect(page.getByTestId("contrast-summary")).toBeVisible();
+  await openDesignPanel(page, "Colors");
   await expect(page.locator("#theme-text-color-contrast")).toContainText("background image");
 
-  await field(page, "Text").fill("#ffffff");
+  await field(page, "Page text").fill("#ffffff");
   await field(page, "Muted text").fill("#e4e4e7");
   await field(page, "Accent").fill("#ffffff");
-  await field(page, "Style").selectOption("fill");
+  await openDesignPanel(page, "Buttons");
+  await choice(page, "Button style", "Solid").click();
   await field(page, "Button color").fill("#ffffff");
-  await field(page, "Button text").fill("#111111");
-  await field(page, "Overlay darkness").fill("70");
+  await field(page, "Button text color").fill("#111111");
+  await openDesignPanel(page, "Wallpaper");
+  await field(page, "Darken").fill("70");
   await expect(page.getByTestId("overlay-value")).toHaveText("70%");
   await expect(page.getByTestId("contrast-summary")).toHaveCount(0);
 
@@ -172,9 +177,10 @@ test("background image: required before saving, contrast checked over the image,
 
 test("server-side contrast enforcement over an image matches the editor's warning", async ({ page }) => {
   await openEditor(page);
-  await appearanceTab(page);
-  await field(page, "Overlay darkness").fill("20");
+  await openDesignPanel(page, "Wallpaper");
+  await field(page, "Darken").fill("20");
   await expect(page.getByTestId("contrast-summary")).toBeVisible();
+  await openDesignPanel(page, "Colors");
   const warned = (await page.locator("#theme-text-color-contrast").textContent())!;
   // The editor would block nothing client-side for contrast; the server refuses the publish with the same fields.
   await page.getByRole("button", { name: /^Publish/ }).click();
@@ -182,7 +188,8 @@ test("server-side contrast enforcement over an image matches the editor's warnin
   // The server's message is the editor's warning, shown once on the field.
   await expect(page.locator("#theme-text-color-error")).toHaveText(warned);
   await expect(page.locator("#theme-text-color-contrast")).toHaveCount(0);
-  await field(page, "Overlay darkness").fill("70");
+  await openDesignPanel(page, "Wallpaper");
+  await field(page, "Darken").fill("70");
   await expect(page.getByTestId("contrast-summary")).toHaveCount(0);
   // Back to the saved, published 70%: nothing left to save, and the page stays as published.
   await expect(page.getByTestId("unsaved-indicator")).toHaveCount(0);

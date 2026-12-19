@@ -197,6 +197,34 @@ describe("narrow draft contract (header/SEO, plus validated blocks)", () => {
   });
 });
 
+describe("footer branding flag", () => {
+  const rowDoc = async (id: string) => (await row(id)).draft.settings.showBranding;
+
+  it("persists false, keeps it when a later save leaves it out, and publishes it", async () => {
+    const { id } = await createFor(alice, "alice");
+    expect(await rowDoc(id)).toBe(true);
+    await svc.saveDraft(alice, id, { expectedRevision: 0, patch: { ...patch("A"), showBranding: false } });
+    expect(await rowDoc(id)).toBe(false);
+    await svc.saveDraft(alice, id, { expectedRevision: 1, patch: patch("B") });
+    expect(await rowDoc(id)).toBe(false);
+    await svc.publishProfile(alice, id, { expectedRevision: 2 });
+    const published = (await testSql()`select published->'settings'->'showBranding' as b from profiles where id = ${id}`)[0] as { b: boolean };
+    expect(published.b).toBe(false);
+    await svc.saveDraft(alice, id, { expectedRevision: 2, patch: { ...patch("B"), showBranding: true } });
+    expect(await rowDoc(id)).toBe(true);
+  });
+
+  it("publishes it in the patch that carries it, and refuses a non-boolean or a whole settings object", async () => {
+    const { id } = await createFor(alice, "alice");
+    await svc.publishProfile(alice, id, { expectedRevision: 0, patch: { ...patch("A"), showBranding: false } });
+    const published = (await testSql()`select published->'settings'->'showBranding' as b from profiles where id = ${id}`)[0] as { b: boolean };
+    expect(published.b).toBe(false);
+    for (const bad of [{ showBranding: "no" }, { showBranding: null }, { settings: { showBranding: false } }]) {
+      expect(await code(svc.saveDraft(alice, id, { expectedRevision: 1, patch: { ...patch("A"), ...bad } }))).toBe("VALIDATION");
+    }
+  });
+});
+
 describe("revisions, save and atomic publish", () => {
   it("rejects stale saves and stale publishes without changing anything", async () => {
     const { id } = await createFor(alice, "alice");

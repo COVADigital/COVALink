@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import { blend, contrastRatio } from "../../src/features/themes/contrast";
 import { THEME_PRESETS } from "../../src/features/themes/presets";
-import { expect, test } from "./fixtures";
+import { expect, openDesignPanel, test } from "./fixtures";
 
 /**
  * Browser workflows for contact, social and spacer blocks: the five
@@ -9,7 +9,7 @@ import { expect, test } from "./fixtures";
  * (Move up / Move down with focus kept and moves announced), persistence,
  * public and preview rendering (including real vCard downloads from both),
  * phone-width target sizes and overflow, and the rendered contrast of social
- * badges under all ten presets. Serial: steps build on each other. Lookups
+ * badges under every preset. Serial: steps build on each other. Lookups
  * filter to visible elements because Next.js keeps the previous route
  * mounted but hidden (React <Activity>).
  */
@@ -241,11 +241,16 @@ test("publishes: the public page and the preview render the same blocks; both co
   expect(draftText).toBe(text);
 });
 
-test("social badges reach 4.5:1 under all ten presets, rendered in the preview and on the public page", async ({ page, context }) => {
+test("social badges reach 4.5:1 under every preset, rendered in the preview and on the public page", async ({ page, context }) => {
   await openEditor(page);
   const measure = (root: Locator) =>
     root.evaluate(async (el) => {
-      await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)));
+      await Promise.all(
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => undefined)),
+      );
       const r = getComputedStyle(el);
       const stops = r.backgroundImage === "none" ? [r.backgroundColor] : (r.backgroundImage.match(/rgba?\([^)]+\)/g) ?? []);
       return [...el.querySelectorAll(".pp-social-link")].map((a) => {
@@ -273,8 +278,8 @@ test("social badges reach 4.5:1 under all ten presets, rendered in the preview a
     }
   };
 
-  await page.getByRole("tab", { name: /Design/ }).click();
-  expect(THEME_PRESETS).toHaveLength(10);
+  await openDesignPanel(page, "Theme");
+  expect(THEME_PRESETS).toHaveLength(20);
   for (const { id } of THEME_PRESETS) {
     await page.locator("label").filter({ has: page.getByTestId(`preset-${id}`) }).click();
     await expect(page.getByTestId(`preset-${id}`)).toBeChecked();

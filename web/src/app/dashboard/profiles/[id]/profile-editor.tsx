@@ -81,11 +81,12 @@ const formSchema = z.object({
   seoTitle: z.string().trim().max(70, "Use at most 70 characters"),
   seoDescription: z.string().trim().max(160, "Use at most 160 characters"),
   noindex: z.boolean(),
+  showBranding: z.boolean(),
 });
 type Values = z.infer<typeof formSchema>;
 
 /** Form values of a stored draft, or of an unfinished one exactly as it was typed. */
-function toValues({ header, seo }: Pick<IncompleteDraft, "header" | "seo">): Values {
+function toValues({ header, seo, showBranding }: Pick<IncompleteDraft, "header" | "seo" | "showBranding">, fallbackBranding = true): Values {
   return {
     displayName: header.displayName,
     bio: header.bio,
@@ -93,19 +94,21 @@ function toValues({ header, seo }: Pick<IncompleteDraft, "header" | "seo">): Val
     seoTitle: seo.title ?? "",
     seoDescription: seo.description ?? "",
     noindex: seo.noindex,
+    showBranding: showBranding ?? fallbackBranding,
   };
 }
 
-const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo });
+const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding });
 
 /**
  * `theme` is sent only when the appearance changed: an omitted theme keeps
  * the stored one exactly, so a content save never rewrites it.
  */
-function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId }): DraftPatchInput {
+function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean }): DraftPatchInput {
   return {
     header: { displayName: v.displayName, bio: v.bio, avatarUrl: v.avatarUrl || undefined },
     seo: { title: v.seoTitle || undefined, description: v.seoDescription || undefined, noindex: v.noindex },
+    ...(extra.showBranding !== undefined ? { showBranding: extra.showBranding } : {}),
     ...(extra.blocks ? { blocks: extra.blocks } : {}),
     ...(extra.theme ? { theme: extra.theme } : {}),
     ...(extra.replaceTheme ? { replaceTheme: extra.replaceTheme } : {}),
@@ -116,6 +119,7 @@ function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; 
 function previewDocument(base: ProfileDocument, v: Partial<Values>, blocks: ViewBlock[], theme: ThemeConfig): ViewDocument {
   return {
     ...base,
+    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding },
     header: {
       displayName: v.displayName?.trim() || "Your name",
       bio: v.bio?.trim() ?? "",
@@ -185,10 +189,13 @@ export function ProfileEditor({
     setError,
     setFocus,
     trigger,
-    formState: { errors, isDirty },
-  } = useForm<Values>({ resolver: zodResolver(formSchema), defaultValues: toValues(kept ?? headerOf(profile.draft)), shouldFocusError: false });
+    formState: { errors, isDirty, dirtyFields },
+  } = useForm<Values>({ resolver: zodResolver(formSchema), defaultValues: toValues(kept ?? headerOf(profile.draft), profile.draft.settings.showBranding), shouldFocusError: false });
   const live = useWatch({ control });
   const noindex = useWatch({ control, name: "noindex" });
+  const showBranding = useWatch({ control, name: "showBranding" });
+  // The footer flag is sent only once it was changed; otherwise the stored (or kept) one stands.
+  const brandingPatch = dirtyFields.showBranding ? { showBranding } : {};
   const blocks = useBlockList(
     profile.draft.blocks,
     // shortcut: a kept image block gets its preview size from the library, so it shows as unchosen if the library failed to load; store sizes with kept blocks if that matters.
@@ -424,7 +431,7 @@ export function ProfileEditor({
     }
     const sent = blocks.items;
     act("save", async () => {
-      const patch = toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput() });
+      const patch = toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput(), ...brandingPatch });
       const result = await saveDraftAction(profile.id, { expectedRevision: state.revision, patch });
       if (!result.ok) return fail("save", result, sent);
       const { needsAttention: issues } = result.data;
@@ -462,7 +469,7 @@ export function ProfileEditor({
   const publishWith = (values?: Values) => {
     if (values && !ready("publish")) return;
     const sent = blocks.items;
-    const patch = values ? toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput() }) : undefined;
+    const patch = values ? toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput(), ...brandingPatch }) : undefined;
     act("publish", async () => {
       const result = await publishAction(profile.id, { expectedRevision: state.revision, ...(patch ? { patch } : {}) });
       if (!result.ok) return fail("publish", result, sent);
@@ -793,7 +800,6 @@ export function ProfileEditor({
             </TabsContent>
 
             <TabsContent value="design" forceMount className="grid gap-5 data-[state=inactive]:hidden">
-              <SectionHeading title="Design" lede="How your public page looks. These settings never change the dashboard." />
               <AppearanceEditor
                 list={appearance}
                 disabled={controlsOff}
@@ -801,6 +807,9 @@ export function ProfileEditor({
                 onReplace={replaceAppearance}
                 media={media}
                 selectedInEditor={selectedInEditor}
+                showBranding={showBranding}
+                onShowBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
+                avatarUploaded={avatarUploaded}
               />
             </TabsContent>
           </div>

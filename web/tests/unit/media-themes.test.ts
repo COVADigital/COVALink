@@ -152,7 +152,7 @@ describe("conservative image contrast", () => {
 
   it("is one isomorphic module: the editor and the publish check import the same function", () => {
     const src = (p: string) => readFileSync(path.resolve(import.meta.dirname, "../../src", p), "utf8");
-    expect(src("components/editor/appearance-editor.tsx")).toContain('import { themeContrastIssues, type ContrastIssue } from "@/features/themes/contrast"');
+    expect(src("components/editor/appearance-editor.tsx")).toContain('import { themeContrastIssues } from "@/features/themes/contrast"');
     expect(src("features/profiles/service.ts")).toContain('import { contrastFieldErrors, themeContrastIssues } from "@/features/themes/contrast"');
   });
 

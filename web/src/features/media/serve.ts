@@ -46,7 +46,6 @@ export async function serveMedia(key: string, storage: MediaStorage = mediaStora
     headers: {
       ...mediaResponseHeaders(),
       "content-type": "image/webp",
-      "content-length": String(data.length),
       "cache-control": IMMUTABLE,
     },
   });

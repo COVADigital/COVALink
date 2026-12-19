@@ -77,6 +77,10 @@ describe("published themes over HTTP", () => {
     const font = await fetch(latin!);
     expect(font.status).toBe(200);
     expect(font.headers.get("content-type")).toBe("font/woff2");
+    // The six newer faces are bundled the same way (Latin files from this origin).
+    for (const face of ["dm-sans-latin-wght", "bricolage-grotesque-latin-wght", "nunito-latin-wght", "lora-latin-wght", "playfair-display-latin-wght", "space-mono-latin-400"]) {
+      expect(fontUrls.some((u) => new RegExp(`/${face}-normal\\.[^/]+\\.woff2$`).test(u)), face).toBe(true);
+    }
   });
 
   it("keeps a draft theme private, then shows it on the next request once published", async () => {
