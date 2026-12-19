@@ -50,16 +50,23 @@ export function imageBlockAt(path: (string | number)[], doc: unknown): Record<st
   return block.config as Record<string, unknown>;
 }
 
+/** Whether `path` is the thumbnail of a stored link block (thumbnails share the background library, like block images). */
+function isLinkThumbnail(path: (string | number)[], doc: unknown): boolean {
+  if (path.length !== 4 || path[0] !== "blocks" || typeof path[1] !== "number" || path[2] !== "config" || path[3] !== "thumbnail") return false;
+  const blocks = (doc as { blocks?: unknown } | null)?.blocks;
+  return Array.isArray(blocks) && (blocks[path[1]] as { type?: unknown } | null)?.type === "link";
+}
+
 /**
  * The kind a reference must have at a known position, or null for any other
  * position: the avatar, the theme background, and the `src` of an image block
- * in `doc` (block images share the background library).
+ * or the thumbnail of a link in `doc` (both share the background library).
  */
 export function expectedKind(path: (string | number)[], doc?: unknown): MediaKind | null {
   const p = path.join(".");
   if (p === AVATAR_PATH) return "avatar";
   if (p === BACKGROUND_PATH) return "background";
-  if (doc !== undefined && imageBlockAt(path, doc)) return "background";
+  if (doc !== undefined && (imageBlockAt(path, doc) || isLinkThumbnail(path, doc))) return "background";
   return null;
 }
 

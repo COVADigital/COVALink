@@ -1,20 +1,25 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChartLine, ChevronLeft, CircleAlert, CircleCheck, Dot, Eye, LoaderCircle, Lock, MoreHorizontal, Pencil, RotateCw, SquareArrowOutUpRight } from "lucide-react";
+import { ChartLine, CircleAlert, CircleCheck, Dot, Eye, LayoutList, LoaderCircle, Lock, MoreHorizontal, PaintRoller, Pencil, RotateCw, ScanEye, Settings, SquareArrowOutUpRight, SquareUserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Tabs as TabsPrimitive } from "radix-ui";
 import { createContext, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { z } from "zod";
 import { FormField } from "@/components/auth/form-field";
 import { AppearanceEditor, useAppearance, type AppearanceInfo } from "@/components/editor/appearance-editor";
 import { AudienceContext } from "@/components/editor/block-editors";
-import { BlockListEditor, useBlockList } from "@/components/editor/block-list-editor";
+import { ContentPanel } from "@/components/editor/content/content-panel";
+import { SharePage } from "@/components/editor/content/share";
+import type { BlockClicks } from "@/features/analytics/service";
+import { ViewAs, visitorLabel } from "@/components/editor/content/view-as";
 import { editorStatus, NETWORK_ERROR, type EditorOp, type EditorOutcome, type EditorStatus } from "@/components/editor/editor-status";
 import { MediaPicker, useMediaLibrary } from "@/components/editor/media-picker";
-import { WorkspaceMenu, type WorkspaceLink } from "@/components/editor/workspace-nav";
-import type { ViewBlock } from "@/components/profile/blocks";
+import { useBlockList } from "@/components/editor/use-block-list";
+import { WorkspaceDrawer, type WorkspaceLink } from "@/components/editor/workspace-nav";
+import { blocksFor, type ViewBlock } from "@/components/profile/blocks";
 import { ProfileView, type ViewDocument } from "@/components/profile/profile-view";
 import {
   AlertDialog,
@@ -36,9 +41,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { BlockInput } from "@/features/blocks/input";
+import type { Visitor } from "@/features/blocks/visibility";
 import { publishAction, revertDraftAction, saveDraftAction, unpublishAction } from "@/features/profiles/actions";
 import type { ProfileDocument } from "@/features/profiles/document";
 import type { MediaLibrary } from "@/features/media/types";
@@ -67,6 +73,11 @@ export interface EditorProfile {
   appearance: AppearanceInfo;
   /** The owner's uploaded images, or null if they couldn't be loaded. */
   media: MediaLibrary | null;
+  /** The site's address, for links the owner can share. */
+  origin: string;
+  /** Clicks per block, and how many days they are kept. */
+  clicks: Record<string, BlockClicks>;
+  clickDays: number;
 }
 
 // Mirrors the server contract (features/profiles/draft-input.ts) for inline errors.
@@ -136,13 +147,33 @@ const HEADER_INVALID = "Some profile details need attention. Fix the highlighted
 const BLOCKS_INVALID = "Some blocks need attention. Fix the highlighted fields, then try again.";
 const APPEARANCE_INVALID = "Some appearance settings need attention. Fix the highlighted fields, then try again.";
 
-type Tab = "profile" | "content" | "design";
+type Tab = "content" | "header" | "design" | "settings";
 /** Below 75rem the editor and the preview take turns. */
 type View = "edit" | "preview";
 
 const card = "grid min-w-0 gap-4 rounded-cl-lg border border-cl-line bg-cl-surface p-4 ed-md:p-5";
-const tabTrigger =
-  "min-h-11 flex-none px-3 text-cl-ink-2 ed-lg:min-h-10 data-active:font-semibold data-active:text-cl-ink max-ed-md:flex-1 group-data-horizontal/tabs:after:bottom-[-1px]";
+
+/** The header form is split over two sections; these fields are in Settings. */
+const SETTINGS_FIELDS: (keyof Values)[] = ["seoTitle", "seoDescription", "noindex"];
+const sectionOf = (errors: FieldErrors<Values>): Tab =>
+  (Object.keys(errors) as (keyof Values)[]).some((k) => !SETTINGS_FIELDS.includes(k)) ? "header" : "settings";
+
+const WIDE = "(min-width: 75rem)";
+const onWideChange = (notify: () => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+};
+/** The time the preview checks schedules against, in half-minute steps. 0 while rendering on the server. */
+const TICK = 30_000;
+const onTick = (notify: () => void) => {
+  const timer = setInterval(notify, TICK);
+  return () => clearInterval(timer);
+};
+const useNow = () => useSyncExternalStore(onTick, () => Math.floor(Date.now() / TICK) * TICK, () => 0);
+
+/** Whether the sections are the vertical rail, so the arrow keys follow what is shown. */
+const useWide = () => useSyncExternalStore(onWideChange, () => window.matchMedia(WIDE).matches, () => false);
 
 export function ProfileEditor({
   profile,
@@ -230,8 +261,12 @@ export function ProfileEditor({
   const [view, setView] = useState<View>("edit");
   const [discardOpen, setDiscardOpen] = useState(false);
   const typing = useTyping();
-  const previewRef = useRef<HTMLDivElement>(null);
-  const paneRef = useRef<HTMLElement>(null);
+  const wide = useWide();
+  const now = useNow();
+  // Who the preview is for ("View as"); null leaves link rules out.
+  const [visitor, setVisitor] = useState<Visitor | null>(null);
+  const [viewAsOpen, setViewAsOpen] = useState(false);
+  const paneRef = useRef<HTMLDivElement>(null);
 
   // False during SSR/hydration, true once hydrated; browser tests wait for it before typing.
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
@@ -316,19 +351,24 @@ export function ProfileEditor({
   // Linked selection: mark the selected block in the preview and keep it in view there.
   // The shared renderer is untouched; its `.pp-block[data-block-id]` wrapper is the hook.
   useEffect(() => {
-    const root = previewRef.current;
+    const root = paneRef.current;
     if (!root) return;
     for (const el of root.querySelectorAll("[data-editor-selected]")) el.removeAttribute("data-editor-selected");
+    root.removeAttribute("data-editor-focus");
     if (!blocks.selected || tab !== "content") return;
     const el = root.querySelector<HTMLElement>(`.pp-block[data-block-id="${CSS.escape(blocks.selected)}"]`);
     if (!el) return;
     el.setAttribute("data-editor-selected", "");
+    // While one block's settings are open, the rest of the page steps back.
+    if (blocks.open) root.setAttribute("data-editor-focus", "");
     const pane = paneRef.current;
     if (!pane || pane.scrollHeight <= pane.clientHeight) return;
     const p = pane.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    if (r.top < p.top + 56 || r.bottom > p.bottom - 16) pane.scrollTop += r.top - p.top - p.height / 3;
-  }, [blocks.selected, blocks.viewBlocks, tab, view]);
+    // The desktop phone is drawn smaller than it's laid out; scrolling counts laid-out pixels.
+    const scale = p.height / pane.offsetHeight;
+    if (r.top < p.top + 16 || r.bottom > p.bottom - 16) pane.scrollTop += (r.top - p.top - p.height / 3) / scale;
+  }, [blocks.selected, blocks.open, blocks.viewBlocks, tab, view, visitor, now]);
 
   /** Shows a section of the editor (and the editor itself on small screens). */
   function show(next: Tab) {
@@ -368,7 +408,7 @@ export function ProfileEditor({
     const avatarError = problems.fieldErrors?.avatarUrl?.[0];
     if (avatarError) {
       setError("avatarUrl", { type: "server", message: avatarError });
-      show("profile");
+      show("header");
     }
     const themeErrors = Object.keys(problems.fieldErrors ?? {}).filter((k) => k.startsWith("theme."));
     if (themeErrors.length) {
@@ -412,7 +452,7 @@ export function ProfileEditor({
 
   /** Header fields failed client validation: show them, then focus the first once its section is visible. */
   const headerInvalid = (kind: EditorOp) => (fieldErrors: FieldErrors<Values>) => {
-    show("profile");
+    show(sectionOf(fieldErrors));
     markInvalid(kind, HEADER_INVALID);
     const first = Object.keys(fieldErrors)[0] as keyof Values | undefined;
     if (first) requestAnimationFrame(() => setFocus(first));
@@ -423,7 +463,7 @@ export function ProfileEditor({
    * too, as typed, and the server says what needs attention; only an
    * appearance field whose text isn't a value yet has nothing to save.
    */
-  const saveWith = (values: Values, headerProblems = false) => {
+  const saveWith = (values: Values, problemSection?: Tab) => {
     const [unfinished] = appearance.unfinished;
     if (unfinished) {
       revealAppearanceField(unfinished);
@@ -441,8 +481,8 @@ export function ProfileEditor({
         blocks.markSaved(sent);
         appearance.markSaved();
         showProblems(issues, sent);
-        // Lead to the first problem as a refused publish would: the header's section, else the block's own field.
-        if (headerProblems) show("profile");
+        // Lead to the first problem as a refused publish would: the form field's section, else the block's own field.
+        if (problemSection) show(problemSection);
         else blocks.revealProblems();
       } else {
         reset(values);
@@ -463,7 +503,7 @@ export function ProfileEditor({
   // Header fields that fail the form's checks are saved as typed, with their messages shown.
   const save = handleSubmit(
     (values) => saveWith(values),
-    () => saveWith(getValues(), true),
+    (fieldErrors) => saveWith(getValues(), sectionOf(fieldErrors)),
   );
 
   const publishWith = (values?: Values) => {
@@ -537,35 +577,36 @@ export function ProfileEditor({
   });
   const canDiscard = state.everPublished && (state.hasUnpublishedChanges || dirty);
   const controlsOff = busy || locked;
-  const headerIssues = Object.keys(errors).length;
+  const settingsIssues = SETTINGS_FIELDS.filter((k) => errors[k]).length;
+  const headerIssues = Object.keys(errors).length - settingsIssues;
   const blockIssues = blocks.items.filter((i) => blocks.errorsFor(i).attention).length;
-  const hiddenBlocks = blocks.items.filter((i) => !i.visible).length;
+  const notShown = blocks.viewBlocks.length - blocksFor(blocks.viewBlocks, { mode: "preview", now, visitor: visitor ?? undefined }).length;
+  const viewingAs = visitor && (["platform", "device", "language"] as const).flatMap((on) => (visitor[on] ? [visitorLabel(on, visitor[on])] : [])).join(", ");
   const retry = outcome?.kind === "error" && (outcome.reason === "network" || outcome.reason === "other") ? outcome.op : null;
 
   return (
     <Tabs
       value={tab}
       onValueChange={(v) => show(v as Tab)}
+      orientation={wide ? "vertical" : "horizontal"}
       className="flex min-h-dvh min-w-0 flex-1 flex-col gap-0 ed-lg:h-dvh"
       data-hydrated={hydrated || undefined}
     >
-      <header className="sticky top-0 z-30 border-b border-cl-line bg-cl-surface pt-[env(safe-area-inset-top)]">
-        <div className="flex min-h-14 items-center gap-1 px-1.5 py-1.5 ed-md:gap-2 ed-md:px-4">
-          <WorkspaceMenu links={links} className="ed-lg:hidden" />
-          <Button asChild variant="ghost" size="icon" className="size-11 ed-lg:size-10">
-            <Link href="/dashboard/profiles" aria-label="Back to profiles">
-              <ChevronLeft aria-hidden="true" />
-            </Link>
-          </Button>
-          <div className="flex min-w-0 flex-1 flex-col ed-md:flex-row ed-md:items-center ed-md:gap-5">
+      <header className="sticky top-0 z-30 border-b border-cl-line bg-cl-surface pt-[env(safe-area-inset-top)] ed-lg:border-b-0 ed-lg:bg-transparent">
+        <div className="flex min-h-14 items-center gap-1 px-1.5 py-1.5 ed-md:gap-2 ed-md:px-4 ed-lg:min-h-16.5">
+          <WorkspaceDrawer links={links} current="profiles" />
+          <div className="flex min-w-0 flex-1 flex-col ed-md:flex-row ed-md:items-center ed-md:gap-5 ed-lg:gap-4 ed-lg:pl-2">
             <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold tracking-tight">{label}</h1>
+              {/* On desktop the pill in the middle of the bar shows the name. */}
+              <h1 className="truncate text-base font-semibold tracking-tight ed-lg:sr-only">{label}</h1>
               <p className="truncate font-mono text-xs text-cl-ink-2 max-ed-md:hidden" data-testid="editor-handle">
                 /{profile.handle}
               </p>
             </div>
             <StatusLine st={st} />
           </div>
+
+          <SharePage profile={{ id: profile.id, handle: profile.handle, origin: profile.origin, isPublished: state.isPublished }} items={blocks.items} />
 
           {/* One set of controls: in the top bar from 45rem, a bottom action bar on phones. */}
           <div
@@ -579,23 +620,15 @@ export function ProfileEditor({
               typing ? "max-ed-md:hidden" : "",
             ].join(" ")}
           >
-            <Button type="button" variant="outline" className="h-11 flex-[0.8] ed-md:hidden" onClick={() => setView(view === "edit" ? "preview" : "edit")}>
+            <Button type="button" variant="outline" className="h-11 flex-[0.8] max-[23rem]:flex-none ed-md:hidden" onClick={() => setView(view === "edit" ? "preview" : "edit")}>
               {view === "edit" ? <Eye aria-hidden="true" /> : <Pencil aria-hidden="true" />}
-              {view === "edit" ? "Preview" : "Edit"}
+              <span className="max-[23rem]:sr-only">{view === "edit" ? "Preview" : "Edit"}</span>
             </Button>
-            {state.isPublished && (
-              <Button asChild variant="ghost" className="h-10 max-[60rem]:hidden">
-                <a href={`/${profile.handle}`} target="_blank" rel="noopener">
-                  <SquareArrowOutUpRight aria-hidden="true" />
-                  View live
-                </a>
-              </Button>
-            )}
             <Button
               type="submit"
               form="header-form"
               variant="outline"
-              className="h-10 max-ed-lg:h-11 max-ed-md:flex-1"
+              className="h-10 max-ed-lg:h-11 max-ed-md:flex-1 ed-lg:rounded-full ed-lg:px-4"
               disabled={!st.canSave}
               aria-busy={st.key === "saving" || undefined}
             >
@@ -604,7 +637,7 @@ export function ProfileEditor({
             </Button>
             <Button
               type="button"
-              className="h-10 max-ed-lg:h-11 max-ed-md:flex-1"
+              className="h-10 max-ed-lg:h-11 max-ed-md:flex-1 ed-lg:rounded-full ed-lg:px-4"
               onClick={publish}
               disabled={!st.canPublish}
               aria-busy={st.key === "publishing" || undefined}
@@ -616,7 +649,7 @@ export function ProfileEditor({
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size="icon" className="size-11 ed-lg:size-10" aria-label="More profile actions">
+              <Button type="button" variant="ghost" size="icon" id="profile-actions" className="size-11 ed-lg:size-10" aria-label="More profile actions">
                 <MoreHorizontal aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
@@ -650,25 +683,31 @@ export function ProfileEditor({
           </DropdownMenu>
         </div>
 
-        <div className="flex items-center gap-2 px-1.5 ed-md:px-4">
-          <TabsList variant="line" aria-label="Editor sections" className="h-auto gap-1 p-0 max-ed-md:w-full">
-            <TabsTrigger value="profile" className={tabTrigger}>
-              Profile
-              {headerIssues > 0 && <IssueCount n={headerIssues} />}
-            </TabsTrigger>
-            <TabsTrigger value="content" className={tabTrigger}>
-              Content
+        {/* The sections: a row under the bar, or the labelled rail down the left edge from 75rem. */}
+        <div className="flex items-center gap-2 px-1.5 ed-md:px-4 ed-lg:contents">
+          <TabsPrimitive.List
+            aria-label="Editor sections"
+            className="flex max-ed-md:w-full ed-md:max-ed-lg:gap-1 ed-lg:fixed ed-lg:top-16.5 ed-lg:bottom-0 ed-lg:left-0 ed-lg:w-21.25 ed-lg:flex-col ed-lg:items-center ed-lg:justify-center ed-lg:gap-2.5"
+          >
+            <SectionTab value="content" label="Content" Icon={LayoutList}>
               {blockIssues > 0 && <IssueCount n={blockIssues} />}
-            </TabsTrigger>
-            <TabsTrigger value="design" className={tabTrigger}>
-              Design
-              {appearance.issues.length > 0 && appearance.theme && (
-                <span className="size-2 rounded-full bg-cl-warn" aria-label="needs attention" role="img" />
+            </SectionTab>
+            <SectionTab value="header" label="Header" Icon={SquareUserRound}>
+              {headerIssues > 0 && <IssueCount n={headerIssues} />}
+            </SectionTab>
+            <SectionTab value="design" label="Design" Icon={PaintRoller}>
+              {appearance.contrastBlocks && appearance.theme && (
+                <span className="size-2 rounded-full bg-cl-warn ring-2 ring-cl-canvas" aria-label="needs attention" role="img" />
               )}
-            </TabsTrigger>
-          </TabsList>
-          {switcher && <div className="ml-auto hidden py-1 ed-md:block">{switcher}</div>}
-          <div role="group" aria-label="View" className={`${switcher ? "" : "ml-auto"} hidden gap-0.5 rounded-cl-md bg-cl-inset p-0.5 ed-md:max-ed-lg:flex`}>
+            </SectionTab>
+            <SectionTab value="settings" label="Settings" Icon={Settings} className="ed-lg:absolute ed-lg:bottom-5">
+              {settingsIssues > 0 && <IssueCount n={settingsIssues} />}
+            </SectionTab>
+          </TabsPrimitive.List>
+          <div className="ml-auto hidden py-1 ed-md:block ed-lg:absolute ed-lg:top-[calc(env(safe-area-inset-top)+0.8125rem)] ed-lg:left-1/2 ed-lg:ml-0 ed-lg:-translate-x-1/2 ed-lg:py-0">
+            {switcher}
+          </div>
+          <div role="group" aria-label="View" className="hidden gap-0.5 rounded-cl-md bg-cl-inset p-0.5 ed-md:max-ed-lg:flex">
             {(["edit", "preview"] as const).map((v) => (
               <button
                 key={v}
@@ -684,32 +723,33 @@ export function ProfileEditor({
         </div>
       </header>
 
-      <main className="flex-1 ed-lg:grid ed-lg:min-h-0 ed-lg:grid-cols-[minmax(0,1fr)_minmax(22rem,27rem)] ed-lg:grid-rows-[auto_minmax(0,1fr)]">
-        {/* One message area for both views: above the editor, and above the preview below 75rem. */}
-        <div className="min-w-0 px-3 ed-md:px-6 ed-lg:col-start-1 ed-lg:row-start-1">
-          <div className="mx-auto grid max-w-176 gap-4 has-[>:not(.sr-only)]:pt-4 ed-md:has-[>:not(.sr-only)]:pt-5">
-            <Messages
-              st={st}
-              outcome={outcome}
-              invalidText={invalidText}
-              needsAttention={needsAttention}
-              dirty={dirty}
-              locked={locked}
-              protectedBlocks={protectedBlocks}
-              everPublished={state.everPublished}
-              themeUnreadable={themeUnreadable}
-              onOpenDesign={() => show("design")}
-              onRetry={retry === "save" ? () => save() : retry === "publish" ? publish : null}
-            />
+      <main className="flex-1 ed-lg:ml-21.25 ed-lg:grid ed-lg:min-h-0 ed-lg:grid-cols-[clamp(35.5rem,43.2vw,44rem)_minmax(0,1fr)]">
+        <div className="min-w-0 ed-lg:mt-3.5 ed-lg:flex ed-lg:min-h-0 ed-lg:flex-col ed-lg:overflow-hidden ed-lg:rounded-t-3xl ed-lg:border ed-lg:border-b-0 ed-lg:border-cl-line ed-lg:bg-cl-surface ed-lg:shadow-[0_2px_12px_rgb(0_0_0/0.04)]">
+          {/* One message area for both views: above the editor, and above the preview below 75rem. */}
+          <div className="px-3 ed-md:px-6 ed-lg:px-7.25">
+            <div className="mx-auto grid max-w-176 gap-4 has-[>:not(.sr-only)]:pt-4 ed-md:has-[>:not(.sr-only)]:pt-5">
+              <Messages
+                st={st}
+                outcome={outcome}
+                invalidText={invalidText}
+                needsAttention={needsAttention}
+                dirty={dirty}
+                locked={locked}
+                protectedBlocks={protectedBlocks}
+                everPublished={state.everPublished}
+                themeUnreadable={themeUnreadable}
+                onOpenDesign={() => show("design")}
+                onRetry={retry === "save" ? () => save() : retry === "publish" ? publish : null}
+              />
+            </div>
           </div>
-        </div>
-        <div
-          className={`min-w-0 px-3 py-4 max-ed-md:pb-28 ed-md:px-6 ed-md:py-5 ed-lg:col-start-1 ed-lg:row-start-2 ed-lg:overflow-y-auto ${view === "preview" ? "max-ed-lg:hidden" : ""}`}
-        >
-          <div className="mx-auto grid max-w-176 gap-4">
-            {/* All sections stay mounted (Save submits #header-form); the inactive ones are hidden. */}
-            <TabsContent value="profile" forceMount className="grid gap-5 data-[state=inactive]:hidden">
-              <SectionHeading title="Profile" lede="Who this page belongs to, and how people find it." />
+          <div
+            className={`relative min-w-0 scroll-pt-18 scroll-pb-6 px-3 pb-4 max-ed-md:pb-28 ed-md:px-6 ed-md:pb-5 ed-lg:min-h-0 ed-lg:flex-1 ed-lg:overflow-y-auto ed-lg:px-7.25 ed-lg:[scrollbar-gutter:stable] ed-lg:[scrollbar-width:thin] ${view === "preview" ? "max-ed-lg:hidden" : ""}`}
+          >
+            <div className="mx-auto grid max-w-176">
+              {/* All sections stay mounted (Save submits #header-form); the inactive ones are hidden. */}
+              <TabsContent value="header" forceMount className={sectionContent}>
+                <SectionHeading title="Header" />
               <form id="header-form" onSubmit={save} noValidate>
                 <fieldset disabled={busy} className="grid min-w-0 gap-5">
                 <section aria-labelledby="identity-heading" className={card}>
@@ -764,42 +804,31 @@ export function ProfileEditor({
                     )}
                   </fieldset>
                 </section>
-                <section aria-labelledby="search-heading" className={card}>
-                  <h3 id="search-heading" className="text-sm font-semibold">
-                    Search and sharing
-                  </h3>
-                  <FormField
-                    id="seoTitle"
-                    label="Page title (optional)"
-                    hint="Defaults to your display name."
-                    error={errors.seoTitle?.message}
-                    {...register("seoTitle")}
-                  />
-                  <FormField
-                    id="seoDescription"
-                    label="Description (optional)"
-                    hint="Defaults to your bio."
-                    error={errors.seoDescription?.message}
-                    {...register("seoDescription")}
-                  />
-                  <div className="flex min-h-11 items-center gap-3">
-                    <Switch id="noindex" checked={noindex} onCheckedChange={(v) => setValue("noindex", v, { shouldDirty: true })} />
-                    <Label htmlFor="noindex">Hide from search engines</Label>
-                  </div>
-                </section>
                 </fieldset>
               </form>
-              <MetadataGuard.Provider value={{ changed: setMetadataDirty, registerReset: (reset) => { metadataReset.current = reset; return () => { metadataReset.current = null; }; } }}>{manage}</MetadataGuard.Provider>
             </TabsContent>
 
-            <TabsContent value="content" forceMount className="grid gap-5 data-[state=inactive]:hidden">
-              <SectionHeading title="Content" lede="Visitors see these blocks in order. Drag a handle, or focus it and use the arrow keys." />
+            <TabsContent value="content" forceMount className={sectionContent}>
               <AudienceContext value={audience}>
-                <BlockListEditor list={blocks} disabled={controlsOff} media={{ library: media, selectedInEditor }} />
+                <ContentPanel
+                  list={blocks}
+                  disabled={controlsOff}
+                  media={{ library: media, selectedInEditor }}
+                  profile={{ ...profile, isPublished: state.isPublished }}
+                  header={{
+                    displayName: live.displayName ?? "",
+                    bio: live.bio ?? "",
+                    avatarUrl: avatar,
+                    errors: { displayName: errors.displayName?.message, bio: errors.bio?.message, avatarUrl: errors.avatarUrl?.message },
+                    onChange: (field, value) => setValue(field, value, { shouldDirty: true, shouldValidate: true }),
+                  }}
+                  branding={showBranding}
+                  onBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
+                />
               </AudienceContext>
             </TabsContent>
 
-            <TabsContent value="design" forceMount className="grid gap-5 data-[state=inactive]:hidden">
+            <TabsContent value="design" forceMount className={`${sectionContent} pt-4 ed-md:pt-5`}>
               <AppearanceEditor
                 list={appearance}
                 disabled={controlsOff}
@@ -812,37 +841,99 @@ export function ProfileEditor({
                 avatarUploaded={avatarUploaded}
               />
             </TabsContent>
+
+            <TabsContent value="settings" forceMount className={sectionContent}>
+              <SectionHeading title="Settings" />
+              <fieldset disabled={busy} className="grid min-w-0 gap-5">
+                <section aria-labelledby="search-heading" className={card}>
+                  <h3 id="search-heading" className="text-sm font-semibold">
+                    Search and sharing
+                  </h3>
+                  <FormField
+                    id="seoTitle"
+                    label="Page title (optional)"
+                    hint="Defaults to your display name."
+                    error={errors.seoTitle?.message}
+                    form="header-form"
+                    {...register("seoTitle")}
+                  />
+                  <FormField
+                    id="seoDescription"
+                    label="Description (optional)"
+                    hint="Defaults to your bio."
+                    error={errors.seoDescription?.message}
+                    form="header-form"
+                    {...register("seoDescription")}
+                  />
+                  <div className="flex min-h-11 items-center gap-3">
+                    <Switch id="noindex" checked={noindex} onCheckedChange={(v) => setValue("noindex", v, { shouldDirty: true })} />
+                    <Label htmlFor="noindex">Hide from search engines</Label>
+                  </div>
+                </section>
+              </fieldset>
+              <MetadataGuard.Provider value={{ changed: setMetadataDirty, registerReset: (reset) => { metadataReset.current = reset; return () => { metadataReset.current = null; }; } }}>{manage}</MetadataGuard.Provider>
+            </TabsContent>
+            </div>
           </div>
         </div>
 
         <aside
-          ref={paneRef}
           aria-labelledby="preview-heading"
-          className={`min-w-0 bg-cl-inset max-ed-md:pb-28 ed-lg:col-start-2 ed-lg:row-span-2 ed-lg:row-start-1 ed-lg:overflow-y-auto ed-lg:border-l ed-lg:border-cl-line ${view === "edit" ? "max-ed-lg:hidden" : ""}`}
+          className={`min-w-0 max-ed-lg:bg-cl-inset max-ed-lg:px-3 max-ed-lg:pb-6 max-ed-md:pb-28 ed-lg:flex ed-lg:min-h-0 ed-lg:flex-col ed-lg:items-center ed-lg:justify-center ed-lg:pb-3 ${view === "edit" ? "max-ed-lg:hidden" : ""}`}
         >
-          <div className="sticky top-0 z-10 flex min-h-12 items-center gap-2 bg-cl-inset px-4">
-            <h2 id="preview-heading" className="text-sm font-semibold">
+          <div className="flex min-h-12 items-center gap-2 max-ed-lg:px-1 ed-lg:order-2 ed-lg:min-h-10">
+            <h2 id="preview-heading" className="text-sm font-semibold ed-lg:sr-only">
               Preview
             </h2>
-            <span className="truncate text-sm text-cl-ink-2">
+            <span className="truncate text-sm text-cl-ink-2 ed-lg:text-xs">
               Draft
-              {hiddenBlocks > 0 && ` · ${hiddenBlocks} hidden ${hiddenBlocks === 1 ? "block" : "blocks"} not shown`}
+              {notShown > 0 && ` · ${notShown} ${notShown === 1 ? "block" : "blocks"} not shown`}
+              {viewingAs && ` · Viewing as ${viewingAs}`}
             </span>
+            <Button type="button" variant="ghost" className="ml-auto h-11 ed-lg:hidden" onClick={() => setViewAsOpen(true)}>
+              <ScanEye aria-hidden="true" />
+              View as
+            </Button>
           </div>
-          <div className="px-3 pt-1 pb-6 ed-md:px-4">
-            <div ref={previewRef} className="mx-auto max-w-sm overflow-hidden rounded-cl-lg ring-1 ring-cl-line" data-testid="profile-preview">
-              <ProfileView
-                document={previewDocument(profile.draft, live, blocks.viewBlocks, appearance.previewTheme)}
-                verified={profile.verified}
-                mode="preview"
-              />
+          {/* On desktop a 390 px wide phone, drawn at 307 px, so text wraps as it does on a real one. */}
+          <div className="relative ed-lg:h-[min(41.4375rem,calc(100dvh-8.5rem))] ed-lg:w-76.75">
+            <div className="mx-auto max-w-sm overflow-hidden rounded-3xl ring-1 ring-cl-line ed-lg:h-full ed-lg:max-w-none ed-lg:shadow-[0_8px_32px_rgb(0_0_0/0.08)]">
+              <div
+                ref={paneRef}
+                data-testid="profile-preview"
+                className="ed-lg:h-[calc(100%/0.7872)] ed-lg:w-97.5 ed-lg:origin-top-left ed-lg:scale-[0.7872] ed-lg:overflow-y-auto ed-lg:[scrollbar-width:thin]"
+              >
+                <ProfileView
+                  document={previewDocument(profile.draft, live, blocks.viewBlocks, appearance.previewTheme)}
+                  verified={profile.verified}
+                  mode="preview"
+                  now={now}
+                  visitor={visitor ?? undefined}
+                />
+              </div>
             </div>
+            <div className="absolute top-1/2 left-full ml-6 hidden -translate-y-1/2 rounded-full bg-cl-inset ed-lg:grid">
+              <button type="button" aria-label="View as a certain visitor" title="View as…" data-on={visitor ? "" : undefined} className={previewAction} onClick={() => setViewAsOpen(true)}>
+                <ScanEye className="size-4" aria-hidden="true" />
+              </button>
+              {state.isPublished && (
+                <a href={`/${profile.handle}`} target="_blank" rel="noopener" aria-label="Open public page in a new tab" title="Open public page" className={previewAction}>
+                  <SquareArrowOutUpRight className="size-4" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+            {viewAsOpen && <ViewAs visitor={visitor} onApply={setVisitor} onClose={() => setViewAsOpen(false)} />}
           </div>
         </aside>
       </main>
 
       <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            document.getElementById("profile-actions")?.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>Discard draft changes?</AlertDialogTitle>
             <AlertDialogDescription>Your draft goes back to what is currently published. This can&apos;t be undone.</AlertDialogDescription>
@@ -902,12 +993,35 @@ function useTyping() {
   return typing;
 }
 
-function SectionHeading({ title, lede }: { title: string; lede: string }) {
+const sectionContent = "grid gap-5 data-[state=inactive]:hidden";
+/** One of the round buttons beside the desktop phone. */
+const previewAction =
+  "grid size-10 place-items-center rounded-full text-cl-ink outline-none hover:bg-cl-line focus-visible:ring-2 focus-visible:ring-cl-accent data-on:bg-cl-ink data-on:text-cl-surface";
+
+/** A section's title. On desktop it stays at the top of the panel while the content scrolls under it. */
+function SectionHeading({ title }: { title: string }) {
   return (
-    <div>
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-      <p className="text-sm text-cl-ink-2">{lede}</p>
+    <div className="flex min-h-15.5 items-center bg-cl-surface max-ed-lg:bg-transparent ed-lg:sticky ed-lg:top-0 ed-lg:z-10">
+      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
     </div>
+  );
+}
+
+/** One editor section: a text tab below 75rem, an icon over its name in the desktop rail. */
+function SectionTab({ value, label, Icon, className = "", children }: { value: Tab; label: string; Icon: LucideIcon; className?: string; children?: ReactNode }) {
+  return (
+    <TabsPrimitive.Trigger
+      value={value}
+      className={`group/section relative flex min-h-11 items-center justify-center gap-1.5 border-b-2 border-transparent px-1.5 text-sm font-medium whitespace-nowrap text-cl-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-cl-accent focus-visible:ring-inset data-active:border-cl-ink data-active:font-semibold data-active:text-cl-ink max-ed-md:flex-1 ed-md:px-3 ed-lg:min-h-17 ed-lg:w-18 ed-lg:flex-col ed-lg:gap-1 ed-lg:rounded-cl-lg ed-lg:border-0 ed-lg:px-0 ed-lg:text-xs ed-lg:font-normal ed-lg:data-active:font-medium ${className}`}
+    >
+      <span className="hidden size-11.5 place-items-center ed-lg:grid">
+        <span className="grid size-10 place-items-center rounded-full bg-cl-inset text-cl-ink group-hover/section:bg-cl-line group-data-active/section:group-hover/section:bg-cl-ink group-data-active/section:size-11.5 group-data-active/section:border-2 group-data-active/section:border-cl-ink group-data-active/section:bg-cl-ink group-data-active/section:text-cl-surface group-data-active/section:inset-ring-2 group-data-active/section:inset-ring-cl-canvas">
+          <Icon className="size-4.5" aria-hidden="true" />
+        </span>
+      </span>
+      {label}
+      {children && <span className="flex items-center ed-lg:absolute ed-lg:top-0 ed-lg:right-2 ed-lg:rounded-cl-sm ed-lg:bg-cl-surface">{children}</span>}
+    </TabsPrimitive.Trigger>
   );
 }
 

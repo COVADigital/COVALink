@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page, Route } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { addBlock, blockDetail, expect, openBlock, test } from "./fixtures";
 
 /**
  * Browser workflows for video and music blocks. Provider hosts are
@@ -72,7 +72,6 @@ const list = (page: Page) => page.getByTestId("block-list").filter({ visible: tr
 const cards = (page: Page) => list(page).getByTestId("block-card");
 const preview = (page: Page) => page.getByTestId("profile-preview").filter({ visible: true });
 const status = (page: Page) => page.getByTestId("editor-status").filter({ visible: true });
-const addButton = (page: Page, name: string) => page.getByRole("group", { name: "Add block" }).getByRole("button", { name, exact: true });
 const field = (page: Page, suffix: string) => page.locator(`[id$="${suffix}"]`).filter({ visible: true });
 
 /** A new visitor with no session, with provider hosts stubbed. */
@@ -102,7 +101,7 @@ test("adds video and music blocks with focus and inline errors; the preview cont
   await page.locator("[data-hydrated]").waitFor();
 
   // A new block focuses its link field, and the preview shows the existing placeholder.
-  await addButton(page, "Video").click();
+  await addBlock(page, "video");
   await expect(field(page, "-url")).toBeFocused();
   await expect(preview(page)).toContainText("Incomplete video");
 
@@ -110,15 +109,15 @@ test("adds video and music blocks with focus and inline errors; the preview cont
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByTestId("draft-needs-attention").filter({ visible: true })).toContainText("saved, but it can't be published yet");
   await expect(field(page, "-url")).toBeFocused();
-  await expect(cards(page).first().getByText(/Paste a YouTube or Vimeo link/)).toBeVisible();
+  await expect(blockDetail(page).getByText(/Paste a YouTube or Vimeo link/)).toBeVisible();
   await field(page, "-url").fill(`<iframe src="https://www.youtube.com/embed/${YT_ID}"></iframe>`);
-  await expect(cards(page).first().getByText(/not embed code/)).toBeVisible();
+  await expect(blockDetail(page).getByText(/not embed code/)).toBeVisible();
   await field(page, "-url").fill("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC");
-  await expect(cards(page).first().getByText("That's a Spotify link. Use a Music block for it.")).toBeVisible();
+  await expect(blockDetail(page).getByText("That's a Spotify link. Use a Music block for it.")).toBeVisible();
 
   await field(page, "-url").fill(`https://youtu.be/${YT_ID}?si=abc`);
   await field(page, "-title").fill("My video");
-  await expect(cards(page).first().getByTestId("block-label")).toHaveText("My video");
+  await expect(blockDetail(page).getByRole("heading", { name: "My video" })).toBeVisible();
 
   // The preview renders the same box, without Load, with the note, and makes no provider contact.
   const box = preview(page).getByRole("group", { name: "My video" });
@@ -127,16 +126,17 @@ test("adds video and music blocks with focus and inline errors; the preview cont
   await expect(preview(page).locator("iframe")).toHaveCount(0);
   await expect(preview(page).getByRole("link", { name: "Open on YouTube: My video" })).toHaveAttribute("href", `https://www.youtube.com/watch?v=${YT_ID}`);
 
-  await addButton(page, "Music").click();
-  await expect(field(page, "-url").last()).toBeFocused();
-  await field(page, "-url").last().fill("https://open.spotify.com/intl-de/track/4uLU6hMCjMI75M1A2tKUQC?si=x");
-  await addButton(page, "Music").click();
-  await field(page, "-url").last().fill("https://soundcloud.com/forss/flickermood");
+  await addBlock(page, "music");
+  await expect(field(page, "-url")).toBeFocused();
+  await field(page, "-url").fill("https://open.spotify.com/intl-de/track/4uLU6hMCjMI75M1A2tKUQC?si=x");
+  await addBlock(page, "music");
+  await field(page, "-url").fill("https://soundcloud.com/forss/flickermood");
 
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(status(page)).toContainText("saved", { ignoreCase: true });
   // The field shows the canonical URL after a save, and it survives a reload.
-  await expect(field(page, "-url").first()).toHaveValue(`https://www.youtube.com/watch?v=${YT_ID}`);
+  await openBlock(page, cards(page).first());
+  await expect(field(page, "-url")).toHaveValue(`https://www.youtube.com/watch?v=${YT_ID}`);
   await page.reload();
   await page.locator("[data-hydrated]").waitFor();
   await expect(cards(page).getByTestId("block-label")).toHaveText(["My video", "Untitled music player", "Untitled music player"]);

@@ -4,15 +4,17 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActiveProfileSync } from "@/components/active-profile-sync";
 import { workspaceLinks } from "@/components/editor/workspace-links";
-import { WorkspaceRail } from "@/components/editor/workspace-nav";
 import { ProfileSwitcher } from "@/components/profile-switcher";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getBlockClicks } from "@/features/analytics/service";
 import { subscribeStatus } from "@/features/audience/status";
 import { listMedia } from "@/features/media/service";
 import { getActiveProfile } from "@/features/profiles/active";
 import { getOwnedProfile } from "@/features/profiles/service";
 import { can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
+import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { DangerZone } from "./danger-zone";
@@ -26,6 +28,16 @@ export default function EditProfilePage({ params }: PageProps<"/dashboard/profil
     <Suspense fallback={<Skeleton className="mx-auto mt-8 h-96 w-full max-w-5xl" />}>
       <Editor params={params} />
     </Suspense>
+  );
+}
+
+/** The small avatar in the editor's profile pill. */
+function ProfileAvatar({ name, url }: { name: string; url?: string }) {
+  return (
+    <Avatar className="size-6 max-ed-lg:hidden">
+      {url && <AvatarImage src={url} alt="" />}
+      <AvatarFallback className="bg-cl-ink text-xs text-cl-surface">{name.trim().charAt(0).toUpperCase()}</AvatarFallback>
+    </Avatar>
   );
 }
 
@@ -44,6 +56,11 @@ async function Editor({ params }: Pick<PageProps<"/dashboard/profiles/[id]">, "p
     logger.error({ err, userId: user.id }, "Loading the media library failed");
     return null;
   });
+  // So does it without click counts: they only decorate the list.
+  const { days: clickDays, clicks } = await getBlockClicks(user.id, profile.id).catch((err) => {
+    logger.error({ err, profileId: profile.id }, "Loading click counts failed");
+    return { days: env().ANALYTICS_RETENTION_DAYS, clicks: {} };
+  });
   // As in the dashboard header: the profile being edited is shown as active and remembered.
   const { active, all, sync } = await getActiveProfile(user.id, profile.id);
   const admin = can(user.role, "admin.access");
@@ -52,7 +69,6 @@ async function Editor({ params }: Pick<PageProps<"/dashboard/profiles/[id]">, "p
   // The editor builds its own shell (its top bar holds Save/Publish); other pages use AppShell.
   return (
     <div className="editor-scope flex min-h-dvh flex-1">
-      <WorkspaceRail links={links} current="profiles" />
       {/* Keyed by id only: actions that evict cache tags also refresh this route, and
           the editor's local state (revision, status) must survive that refresh. */}
       <ProfileEditor
@@ -72,15 +88,24 @@ async function Editor({ params }: Pick<PageProps<"/dashboard/profiles/[id]">, "p
           incomplete: profile.incomplete,
           appearance: profile.appearance,
           media,
+          origin: new URL(env().APP_URL).origin,
+          clicks,
+          clickDays,
         }}
         switcher={
           all.length > 1 ? (
             <ProfileSwitcher
               profiles={all.map(({ id, label, handle }) => ({ id, label, handle }))}
               activeId={active?.id ?? null}
-              triggerClassName="h-10 data-[size=sm]:h-10 max-ed-lg:h-11 max-ed-lg:data-[size=sm]:h-11"
+              triggerClassName="h-10 data-[size=sm]:h-10 max-ed-lg:h-11 max-ed-lg:data-[size=sm]:h-11 ed-lg:w-65 ed-lg:max-w-none ed-lg:rounded-full! ed-lg:border-transparent ed-lg:bg-cl-inset ed-lg:pr-3.5 ed-lg:pl-2 ed-lg:font-medium ed-lg:hover:bg-cl-line ed-lg:*:data-[slot=select-value]:flex-1"
+              leading={<ProfileAvatar name={profile.draft.header.displayName} url={profile.draft.header.avatarUrl} />}
             />
-          ) : null
+          ) : (
+            <p className="hidden h-10 w-65 items-center gap-2 rounded-full bg-cl-inset pr-3.5 pl-2 text-sm font-medium ed-lg:flex">
+              <ProfileAvatar name={profile.draft.header.displayName} url={profile.draft.header.avatarUrl} />
+              <span className="truncate">{profile.label}</span>
+            </p>
+          )
         }
         audience={{ emailReady, visitorsKnown, subscribeEnabled, admin, ownerVerified: user.emailVerified }}
         manage={

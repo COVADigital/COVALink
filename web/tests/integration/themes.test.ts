@@ -121,7 +121,7 @@ async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
   const doc = live ? await getPublishedDocument(live) : null;
   if (!doc) return null;
-  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public" }));
+  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now() }));
 }
 
 beforeEach(async () => {
@@ -139,7 +139,7 @@ describe("theme write contract", () => {
     await seed(id, LEGACY);
     const theme = { ...neon(), accent: "#FF66CC" };
     const r = await save(alice, id, 0, { theme });
-    expect(r.appearance).toEqual({ status: "editable", reasons: [] });
+    expect(r.appearance).toEqual({ status: "editable", reasons: [], published: false });
 
     const draft = await storedDraft(id);
     expect(draft.theme).toEqual(canonicalTheme({ ...neon(), accent: "#ff66cc" }));
@@ -233,7 +233,7 @@ describe("stored themes the editor can't carry", () => {
     const id = await createFor(alice, "alice");
     await seed(id, raw);
     const owned = await svc.getOwnedProfile(alice, id);
-    expect(owned.appearance).toEqual({ status: "invalid", reasons: [] });
+    expect(owned.appearance).toEqual({ status: "invalid", reasons: [], published: false });
     expect(owned.draft.theme).toEqual(DEFAULT_THEME);
     const exact = (await storedTheme(id)).draft_text;
 
@@ -323,13 +323,17 @@ describe("contrast enforcement (server)", () => {
     const input: ThemeInput = { ...neon(), preset: "custom", background: { ...neon().background, type: "gradient", color: "#ff0000", gradientTo: "#009400" }, text: { color: "#000000", muted: "#000000" } };
     const old = canonicalTheme(input);
     await seed(id, old, old);
+    // The editor is told, so it doesn't claim the theme can't be published.
+    expect((await svc.getOwnedProfile(alice, id)).appearance.published).toBe(true);
     await save(alice, id, 1, { header: { displayName: "Alice", bio: "A content-only edit" } });
     expect((await svc.publishProfile(alice, id, { expectedRevision: 2 })).revision).toBe(2);
     // Save-and-publish sending the same theme back, with a cleared title color, is unchanged too.
     const resent = { ...input, text: { ...input.text, title: undefined } };
     expect((await svc.publishProfile(alice, id, { expectedRevision: 2, patch: { ...header, theme: resent } })).revision).toBe(3);
 
-    await save(alice, id, 3, { theme: { ...input, accent: "#111111" } });
+    const changed = await save(alice, id, 3, { theme: { ...input, accent: "#111111" } });
+    expect(changed).toMatchObject({ appearance: { published: false } });
+    expect((await svc.getOwnedProfile(alice, id)).appearance.published).toBe(false);
     expect(await code(svc.publishProfile(alice, id, { expectedRevision: 4 }))).toBe("VALIDATION");
   });
 

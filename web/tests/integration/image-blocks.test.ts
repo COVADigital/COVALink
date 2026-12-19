@@ -140,9 +140,9 @@ async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
   const doc = live ? await getPublishedDocument(live) : null;
   if (!live || !doc) return null;
-  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", clickTrackingProfileId: live.id }));
+  return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now(), clickTrackingProfileId: live.id }));
 }
-const previewHtml = (doc: ProfileDocument) => renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "preview" }));
+const previewHtml = (doc: ProfileDocument) => renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "preview", now: Date.now() }));
 const figures = (html: string) => [...html.matchAll(/<figure[\s\S]*?<\/figure>/g)].map((m) => m[0]);
 
 const req = (p: string, method = "GET") => new Request(`${TEST_APP_URL}${p}`, { method, headers: { "user-agent": BROWSER } });

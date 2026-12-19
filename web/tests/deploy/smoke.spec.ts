@@ -66,6 +66,7 @@ test("setup, accounts, profile editing, avatar upload, publish and cache invalid
     await page.getByRole("button", { name: "Create profile" }).click();
     await expect(page).toHaveURL(/\/dashboard\/profiles\/[0-9a-f-]{36}$/);
     await page.locator("[data-hydrated]").waitFor();
+    await page.getByRole("tab", { name: "Header" }).click();
     await field(page, "bio").fill("Served from the production image");
     await page.getByRole("button", { name: "Save draft" }).click();
     await expect(status(page)).toHaveText("Draft saved.");
@@ -103,7 +104,8 @@ test("setup, accounts, profile editing, avatar upload, publish and cache invalid
     await visitor.reload();
     await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Smoke Casey v2");
 
-    await page.getByRole("button", { name: "Unpublish" }).click();
+    await page.getByRole("button", { name: "More profile actions" }).click();
+    await page.getByRole("menuitem", { name: "Unpublish" }).click();
     await expect(status(page)).toContainText("no longer available");
     expect(await publicStatus(page)).toBe(404);
     await page.getByRole("button", { name: /^Publish/ }).click();

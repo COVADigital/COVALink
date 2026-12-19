@@ -121,7 +121,7 @@ function imageTheme(url: string, overlayOpacity = 0.7): ThemeInput {
 async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
   const doc = live ? await getPublishedDocument(live) : null;
-  return doc ? renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public" })) : null;
+  return doc ? renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now() })) : null;
 }
 
 beforeEach(async () => {
@@ -412,6 +412,19 @@ describe("deletion", () => {
     expect(await testSql()`select 1 from media_assets`).toHaveLength(0);
     await expect(lstat(keyFile(keyOf(a.url)))).rejects.toMatchObject({ code: "ENOENT" });
     expect((await serveMedia(keyOf(a.url))).status).toBe(404);
+  });
+
+  it("treats a link's thumbnail as an image in use, and refuses another user's image or the wrong kind", async () => {
+    const mine = await asset(alice, "background");
+    const avatar = await asset(alice, "avatar");
+    const theirs = await asset(bob, "background");
+    const id = await createFor(alice, "alice");
+    const blocks = (thumbnail: string) => [{ id: "00000000-0000-4000-8000-000000000001", type: "link", visible: true, config: { title: "Shop", url: "example.com", thumbnail } }];
+    const save = (thumbnail: string) => svc.publishProfile(alice, id, { expectedRevision: 0, patch: { ...header(), blocks: blocks(thumbnail) } });
+    for (const url of [theirs.url, avatar.url]) expect((await failure(save(url)))?.message).toMatch(/aren't in your library/);
+    await save(mine.url);
+    expect((await failure(media.deleteMedia(alice, mine.id)))?.message).toMatch(/still used by \/alice/);
+    expect(await publicHtml("alice")).toContain(`src="${mine.url}"`);
   });
 
   it("refuses when another user's stored profile references it, without naming that profile", async () => {

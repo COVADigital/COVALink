@@ -1,0 +1,272 @@
+"use client";
+
+import { Archive, ArchiveRestore, ChartNoAxesColumn, ChevronRight, Copy, Eye, EyeOff, MoreHorizontal, PanelsTopLeft, Share, Zap, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { BLOCK_DEFINITIONS } from "@/features/blocks/definitions";
+import { MAX_BLOCKS } from "@/features/blocks/input";
+import { BLOCK_EDITORS, blockFieldId, type BlockEditorProps } from "../block-editors";
+import { itemLabel, type EditableItem } from "../block-items";
+import { ctrlId, type BlockListState, type LinkTab, type OpenBlock, type PowerUp } from "../use-block-list";
+import { MoveMenu } from "./move-menu";
+import { Animate, LockLink, POWER_UPS, PowerUpList, Prioritize, Rules, Schedule, type PowerUpProps } from "./power-ups";
+import { ShareLink } from "./share";
+import { ThumbnailButton } from "./thumbnail";
+import { clickText, type PanelProfile } from "./types";
+import { CARD_CHOICE, Field, IconCircle, PanelHeader } from "./ui";
+
+const TABS: [LinkTab, string, LucideIcon][] = [
+  ["details", "Details", PanelsTopLeft],
+  ["powerups", "Power-ups", Zap],
+  ["insights", "Insights", ChartNoAxesColumn],
+];
+const SCREENS = { schedule: Schedule, animate: Animate, prioritize: Prioritize, rules: Rules, lock: LockLink };
+
+/** One block's settings, in place of the list. A link also has power-ups and its own click counts. */
+export function BlockDetail({
+  item,
+  open,
+  list,
+  disabled,
+  media,
+  profile,
+  onBack,
+}: {
+  item: EditableItem;
+  open: OpenBlock;
+  list: BlockListState;
+  disabled: boolean;
+  media: BlockEditorProps["media"];
+  profile: PanelProfile;
+  onBack: () => void;
+}) {
+  const [sharing, setSharing] = useState(false);
+  const label = itemLabel(item);
+  const { message, fields } = list.errorsFor(item);
+  const sub = POWER_UPS.find((p) => p.id === open.sub);
+  const props: PowerUpProps = { item, list, errors: fields };
+  const typeLabel = BLOCK_DEFINITIONS[item.type].label;
+  return (
+    <section aria-label={`${typeLabel} settings`} data-testid="block-detail" className="grid min-w-0 grid-cols-1 gap-2.5 pb-8 ed-lg:pr-1 ed-lg:pl-3.5">
+      {sub ? (
+        <PanelHeader
+          title={
+            <>
+              {label}
+              <ChevronRight className="mx-2.5 inline size-3.5 text-cl-ink-2" aria-hidden="true" />
+              {sub.title}
+            </>
+          }
+          back={{ id: ctrlId(item.id, "back"), label: "Back to power-ups", onClick: () => list.go({ tab: "powerups" }) }}
+        />
+      ) : (
+        <PanelHeader title={label} back={{ id: ctrlId(item.id, "back"), label: item.archived ? "Back to the archive" : "Back to your content", onClick: onBack }}>
+          {item.archived ? (
+            <IconCircle Icon={ArchiveRestore} label={`Restore “${label}”`} disabled={disabled} onClick={() => list.restore([item.id])} />
+          ) : (
+            <>
+              <IconCircle
+                Icon={item.visible ? Eye : EyeOff}
+                role="switch"
+                aria-checked={item.visible}
+                label={`Show “${label}” on page`}
+                disabled={disabled}
+                onClick={() => list.setVisible([item.id], !item.visible)}
+              />
+              {item.type === "link" && <IconCircle Icon={Share} label={`Share “${label}”`} onClick={() => setSharing(true)} />}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconCircle Icon={MoreHorizontal} label={`More actions for “${label}”`} disabled={disabled} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-48">
+                  <MoveMenu item={item} list={list} />
+                  <DropdownMenuItem className="min-h-11 ed-lg:min-h-9" disabled={list.items.length >= MAX_BLOCKS} onSelect={() => list.duplicate(item.id)}>
+                    <Copy aria-hidden="true" />
+                    Duplicate
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="min-h-11 ed-lg:min-h-9" onSelect={() => list.archive([item.id])}>
+                    <Archive aria-hidden="true" />
+                    Archive
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          )}
+        </PanelHeader>
+      )}
+      {message && (
+        <p className="text-sm text-cl-danger" data-testid="block-error">
+          {message}
+        </p>
+      )}
+      {item.type === "link" && !sub && (
+        <div role="group" aria-label="Link settings" className="grid grid-cols-3 rounded-full bg-cl-inset p-0.5">
+          {TABS.map(([id, name, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={open.tab === id}
+              onClick={() => list.tab(id)}
+              className="flex min-h-9 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-cl-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-cl-accent aria-pressed:bg-cl-surface aria-pressed:text-cl-ink aria-pressed:shadow-[0_0_0_1px_var(--cl-line-strong)] max-ed-lg:min-h-11"
+            >
+              <Icon className="size-3.75" aria-hidden="true" />
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      <fieldset disabled={disabled} className={`grid min-w-0 grid-cols-1 gap-4 ${item.type === "link" && !sub ? "mt-3.5" : ""}`}>
+        <legend className="sr-only">{typeLabel} settings</legend>
+        {item.type !== "link" ? (
+          <OtherDetails item={item} list={list} media={media} errors={fields} />
+        ) : sub ? (
+          <PowerUpScreen id={sub.id} {...props} />
+        ) : open.tab === "powerups" ? (
+          <PowerUpList item={item} list={list} />
+        ) : open.tab === "insights" ? (
+          <Insights item={item} profile={profile} />
+        ) : (
+          <LinkDetails {...props} media={media} disabled={disabled} />
+        )}
+      </fieldset>
+      {sharing && <ShareLink item={item} profile={profile} onClose={() => setSharing(false)} />}
+    </section>
+  );
+}
+
+function PowerUpScreen({ id, ...props }: PowerUpProps & { id: PowerUp }) {
+  const Screen = SCREENS[id];
+  return <Screen {...props} />;
+}
+
+function OtherDetails({ item, list, media, errors }: PowerUpProps & { media: BlockEditorProps["media"] }) {
+  const Editor = BLOCK_EDITORS[item.type as keyof typeof BLOCK_EDITORS];
+  return (
+    <Editor
+      item={item}
+      errors={errors}
+      onChange={(field, value) => list.update(item.id, field, value)}
+      onBlur={(field) => list.touch(item.id, field)}
+      socialRows={list.rows(item.id)}
+      media={media}
+    />
+  );
+}
+
+function LinkDetails({ item, list, errors, media, disabled }: PowerUpProps & { media: BlockEditorProps["media"]; disabled: boolean }) {
+  const bind = (field: string) => ({
+    id: blockFieldId(item.id, field),
+    value: item.values[field] ?? "",
+    error: errors[field],
+    onChange: (e: { target: { value: string } }) => list.update(item.id, field, e.target.value),
+    onBlur: () => list.touch(item.id, field),
+  });
+  const inCards = list.items.find((i) => i.id === item.values.collection)?.values.layout;
+  return (
+    <>
+      <div className="grid gap-3">
+        <Field {...bind("title")} label="Title" limit={100} autoComplete="off" />
+        <Field {...bind("url")} label="Web address" type="url" inputMode="url" placeholder="example.com" hint="http:// or https://. Without a scheme, https:// is added." />
+        <Field {...bind("description")} label="Description (optional)" rows={2} limit={160} />
+      </div>
+      <fieldset className="grid gap-2.5 border-t border-cl-line pt-6">
+        <legend className="sr-only">Button layout</legend>
+        <h3 className="text-lg font-semibold" aria-hidden="true">
+          Button layout
+        </h3>
+        <div className="grid grid-cols-2 gap-2.5">
+          {(["classic", "featured"] as const).map((layout) => (
+            <label key={layout} className={`${CARD_CHOICE} grid gap-1.5 p-1.5 text-center text-sm font-medium`}>
+              <input
+                type="radio"
+                name={`layout-${item.id}`}
+                value={layout}
+                checked={item.values.layout === layout}
+                onChange={() => list.update(item.id, "layout", layout)}
+                className="sr-only"
+              />
+              <span className="grid h-14.25 place-items-center rounded-xl bg-cl-inset" aria-hidden="true">
+                {layout === "classic" ? (
+                  <span className="flex h-5.75 w-20 items-center gap-1.5 rounded-full bg-cl-surface px-1 shadow-sm">
+                    <span className="size-3.75 rounded-full bg-cl-line-strong/50" />
+                    <span className="h-0.5 w-11 rounded bg-cl-line-strong/60" />
+                  </span>
+                ) : (
+                  <span className="grid h-10.5 w-15 content-between rounded-md bg-cl-surface p-1 shadow-sm">
+                    <span className="h-6.5 rounded-sm bg-cl-line-strong/50" />
+                    <span className="mb-0.5 h-0.5 w-9 justify-self-center rounded bg-cl-line-strong/60" />
+                  </span>
+                )}
+              </span>
+              {layout === "classic" ? "Classic" : "Featured"}
+            </label>
+          ))}
+        </div>
+        {inCards && inCards !== "list" ? (
+          <p className="text-xs text-cl-ink-2">Its collection decides how this link looks.</p>
+        ) : (
+          item.values.layout === "featured" && !item.values.thumbnail && <p className="text-xs text-cl-ink-2">Add a thumbnail image for the featured layout to show.</p>
+        )}
+      </fieldset>
+      <div className="flex items-center gap-4 pt-2">
+        <div className="grid flex-1 gap-0.5">
+          <span className="font-medium">Thumbnail</span>
+          <span className="text-xs text-cl-ink-2">{errors.thumbnail ?? "A square image works best."}</span>
+        </div>
+        <ThumbnailButton item={item} list={list} media={media} disabled={disabled} large />
+      </div>
+    </>
+  );
+}
+
+function Insights({ item, profile }: { item: EditableItem; profile: PanelProfile }) {
+  const { total, week, shared, sharedWeek } = profile.clicks[item.id] ?? { total: 0, week: 0, shared: 0, sharedWeek: 0 };
+  const rows = [
+    ["Total", "bg-cl-ink", total, week],
+    ["On your page", "bg-cl-accent", total - shared, week - sharedWeek],
+    ["Via its shared address", "bg-cl-line-strong", shared, sharedWeek],
+  ] as const;
+  return (
+    <div className="grid gap-6">
+      <p className="rounded-full bg-cl-inset px-4 py-2 text-[0.8125rem]">
+        {total === 0 ? "No clicks yet." : `This link has ${clickText(total)}.`}
+        {item.values.lock !== "none" && " A locked link counts a click when it's opened."}
+      </p>
+      <table className="w-full text-sm">
+        <caption className="pb-3 text-left text-base font-semibold">Clicks</caption>
+        <thead className="text-xs text-cl-ink-2">
+          <tr>
+            <th scope="col" className="py-2 text-left font-normal">
+              Click type
+            </th>
+            <th scope="col" className="w-28 py-2 text-right font-normal">
+              Last {profile.clickDays} days
+            </th>
+            <th scope="col" className="w-24 py-2 text-right font-normal">
+              Last 7 days
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([name, dot, all, recent]) => (
+            <tr key={name} className="h-12 border-t border-cl-line">
+              <th scope="row" className="text-left font-normal">
+                <span className={`mr-2.5 inline-block size-2 rounded-xs ${dot}`} aria-hidden="true" />
+                {name}
+              </th>
+              <td className="text-right font-medium tabular-nums">{all.toLocaleString("en-US")}</td>
+              <td className="text-right font-medium tabular-nums">{recent.toLocaleString("en-US")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-xs text-cl-ink-2">
+        Counted up to when you opened this page; older clicks are deleted. See visitors, devices and sources in{" "}
+        <a href={`/dashboard/profiles/${profile.id}/analytics`} className="font-medium text-cl-ink underline underline-offset-2">
+          Analytics
+        </a>
+        .
+      </p>
+    </div>
+  );
+}

@@ -386,7 +386,7 @@ describe("link button titles and descriptions", () => {
           },
         ],
       };
-      const html = renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public" }));
+      const html = renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now() }));
       expect(html, id).toMatch(
         /<a class="pp-btn" href="https:\/\/shop\.example\.com\/"[^>]*><span class="pp-btn-label"><span class="pp-btn-title">Shop<\/span><span class="pp-btn-desc">New arrivals every week<\/span><\/span><\/a>/,
       );

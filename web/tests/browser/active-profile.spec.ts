@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, openWorkspaceMenu, test } from "./fixtures";
 
 /**
  * The active profile follows the profile a page is about: the editor and a
@@ -69,7 +69,6 @@ test.beforeEach(async ({ page, baseURL }) => {
 
 const remembered = async (context: BrowserContext) => (await context.cookies()).find((c) => c.name === COOKIE)?.value ?? null;
 const switcher = (page: Page) => page.getByRole("combobox", { name: "Active profile" });
-const analyticsLink = (page: Page) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Analytics" });
 
 /** Counts Server Action calls (the sync and the switcher both use one). */
 function countActions(page: Page) {
@@ -105,13 +104,14 @@ test("opening a profile that isn't active from the list shows and remembers it",
   await page.getByTestId("profile-row").filter({ visible: true, hasText: "/active-home" }).getByRole("link", { name: "Edit" }).click();
   await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${homeId}$`));
   await expect(switcher(page)).toContainText("Home");
-  await expect(analyticsLink(page)).toHaveAttribute("href", `/dashboard/profiles/${homeId}/analytics`);
   await page.locator("[data-hydrated]").waitFor();
   await settled(page);
   expect(actions.n).toBe(1); // synced once, no loop
   await expect(switcher(page)).toContainText("Home");
 
-  await analyticsLink(page).click();
+  const analytics = (await openWorkspaceMenu(page)).getByRole("link", { name: "Analytics" });
+  await expect(analytics).toHaveAttribute("href", `/dashboard/profiles/${homeId}/analytics`);
+  await analytics.click();
   await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${homeId}/analytics$`));
   await expect(page.getByText("/active-home", { exact: false }).filter({ visible: true }).first()).toBeVisible();
   await expectRemembered(page, homeId, "Home");
@@ -185,7 +185,7 @@ test("a sync still in flight doesn't overwrite a newer switcher choice", async (
   await page.unroute(`**/dashboard/profiles/${shopId}`);
 
   // Opening it again through a link is a new choice.
-  await page.getByRole("link", { name: "Back to profiles" }).click();
+  await (await openWorkspaceMenu(page)).getByRole("link", { name: "Profiles" }).click();
   await page.getByTestId("profile-row").filter({ visible: true, hasText: "/active-shop" }).getByRole("link", { name: "Edit" }).click();
   await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${shopId}$`));
   await expect.poll(() => remembered(page.context())).toBe(shopId);
@@ -198,8 +198,7 @@ test.describe("phone viewport", () => {
     await page.goto(`/dashboard/profiles/${shopId}`);
     // Phones: the editor names the opened profile, and its workspace menu links to that profile's analytics.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Shop");
-    await page.getByRole("button", { name: "Workspace menu" }).click();
-    await expect(page.getByRole("menuitem", { name: "Analytics" })).toHaveAttribute("href", `/dashboard/profiles/${shopId}/analytics`);
+    await expect((await openWorkspaceMenu(page)).getByRole("link", { name: "Analytics" })).toHaveAttribute("href", `/dashboard/profiles/${shopId}/analytics`);
     await page.keyboard.press("Escape");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expectRemembered(page, shopId, "Shop");

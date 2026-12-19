@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { choice, expect, openDesignPanel, test } from "./fixtures";
+import { addBlock, blockDetail, choice, expect, openBlock, openDesignPanel, openWorkspaceMenu, showBlocks, test } from "./fixtures";
 
 /**
  * Unfinished drafts in the editor: incomplete profile details, an invalid
@@ -67,15 +67,10 @@ const publicPage = async (page: Page) => {
 };
 
 async function addLink(page: Page, title: string, url: string) {
-  await page.getByRole("group", { name: "Add block" }).getByRole("button", { name: "Link", exact: true }).click();
-  const c = cards(page).last();
+  await addBlock(page, "link");
+  const c = blockDetail(page);
   await c.getByLabel("Title", { exact: true }).fill(title);
   await c.getByLabel("Web address").fill(url);
-}
-
-async function expand(page: Page, label: string) {
-  const toggle = card(page, label).getByRole("button", { name: /^Edit / });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
 }
 
 test("an incomplete profile and an invalid block are saved as a draft that needs attention, and count as saved", async ({ page }) => {
@@ -90,7 +85,7 @@ test("an incomplete profile and an invalid block are saved as a draft that needs
   await page.locator("[data-hydrated]").waitFor();
 
   await addLink(page, "Shop", "not a url");
-  await tab(page, "Profile").click();
+  await tab(page, "Header").click();
   await displayName(page).fill("");
   await page.locator("#header-form #bio").fill("Back soon to finish this.");
   await expect(topStatus(page)).toHaveText("Unsaved changes");
@@ -102,7 +97,7 @@ test("an incomplete profile and an invalid block are saved as a draft that needs
   await expect(alert(page)).toHaveCount(0); // saved: neither a failed save nor a refused publish
 
   // The problems are shown where they are, and Publish waits for them.
-  await expect(tab(page, "Profile")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "Header")).toHaveAttribute("aria-selected", "true");
   await expect(displayName(page)).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText("Add a display name").filter({ visible: true })).toBeVisible();
   await expect(tab(page, "Content")).toContainText("1 problem to fix");
@@ -111,7 +106,7 @@ test("an incomplete profile and an invalid block are saved as a draft that needs
   // Saved means saved: nothing is unsaved, and leaving doesn't ask.
   await expect(save(page)).toBeDisabled();
   await expect(page.getByTestId("unsaved-indicator").filter({ visible: true })).toHaveCount(0);
-  await page.getByRole("link", { name: "Back to profiles" }).click();
+  await (await openWorkspaceMenu(page)).getByRole("link", { name: "Profiles" }).click();
   await expect(page).toHaveURL(/\/dashboard\/profiles$/);
   await expect(page.getByRole("alertdialog", { name: "Leave without saving?" })).toHaveCount(0);
 
@@ -129,15 +124,15 @@ test("reopening shows the invalid values with their problems; a failed save and 
 
   // The block, exactly as typed, with its message.
   await expect(tab(page, "Content")).toContainText("1 problem to fix");
-  await expand(page, "Shop");
-  const url = card(page, "Shop").getByLabel("Web address");
+  await openBlock(page, card(page, "Shop"));
+  const url = blockDetail(page).getByLabel("Web address");
   await expect(url).toHaveValue("not a url");
   await expect(url).toHaveAttribute("aria-invalid", "true");
-  await expect(card(page, "Shop").getByText("Enter a valid http(s) address, like example.com")).toBeVisible();
+  await expect(blockDetail(page).getByText("Enter a valid http(s) address, like example.com")).toBeVisible();
 
   // The profile details, exactly as typed, with their message.
-  await tab(page, "Profile").click();
-  await expect(tab(page, "Profile")).toContainText("1 problem to fix");
+  await tab(page, "Header").click();
+  await expect(tab(page, "Header")).toContainText("1 problem to fix");
   await expect(displayName(page)).toHaveValue("");
   await expect(displayName(page)).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText("Add a display name").filter({ visible: true })).toBeVisible();
@@ -173,7 +168,7 @@ test("reopening shows the invalid values with their problems; a failed save and 
 
 /** Leaves through the guarded link, confirms, and comes back to the page Next.js kept. */
 async function leaveWithoutSavingAndReturn(page: Page) {
-  await page.getByRole("link", { name: "Back to profiles" }).click();
+  await (await openWorkspaceMenu(page)).getByRole("link", { name: "Profiles" }).click();
   await page.getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/profiles$/);
   await page.goBack();
@@ -185,12 +180,12 @@ async function leaveWithoutSavingAndReturn(page: Page) {
 test("leaving without saving drops later corrections and returns to the saved unfinished values with their problems", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openEditor(page);
-  await tab(page, "Profile").click();
+  await tab(page, "Header").click();
   await displayName(page).fill("Una");
   await page.locator("#header-form #bio").fill("A correction that is thrown away.");
   await tab(page, "Content").click();
-  await expand(page, "Shop");
-  await card(page, "Shop").getByLabel("Web address").fill("shop.example.com");
+  await openBlock(page, card(page, "Shop"));
+  await blockDetail(page).getByLabel("Web address").fill("shop.example.com");
   await expect(topStatus(page)).toHaveText("Unsaved changes");
 
   await leaveWithoutSavingAndReturn(page);
@@ -199,12 +194,12 @@ test("leaving without saving drops later corrections and returns to the saved un
   const shown = async () => {
     await tab(page, "Content").click();
     await expect(tab(page, "Content")).toContainText("1 problem to fix");
-    await expand(page, "Shop");
-    const url = card(page, "Shop").getByLabel("Web address");
+    await openBlock(page, card(page, "Shop"));
+    const url = blockDetail(page).getByLabel("Web address");
     await expect(url).toHaveValue("not a url");
     await expect(url).toHaveAttribute("aria-invalid", "true");
-    await expect(card(page, "Shop").getByText("Enter a valid http(s) address, like example.com")).toBeVisible();
-    await tab(page, "Profile").click();
+    await expect(blockDetail(page).getByText("Enter a valid http(s) address, like example.com")).toBeVisible();
+    await tab(page, "Header").click();
     await expect(displayName(page)).toHaveValue("");
     await expect(displayName(page)).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByText("Add a display name").filter({ visible: true })).toBeVisible();
@@ -220,15 +215,15 @@ test("leaving without saving drops later corrections and returns to the saved un
 test("correcting the values clears their errors and allows publishing; visitors see the corrected page", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openEditor(page);
-  await tab(page, "Profile").click();
+  await tab(page, "Header").click();
   await displayName(page).fill("Una");
   await expect(displayName(page)).not.toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText("Add a display name").filter({ visible: true })).toHaveCount(0);
-  await expect(tab(page, "Profile")).not.toContainText("problem");
+  await expect(tab(page, "Header")).not.toContainText("problem");
 
   await tab(page, "Content").click();
-  await expand(page, "Shop");
-  const url = card(page, "Shop").getByLabel("Web address");
+  await openBlock(page, card(page, "Shop"));
+  const url = blockDetail(page).getByLabel("Web address");
   await url.fill("shop.example.com");
   await expect(url).not.toHaveAttribute("aria-invalid", "true");
   await expect(tab(page, "Content")).not.toContainText("problem");
@@ -278,12 +273,13 @@ test("an unfinished appearance and block are saved and reopened while visitors k
   // Corrections abandoned on the way out: the saved unfinished appearance and block come back.
   await choice(page, "Wallpaper style", "Fill").click();
   await tab(page, "Content").click();
-  await expand(page, "Coming soon");
-  await card(page, "Coming soon").getByLabel("Web address").fill("soon.example.com");
+  await openBlock(page, card(page, "Coming soon"));
+  await blockDetail(page).getByLabel("Web address").fill("soon.example.com");
   await leaveWithoutSavingAndReturn(page);
   await tab(page, "Content").click();
-  await expand(page, "Coming soon");
-  await expect(card(page, "Coming soon").getByLabel("Web address")).toHaveValue("");
+  await openBlock(page, card(page, "Coming soon"));
+  await expect(blockDetail(page).getByLabel("Web address")).toHaveValue("");
+  await showBlocks(page);
   await expect(card(page, "Coming soon").getByText("Needs attention")).toBeAttached();
   await openDesignPanel(page, "Wallpaper");
   await expect(page.getByTestId("wallpaper-image")).toBeChecked();
@@ -292,8 +288,8 @@ test("an unfinished appearance and block are saved and reopened while visitors k
   // Finishing both publishes.
   await choice(page, "Wallpaper style", "Fill").click();
   await tab(page, "Content").click();
-  await expand(page, "Coming soon");
-  await card(page, "Coming soon").getByLabel("Web address").fill("soon.example.com");
+  await openBlock(page, card(page, "Coming soon"));
+  await blockDetail(page).getByLabel("Web address").fill("soon.example.com");
   await publish(page).click();
   await expect(status(page)).toContainText("Published. Your public page is up to date.");
   await expect(note(page)).toHaveCount(0);

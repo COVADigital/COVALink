@@ -1,14 +1,13 @@
-import type { Browser, Locator, Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { config } from "dotenv";
 import postgres from "postgres";
 import { assertTestDatabaseMarker, assertTestDatabaseUrl } from "../../scripts/test-db-guard.mjs";
-import { expect, test } from "./fixtures";
+import { addBlock, chooseFromRow, expect, openBlock, showBlocks, test } from "./fixtures";
 
 /**
  * Browser workflows for content blocks: add/edit with inline validation,
- * keyboard reordering with focus management (canonical Move up/down
- * controls), pointer and keyboard drag (dnd-kit enhancement), hide/duplicate/
- * delete, persistence across reloads, publication isolation, discard, a
+ * keyboard reordering with focus management (the Move menu), pointer and
+ * keyboard drag (dnd-kit enhancement), hide/duplicate/archive/delete, persistence across reloads, publication isolation, discard, a
  * two-tab conflict and a phone-size check. Serial: steps build on each other.
  * Lookups filter to visible elements because Next.js keeps the previous route
  * mounted but hidden (React <Activity>).
@@ -64,12 +63,6 @@ const status = (page: Page) => page.getByTestId("editor-status").filter({ visibl
 const announcer = (page: Page) => page.getByTestId("blocks-announcer").filter({ visible: true });
 const previewTypes = (page: Page) =>
   page.getByTestId("profile-preview").filter({ visible: true }).locator("[data-block-type]").evaluateAll((els) => els.map((e) => e.getAttribute("data-block-type")));
-const addButton = (page: Page, name: string) => page.getByRole("group", { name: "Add block" }).getByRole("button", { name, exact: true });
-
-async function expand(c: Locator) {
-  const toggle = c.getByRole("button", { name: /^Edit / });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-}
 
 async function saveDraft(page: Page) {
   await page.getByRole("button", { name: "Save draft" }).click();
@@ -87,7 +80,7 @@ test("adds blocks of all four types with inline validation, and they persist in 
   await page.locator("[data-hydrated]").waitFor();
   await expect(page.getByTestId("blocks-empty").filter({ visible: true })).toBeVisible();
 
-  await addButton(page, "Link").click();
+  const details = await addBlock(page, "link");
   const title = page.locator('[id^="blk-"][id$="-title"]');
   await expect(title).toBeFocused();
   await title.fill("Shop");
@@ -95,7 +88,7 @@ test("adds blocks of all four types with inline validation, and they persist in 
   await url.fill("javascript:alert(1)");
   await url.blur();
   await expect(url).toHaveAttribute("aria-invalid", "true");
-  await expect(card(page, "Shop").getByText("Enter a valid http(s) address, like example.com")).toBeVisible();
+  await expect(details.getByText("Enter a valid http(s) address, like example.com")).toBeVisible();
   await expect(page.getByTestId("profile-preview").filter({ visible: true })).toContainText("Incomplete link");
 
   // An unfinished block is saved as typed; the draft says it needs attention and leads to the field.
@@ -105,11 +98,12 @@ test("adds blocks of all four types with inline validation, and they persist in 
   await url.fill("shop.example.com");
   await expect(url).not.toHaveAttribute("aria-invalid", "true");
 
-  await addButton(page, "Heading").click();
+  await addBlock(page, "heading");
   await page.locator('[id^="blk-"][id$="-text"]').fill("My links");
-  await addButton(page, "Text").click();
+  await addBlock(page, "text");
   await page.locator('[id^="blk-"][id$="-markdown"]').fill("Hello **world**");
-  await addButton(page, "Divider").click();
+  await addBlock(page, "divider");
+  await showBlocks(page);
 
   expect(await labels(page)).toEqual(["Shop", "My links", "Hello **world**", "Divider"]);
   expect(await previewTypes(page)).toEqual(["link", "heading", "text", "divider"]);
@@ -123,29 +117,40 @@ test("adds blocks of all four types with inline validation, and they persist in 
   await page.reload();
   await page.locator("[data-hydrated]").waitFor();
   expect(await labels(page)).toEqual(["Shop", "My links", "Hello **world**", "Divider"]);
-  await expand(card(page, "Shop"));
+  await openBlock(page, card(page, "Shop"));
   await expect(page.locator('[id^="blk-"][id$="-url"]')).toHaveValue("https://shop.example.com/");
   expect((await page.request.get(`/${HANDLE}`, { maxRedirects: 0 })).status()).toBe(404);
 });
 
-test("reorders with Move up / Move down from the keyboard, keeping focus and announcing the move", async ({ page }) => {
+test("reorders from the row's Move menu with the keyboard, keeping focus and announcing the move", async ({ page }) => {
   await openEditor(page);
-  const upHeading = page.getByRole("button", { name: "Move “My links” up" });
-  await upHeading.focus();
-  await page.keyboard.press("Enter");
-  expect(await labels(page)).toEqual(["My links", "Shop", "Hello **world**", "Divider"]);
-  // At the top, Move up is disabled, so focus moves to the block's Move down.
-  await expect(upHeading).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Move “My links” down" })).toBeFocused();
+  /** Opens the row's menu, goes to Move with the arrow keys and chooses an item, all from the keyboard. */
+  const moveByKeyboard = async (label: string, item: string) => {
+    await page.getByRole("button", { name: `More actions for “${label}”` }).focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("m"); // typeahead
+    await expect(page.getByRole("menuitem", { name: "Move", exact: true })).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    const target = page.getByRole("menuitem", { name: item, exact: true });
+    await expect(target).toBeVisible();
+    for (let i = 0; i < 4 && !(await target.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+  };
+  await moveByKeyboard("My links", "Move up");
+  await expect.poll(() => labels(page)).toEqual(["My links", "Shop", "Hello **world**", "Divider"]);
+  // Focus returns to the button of the block that moved.
+  await expect(page.getByRole("button", { name: "More actions for “My links”" })).toBeFocused();
   await expect(announcer(page)).toHaveText("Moved “My links” to position 1 of 4.");
-
-  const upDivider = page.getByRole("button", { name: "Move “Divider” up" });
-  await upDivider.focus();
+  // At the top, the moves up are disabled.
   await page.keyboard.press("Enter");
-  await expect(upDivider).toBeFocused();
-  await page.keyboard.press("Space");
-  expect(await labels(page)).toEqual(["My links", "Divider", "Shop", "Hello **world**"]);
-  await expect(upDivider).toBeFocused();
+  await page.getByRole("menuitem", { name: "Move", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Move up" })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+
+  await moveByKeyboard("Divider", "Move up");
+  await moveByKeyboard("Divider", "Move up");
+  await expect.poll(() => labels(page)).toEqual(["My links", "Divider", "Shop", "Hello **world**"]);
+  await expect(page.getByRole("button", { name: "More actions for “Divider”" })).toBeFocused();
   expect(await previewTypes(page)).toEqual(["heading", "divider", "link", "text"]);
   await expect(page.getByTestId("unsaved-indicator").filter({ visible: true })).toBeVisible();
 
@@ -158,7 +163,6 @@ test("reorders with Move up / Move down from the keyboard, keeping focus and ann
 test("reorders by pointer drag (progressive enhancement)", async ({ page }) => {
   await openEditor(page);
   // Mouse coordinates are viewport-relative: bring the whole list on screen first.
-  await page.getByRole("group", { name: "Add block" }).scrollIntoViewIfNeeded();
   await list(page).scrollIntoViewIfNeeded();
   const handle = card(page, "Shop").getByTestId("block-drag-handle");
   const target = cards(page).first();
@@ -195,30 +199,46 @@ test("reorders by keyboard drag on the handle (Space, arrow, Space)", async ({ p
   await saveDraft(page);
 });
 
-test("hides, duplicates and deletes blocks with sensible focus", async ({ page }) => {
+test("hides, duplicates, archives, restores and deletes blocks with sensible focus", async ({ page }) => {
   await openEditor(page);
   const preview = page.getByTestId("profile-preview").filter({ visible: true });
 
   const shop = card(page, "Shop");
-  await expand(shop);
   await shop.getByRole("switch", { name: "Show “Shop” on page" }).click();
   await expect(shop.getByTestId("block-hidden-badge")).toBeVisible();
   await expect(preview.getByRole("link", { name: "Shop" })).toHaveCount(0);
   expect(await previewTypes(page)).toEqual(["heading", "text", "divider"]);
 
-  const heading = card(page, "My links");
-  await expand(heading);
-  await heading.getByRole("button", { name: "Duplicate “My links”" }).click();
-  expect(await labels(page)).toEqual(["Shop", "My links", "My links", "Hello **world**", "Divider"]);
+  await chooseFromRow(page, card(page, "My links"), "Duplicate");
+  await expect.poll(() => labels(page)).toEqual(["Shop", "My links", "My links", "Hello **world**", "Divider"]);
   const copy = cards(page).nth(2);
   await expect(copy.getByRole("button", { name: /^Edit / })).toBeFocused();
-  await expect(announcer(page)).toHaveText("Duplicated “My links”. The copy is at position 3.");
+  await expect(announcer(page)).toHaveText("Duplicated “My links”. The copy is right after it.");
 
-  await expand(copy);
-  await copy.getByRole("button", { name: "Delete “My links”" }).click();
-  expect(await labels(page)).toEqual(["Shop", "My links", "Hello **world**", "Divider"]);
+  await chooseFromRow(page, copy, "Archive");
+  await expect.poll(() => labels(page)).toEqual(["Shop", "My links", "Hello **world**", "Divider"]);
   // Focus goes to the block that took its place.
   await expect(card(page, "Hello **world**").getByRole("button", { name: /^Edit / })).toBeFocused();
+  // Undo brings it back; archived again, it can be restored or deleted for good.
+  await page.getByTestId("undo-toast").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => labels(page)).toEqual(["Shop", "My links", "My links", "Hello **world**", "Divider"]);
+  await chooseFromRow(page, copy, "Archive");
+  await page.getByRole("button", { name: "Archive, 1 block" }).click();
+  const archived = page.getByTestId("archived-block");
+  await archived.getByRole("button", { name: /^Restore/ }).click();
+  await expect(archived).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to your content" }).click();
+  await expect.poll(() => labels(page)).toEqual(["Shop", "My links", "My links", "Hello **world**", "Divider"]);
+  await chooseFromRow(page, copy, "Archive");
+  await page.getByRole("button", { name: "Archive, 1 block" }).click();
+  await archived.getByRole("button", { name: /^Delete/ }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Delete for good" });
+  await confirm.getByRole("button", { name: "Keep it" }).click();
+  await expect(archived).toHaveCount(1);
+  await archived.getByRole("button", { name: /^Delete/ }).click();
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(archived).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to your content" }).click();
 
   await saveDraft(page);
   await page.reload();
@@ -230,7 +250,6 @@ test("hides, duplicates and deletes blocks with sensible focus", async ({ page }
 test("publishing shows the editor's blocks publicly; drafts stay private; discard restores", async ({ page, context }) => {
   await openEditor(page);
   const shop = card(page, "Shop");
-  await expand(shop);
   await shop.getByRole("switch", { name: "Show “Shop” on page" }).click();
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(status(page)).toContainText("Published");
@@ -248,8 +267,7 @@ test("publishing shows the editor's blocks publicly; drafts stay private; discar
   await expect(visitor.getByRole("heading", { level: 2, name: "My links" })).toBeVisible();
   await expect(visitor.locator("main strong")).toHaveText("world");
 
-  const heading = card(page, "My links");
-  await expand(heading);
+  await openBlock(page, card(page, "My links"));
   await page.locator('[id^="blk-"][id$="-text"]').fill("Secret heading");
   await saveDraft(page);
   await visitor.reload();
@@ -260,6 +278,7 @@ test("publishing shows the editor's blocks publicly; drafts stay private; discar
   await page.getByRole("menuitem", { name: "Discard draft changes" }).click();
   await page.getByRole("button", { name: "Discard changes" }).click();
   await expect(status(page)).toContainText("Draft changes discarded");
+  await showBlocks(page);
   expect(await labels(page)).toEqual(["Shop", "My links", "Hello **world**", "Divider"]);
   await visitor.close();
 });
@@ -269,11 +288,11 @@ test("a stale tab can't overwrite a newer block order and is offered a reload", 
   const other = await context.newPage();
   await openEditor(other);
 
-  await other.getByRole("button", { name: "Move “Divider” up" }).click();
+  await chooseFromRow(other, card(other, "Divider"), "Move", "Move up");
   await saveDraft(other);
   const saved = await labels(other);
 
-  await page.getByRole("button", { name: "Move “Shop” down" }).click();
+  await chooseFromRow(page, card(page, "Shop"), "Move", "Move down");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "changed somewhere else" })).toBeVisible();
   await page.getByRole("button", { name: "Reload latest version" }).click();
@@ -330,14 +349,13 @@ test("keeps stored blocks it can't edit, and locks drafts it can't rewrite lossl
   expect(await previewTypes(page)).toEqual(["video", "link"]);
   await expect(page.getByTestId("profile-preview").filter({ visible: true }).locator("iframe")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Move “Untitled video” down" }).click();
+  await chooseFromRow(page, card(page, "Untitled video"), "Move", "Move down");
   await saveDraft(page);
   await page.reload();
   await page.locator("[data-hydrated]").waitFor();
   expect(await labels(page)).toEqual(["Legacy link", "Untitled video"]);
 
-  await expand(card(page, "Untitled video"));
-  await card(page, "Untitled video").getByRole("button", { name: "Delete “Untitled video”" }).click();
+  await chooseFromRow(page, card(page, "Untitled video"), "Archive");
   expect(await labels(page)).toEqual(["Legacy link"]);
   await saveDraft(page);
 
@@ -346,11 +364,11 @@ test("keeps stored blocks it can't edit, and locks drafts it can't rewrite lossl
   const notice = page.getByTestId("protected-blocks").filter({ visible: true });
   await expect(notice).toContainText("a block that this version of COVALink can't edit without losing data");
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#bio").fill("Trying to save anyway");
   await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();
   await page.getByRole("tab", { name: "Content" }).click();
-  await expect(page.getByRole("group", { name: "Add block" }).getByRole("button", { name: "Link", exact: true })).toBeDisabled();
+  await expect(page.locator("#add-block").filter({ visible: true })).toBeDisabled();
 
   // 101 individually valid blocks: the editor shows 100, so a full-list save would drop one. It's locked instead.
   const many = Array.from({ length: 101 }, (_, i) => ({
@@ -364,7 +382,7 @@ test("keeps stored blocks it can't edit, and locks drafts it can't rewrite lossl
   await openEditor(page, legacyUrl);
   await expect(notice).toContainText("a block that this version");
   await expect(cards(page)).toHaveCount(100);
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#bio").fill("Trying to save anyway");
   await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
@@ -376,15 +394,19 @@ test.describe("phone viewport", () => {
   test("the block editor and public page fit without horizontal scrolling", async ({ page }) => {
     const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     await openEditor(page);
-    await expand(card(page, "Shop"));
-    await expand(card(page, "My links"));
+    for (const label of ["Shop", "My links"]) {
+      await openBlock(page, card(page, label));
+      expect(await noOverflow()).toBe(true);
+    }
+    await showBlocks(page);
     expect(await noOverflow()).toBe(true);
-    // On phones the move controls are in the row's actions menu; its trigger must fit the screen.
     const actions = page.getByRole("button", { name: "More actions for “Shop”" });
     await actions.scrollIntoViewIfNeeded();
     await expect(actions).toBeInViewport({ ratio: 1 });
     await actions.click();
+    await page.getByRole("menuitem", { name: "Move", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Move down" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.goto(`/${HANDLE}`);
     await expect(page.getByRole("link", { name: "Shop" })).toBeVisible();

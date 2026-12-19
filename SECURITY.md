@@ -61,6 +61,10 @@ Every response, including API routes and the app's own redirects, carries these 
 - **Links** accept only `http:` and `https:` destinations (plus `mailto:` in Markdown), and refuse other schemes, protocol-relative and root-relative forms, credentials, control characters, single-label hosts and URLs over 2048 characters. Links are rendered with `rel="noopener nofollow ugc"`.
 - **No server-side fetching:** the server never fetches link destinations, avatars, previews or embed metadata, so content creates no server-side request forgery surface.
 - **Rendering:** text is rendered as React nodes, with no `dangerouslySetInnerHTML`. Themes are built only from validated colors, bounded numbers and lookup tables, never from CSS text. Publishing a theme below WCAG AA contrast is refused.
+- **Locked links:** the public page gets a locked link's title, description, thumbnail or icon, kind of lock, age and note, never its address, code or password; `/go` answers 404 for it. `POST /api/unlock` gives the address for a right answer, to same-origin JSON only. Codes and passwords are compared on the server in constant time, and answers and dates of birth aren't stored or logged.
+  - **Limits:** 10 wrong answers per link from one trusted client address, 20 from one IPv6 /48 site and 150 from everyone together, in 15 minutes. A sender over its own limit doesn't count toward the shared one. Their records key senders by an HMAC, hold only a count and a time, and are deleted by a later attempt.
+  - **Accepted:** codes and passwords are shared by all visitors and stored readably in the profile, so anyone who can read the database or a backup can read them. About 15 IPv4 addresses, or 8 IPv6 /48 sites, together can close one link's lock for the rest of the 15 minutes. The date of birth isn't verified. Someone who opens a link can pass its address on.
+- **Prioritized links** send visitors of a profile straight to the address its owner chose. The address comes only from the published profile, never from the request; unpublishing or banning stops it at once.
 - **Contact cards** escape text and fold lines so stored text can't add a property, and email and phone links are built from re-checked values so no header can be added.
 - **Video and music players** accept only exact provider link forms. Nothing contacts a provider until the visitor presses Load. The player then runs in a sandboxed iframe that never gets autoplay or top-level navigation. After Load, the provider sees the visitor's IP address and user agent and may set its own cookies; the operator is responsible for any notices that requires.
 
@@ -76,7 +80,7 @@ Every response, including API routes and the app's own redirects, carries these 
 
 ### Analytics
 
-- **Stored per event:** the profile, the event type, the block for a click, the time, a device category, the referrer's hostname only, an allowlisted source for QR visits, and a visitor hash or nothing.
+- **Stored per event:** the profile, the event type, the block for a click, the time, a device category, the referrer's hostname only, an allowlisted source (a QR code, or a link copied from the editor), and a visitor hash or nothing.
 - **Never stored or logged:** IP addresses, user agents, full referrer URLs, request headers or cookies.
 - **Visitor hashes** are SHA-256 hashes of a random daily salt, the trusted client address, a coarse browser class and the profile. They're made only when `TRUST_PROXY=true`. Salts never leave the database, and the purge deletes them after a day. Hashes are pseudonymous, not anonymous: someone with database access and a candidate address could test a hash until its salt is deleted.
 - **No cookies or client identifiers** on public pages, the view beacon or the click redirect.
@@ -127,7 +131,7 @@ Every response, including API routes and the app's own redirects, carries these 
 ### Known limitations
 
 - Browser tests cover one engine (Chromium) at one desktop and one phone size. There's no automated screen-reader or full WCAG audit.
-- With `TRUST_PROXY=false`, one client can use up an authentication endpoint's limit, or the analytics ingestion budget, for everyone, and visitor counts are unavailable.
+- With `TRUST_PROXY=false`, one client can use up an authentication endpoint's limit, the analytics ingestion budget, or a locked link's answers, for everyone, and visitor counts are unavailable.
 - Email queued just before the server stops can be lost, and an account audit entry can be lost if the server crashes between the account change and the audit write.
 - Email addresses and phone numbers that owners publish are readable by anyone, including scrapers.
 - Link blocks may point at any http or https host the owner chooses, including private addresses. Visitors' browsers follow them; the server never does.

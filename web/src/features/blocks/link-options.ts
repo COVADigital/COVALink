@@ -1,0 +1,135 @@
+import { z } from "zod";
+import { parseLinkUrl } from "@/lib/validation/url";
+import { isMediaUrl } from "@/lib/validation/media";
+
+/**
+ * The optional parts of a link (v3): how it looks, when and to whom it shows,
+ * and what a visitor must do first. Every option is a string field, so editor
+ * forms and unfinished drafts hold them like any other text; only the rules
+ * are a list. Isomorphic: shared by the editor, the server and the renderer.
+ */
+
+/** Motion effects (CSS only). Each stops within five seconds and is off for people who ask for less motion. */
+export const LINK_ANIMATIONS = ["wiggle", "pop", "pulse", "bounce", "glow", "shimmer", "tilt", "flash"] as const;
+
+/** Icons a link can show instead of a thumbnail (drawn in components/profile/link-icons.tsx). */
+export const LINK_ICONS = [
+  "globe", "store", "calendar", "ticket", "mail", "phone", "map-pin", "book", "file", "download", "camera", "image",
+  "video", "music", "mic", "heart", "star", "gift", "briefcase", "graduation-cap", "utensils", "coffee", "dumbbell", "users",
+] as const;
+export type LinkIcon = (typeof LINK_ICONS)[number];
+
+export const LINK_LOCKS = ["code", "password", "birthdate", "sensitive"] as const;
+export type LinkLock = (typeof LINK_LOCKS)[number];
+export const LOCK_AGES = ["13", "16", "18", "21"] as const;
+
+export const MAX_LINK_RULES = 10;
+
+export const RULE_DEVICES = { mobile: "Phone", tablet: "Tablet", desktop: "Computer" } as const;
+/** Where a visitor came from, by the referring site's host. */
+export const RULE_PLATFORMS = {
+  instagram: { label: "Instagram", hosts: ["instagram.com"] },
+  tiktok: { label: "TikTok", hosts: ["tiktok.com"] },
+  facebook: { label: "Facebook", hosts: ["facebook.com", "fb.com", "fb.me"] },
+  youtube: { label: "YouTube", hosts: ["youtube.com", "youtu.be"] },
+  x: { label: "X", hosts: ["x.com", "twitter.com", "t.co"] },
+  linkedin: { label: "LinkedIn", hosts: ["linkedin.com", "lnkd.in"] },
+  pinterest: { label: "Pinterest", hosts: ["pinterest.com", "pin.it"] },
+  reddit: { label: "Reddit", hosts: ["reddit.com"] },
+  threads: { label: "Threads", hosts: ["threads.net", "threads.com"] },
+  snapchat: { label: "Snapchat", hosts: ["snapchat.com"] },
+} as const;
+export const RULE_LANGUAGES = {
+  ar: "Arabic", zh: "Chinese", cs: "Czech", da: "Danish", nl: "Dutch", en: "English", fi: "Finnish", fr: "French", de: "German",
+  el: "Greek", he: "Hebrew", hi: "Hindi", id: "Indonesian", it: "Italian", ja: "Japanese", ko: "Korean", no: "Norwegian", pl: "Polish",
+  pt: "Portuguese", ro: "Romanian", ru: "Russian", es: "Spanish", sv: "Swedish", th: "Thai", tr: "Turkish", uk: "Ukrainian", vi: "Vietnamese",
+} as const;
+
+export const RULE_VALUES: Record<"platform" | "device" | "language", readonly string[]> = {
+  platform: Object.keys(RULE_PLATFORMS),
+  device: Object.keys(RULE_DEVICES),
+  language: Object.keys(RULE_LANGUAGES),
+};
+
+/** `values` holds ids joined by commas, so a rule is a record of strings like the rest of a form. */
+export const ruleValues = (values: string) => values.split(",").filter(Boolean);
+
+const blank = (v: string) => (v ? v : undefined);
+
+export const linkRuleSchema = z
+  .object({
+    on: z.enum(["platform", "device", "language"]),
+    op: z.enum(["is", "is_not"]),
+    values: z.string().max(400),
+    then: z.enum(["hide", "change"]),
+    title: z.string().trim().max(100, "Use at most 100 characters"),
+    url: z.string().trim().max(2048, "URL is too long"),
+  })
+  .strict()
+  .transform((rule, ctx) => {
+    const values = [...new Set(ruleValues(rule.values))];
+    if (values.length === 0) ctx.addIssue({ code: "custom", path: ["values"], message: "Choose at least one" });
+    if (values.some((v) => !RULE_VALUES[rule.on].includes(v))) ctx.addIssue({ code: "custom", path: ["values"], message: "This choice isn't supported" });
+    const base = { ...rule, values: values.join(",") };
+    if (rule.then === "hide") return { ...base, title: "", url: "" };
+    if (!rule.title && !rule.url) ctx.addIssue({ code: "custom", path: ["title"], message: "Add another title, another address or both" });
+    const url = rule.url ? parseLinkUrl(rule.url) : null;
+    if (rule.url && !url) ctx.addIssue({ code: "custom", path: ["url"], message: "Enter a valid http(s) address, like example.com" });
+    return { ...base, url: url?.toString() ?? "" };
+  });
+export type LinkRule = z.output<typeof linkRuleSchema>;
+
+const option = <const T extends readonly string[]>(values: T, message?: string) =>
+  z
+    .union([z.literal(""), z.literal("none"), z.enum(values, message)])
+    .transform((v) => (v && v !== "none" ? (v as T[number]) : undefined))
+    .optional();
+
+/** A moment in UTC, to the minute or finer, as `Date.toISOString` writes it. */
+const moment = z
+  .union([z.literal(""), z.iso.datetime("Choose a date and time")])
+  .transform((v) => (v ? new Date(v).toISOString() : undefined))
+  .optional();
+
+export const linkOptionFields = {
+  thumbnail: z
+    .string()
+    .refine((v) => !v || isMediaUrl(v), "Choose or upload an image")
+    .transform(blank)
+    .optional(),
+  icon: option(LINK_ICONS),
+  layout: z
+    .union([z.literal(""), z.enum(["classic", "featured"])])
+    .transform((v) => (v === "featured" ? v : undefined))
+    .optional(),
+  animation: option(LINK_ANIMATIONS),
+  showAt: moment,
+  hideAt: moment,
+  priority: option(["redirect"]),
+  lock: option(LINK_LOCKS),
+  /** The code or password to type. Shared with visitors by the owner, so it is a gate, not an account credential. */
+  lockSecret: z.string().max(64, "Use at most 64 characters").transform(blank).optional(),
+  lockAge: option(LOCK_AGES, "Choose an age"),
+  lockNote: z.string().trim().max(200, "Use at most 200 characters").transform(blank).optional(),
+  /** The collection block this link belongs to. */
+  collection: z.union([z.literal(""), z.uuid()]).transform(blank).optional(),
+  rules: z
+    .array(linkRuleSchema)
+    .max(MAX_LINK_RULES, `Use at most ${MAX_LINK_RULES} rules`)
+    .transform((v) => (v.length ? v : undefined))
+    .optional(),
+};
+
+export const LINK_OPTION_KEYS = Object.keys(linkOptionFields) as (keyof typeof linkOptionFields)[];
+
+type LinkOptions = { [K in keyof typeof linkOptionFields]?: z.output<(typeof linkOptionFields)[K]> };
+
+/** Rules across fields: a window that can open, and everything a lock needs. */
+export function linkOptionRules(c: LinkOptions, ctx: z.RefinementCtx) {
+  const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+  if (c.showAt && c.hideAt && c.hideAt <= c.showAt) issue("hideAt", "Hide the link after it's shown");
+  if (c.lock === "code" && !/^\d{6,8}$/.test(c.lockSecret ?? "")) issue("lockSecret", "Enter a code of 6 to 8 digits");
+  if (c.lock === "password" && (c.lockSecret ?? "").trim().length < 8) issue("lockSecret", "Enter at least 8 characters");
+  if (c.lock === "birthdate" && !c.lockAge) issue("lockAge", "Choose an age");
+  if (c.lock && c.priority) issue("priority", "A locked link can't receive all visitors. Remove the lock or the priority.");
+}

@@ -107,7 +107,8 @@ export async function getOwnedProfile(ownerId: string, profileId: string) {
   if (!row) throw new AppError("Profile not found", "NOT_FOUND");
   const { doc: draft } = readDocument(row.draft, row.label);
   const protectedBlocks = assessStoredBlocks((row.draft as { blocks?: unknown } | null)?.blocks, undefined).protectedCount;
-  const { status, reasons } = assessStoredTheme((row.draft as { theme?: unknown } | null)?.theme);
+  const incomplete = readIncomplete(row.draft);
+  const appearance = appearanceOf(assessStoredTheme((row.draft as { theme?: unknown } | null)?.theme), row.draft, row.published);
   return {
     id: row.id,
     handle: row.handle,
@@ -131,13 +132,14 @@ export async function getOwnedProfile(ownerId: string, profileId: string) {
      * The unfinished draft the owner saved, if any: the editor opens it in
      * place of `draft`, and the profile can't be published until it validates.
      */
-    incomplete: readIncomplete(row.draft),
+    incomplete,
     /**
      * Whether the appearance editor can change the stored draft theme:
      * `editable`, `locked` (valid but not round-trippable) or `invalid`
      * (unreadable; `draft.theme` is then the default and publishing is blocked).
+     * An unfinished draft with its own theme opens with that one, not the published one.
      */
-    appearance: { status, reasons },
+    appearance: { ...appearance, published: appearance.published && !incomplete?.theme },
     hasUnpublishedChanges: hasUnpublishedChanges(row),
   };
 }
@@ -413,13 +415,22 @@ function storedDocument(storedDraft: unknown): MergedDraft {
  */
 function assertPublishable(m: MergedDraft, published: unknown) {
   if (m.theme.status === "invalid") throw new AppError(THEME_UNREADABLE_MESSAGE, "VALIDATION");
-  // Compared as stored JSON, so a cleared optional key (`title: undefined`) matches its absence.
-  if (published && isDeepStrictEqual(JSON.parse(JSON.stringify(m.write.theme ?? null)), asObject(published).theme ?? null)) return;
+  if (isPublishedTheme(m.write, published)) return;
   const issues = themeContrastIssues(m.theme.theme);
   if (issues.length) throw new AppError(CONTRAST_MESSAGE, "VALIDATION", contrastFieldErrors(issues));
 }
 
-const appearanceOf = (t: StoredTheme) => ({ status: t.status, reasons: t.reasons });
+/** Whether a draft's theme is the published one. Compared as stored JSON, so a cleared optional key (`title: undefined`) matches its absence. */
+function isPublishedTheme(draft: unknown, published: unknown) {
+  return Boolean(published) && isDeepStrictEqual(JSON.parse(JSON.stringify(asObject(draft).theme ?? null)), asObject(published).theme ?? null);
+}
+
+/** What the appearance editor needs to know of a stored draft theme; `published` exempts it from the contrast check while it isn't changed. */
+const appearanceOf = (t: StoredTheme, draft: unknown, published: unknown) => ({
+  status: t.status,
+  reasons: t.reasons,
+  published: isPublishedTheme(draft, published),
+});
 
 /**
  * Uploaded images in the parts a patch touches must be the owner's, of the
@@ -473,7 +484,7 @@ export async function saveDraft(ownerId: string, profileId: string, input: unkno
       return { revision, savedAt, needsAttention: incomplete.issues };
     }
     await store(merged.write);
-    return { revision, savedAt, blocks: merged.doc.blocks, theme: merged.doc.theme, appearance: appearanceOf(merged.theme), needsAttention: null };
+    return { revision, savedAt, blocks: merged.doc.blocks, theme: merged.doc.theme, appearance: appearanceOf(merged.theme, merged.write, row.published), needsAttention: null };
   });
 }
 
@@ -519,7 +530,7 @@ export async function publishProfile(ownerId: string, profileId: string, input: 
         publishedAt: now,
       })
       .where(eq(profiles.id, row.id));
-    return { id: row.id, handle: row.handle, revision, publishedAt: now, blocks: doc.blocks, theme: doc.theme, appearance: appearanceOf(theme) };
+    return { id: row.id, handle: row.handle, revision, publishedAt: now, blocks: doc.blocks, theme: doc.theme, appearance: appearanceOf(theme, write, write) };
   });
 }
 

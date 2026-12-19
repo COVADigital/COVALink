@@ -1,7 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveHandleParam } from "@/features/profiles/handle";
-import { isProfileLive } from "@/features/profiles/live-check";
+import { checkLiveProfile } from "@/features/profiles/live-check";
 
 /**
  * Runs before rendering, the only point where an HTTP status can still be
@@ -13,6 +13,8 @@ import { isProfileLive } from "@/features/profiles/live-check";
  * 2. Public profiles (`/{segment}`): canonical redirects (308) and real 404s.
  *    Malformed handles are rejected without I/O; valid ones get one fast
  *    indexed existence lookup, as Next.js recommends for request-time 404s.
+ *    A prioritized link answers with a redirect to it (307), which depends on
+ *    the visitor and the time, so it must not be cached.
  *    The page repeats the live check and renders only published content.
  */
 export async function proxy(request: NextRequest) {
@@ -48,8 +50,10 @@ async function publicProfileGate(request: NextRequest) {
   if (APP_SEGMENTS.has(segment)) return NextResponse.next();
   const resolved = resolveHandleParam(segment);
   if (resolved.kind === "redirect") return NextResponse.redirect(new URL(`/${resolved.handle}`, request.url), 308);
-  if (resolved.kind === "not_found" || !(await isProfileLive(resolved.handle))) return notFound(request);
-  return NextResponse.next();
+  const live = resolved.kind === "not_found" ? null : await checkLiveProfile(resolved.handle, request.headers);
+  if (!live) return notFound(request);
+  if (!live.redirect) return NextResponse.next();
+  return NextResponse.redirect(new URL(live.redirect, request.url), { status: 307, headers: { "cache-control": "no-store" } });
 }
 
 function notFound(request: NextRequest) {

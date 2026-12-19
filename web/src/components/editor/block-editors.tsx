@@ -27,12 +27,13 @@ export interface BlockEditorProps {
   errors: Record<string, string | undefined>;
   onChange: (field: string, value: string) => void;
   onBlur: (field: string) => void;
-  /** Social rows: add, remove, move with the buttons, and edit a row's field. */
+  /** Social rows: add, remove, move, edit a row's field, and show or hide it. */
   socialRows: {
-    add: () => void;
+    add: (platform?: string) => void;
     remove: (index: number) => void;
-    move: (from: number, to: number, via: "up" | "down") => void;
+    move: (from: number, to: number, via: "up" | "down" | "drag") => void;
     change: (index: number, field: "platform" | "url", value: string) => void;
+    show: (index: number, on: boolean) => void;
   };
   /** The owner's image library (for image blocks); null when it isn't available. */
   media: { library: MediaLibraryState; selectedInEditor: readonly string[] } | null;
@@ -71,6 +72,7 @@ export const FIRST_FIELD: Record<EditableBlockType, string> = {
   video: "url",
   music: "url",
   subscribe: "title",
+  collection: "title",
 };
 
 function TextArea({
@@ -144,35 +146,6 @@ const ALIGN_OPTIONS: [string, string][] = [
   ["left", "Left"],
   ["center", "Center"],
 ];
-
-function LinkEditor(props: BlockEditorProps) {
-  const { item, errors, onChange, onBlur } = props;
-  return (
-    <>
-      <FormField
-        id={blockFieldId(item.id, "title")}
-        label="Title"
-        value={item.values.title ?? ""}
-        error={errors.title}
-        onChange={(e) => onChange("title", e.target.value)}
-        onBlur={() => onBlur("title")}
-      />
-      <FormField
-        id={blockFieldId(item.id, "url")}
-        label="Web address"
-        type="url"
-        inputMode="url"
-        placeholder="example.com"
-        hint="http:// or https://. Without a scheme, https:// is added."
-        value={item.values.url ?? ""}
-        error={errors.url}
-        onChange={(e) => onChange("url", e.target.value)}
-        onBlur={() => onBlur("url")}
-      />
-      <TextArea {...props} field="description" label="Description (optional)" rows={2} />
-    </>
-  );
-}
 
 function HeadingEditor(props: BlockEditorProps) {
   const { item, errors, onChange, onBlur } = props;
@@ -280,7 +253,8 @@ function SocialEditor({ item, errors, onChange, onBlur, socialRows: rows }: Bloc
                     <span className="text-xs font-medium text-muted-foreground">
                       Link {index + 1} of {list.length}
                     </span>
-                    <div className="flex gap-0.5">
+                    <div className="flex items-center gap-0.5">
+                      <Switch checked={!row.hidden} aria-label={`Show ${name} on page`} onCheckedChange={(on) => rows.show(index, on)} className="mx-3" />
                       <Button
                         id={rowControlId(item.id, index, "up")}
                         type="button"
@@ -364,7 +338,7 @@ function SocialEditor({ item, errors, onChange, onBlur, socialRows: rows }: Bloc
             className={TOUCH_TARGET}
             disabled={list.length >= MAX_SOCIAL_ITEMS}
             aria-invalid={listError ? true : undefined}
-            onClick={rows.add}
+            onClick={() => rows.add()}
           >
             <Plus aria-hidden="true" />
             Add social link
@@ -560,8 +534,8 @@ function SubscribeEditor(props: BlockEditorProps) {
   );
 }
 
-export const BLOCK_EDITORS: Record<EditableBlockType, ComponentType<BlockEditorProps>> = {
-  link: LinkEditor,
+/** Links have their own screens, and a collection is edited in the list. */
+export const BLOCK_EDITORS: Record<Exclude<EditableBlockType, "link" | "collection">, ComponentType<BlockEditorProps>> = {
   heading: HeadingEditor,
   text: TextEditor,
   divider: DividerEditor,

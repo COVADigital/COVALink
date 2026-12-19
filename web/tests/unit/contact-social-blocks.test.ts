@@ -221,7 +221,7 @@ describe("contact, social and spacer block schemas", () => {
 describe("stored v1 → v2 compatibility", () => {
   const v1 = (type: string, config: object, extra: object = {}) => ({ id: ID(5), type, version: 1, visible: true, config, ...extra });
 
-  it("reads valid v1 blocks as v2, unchanged", () => {
+  it("reads valid v1 blocks as the current version, unchanged", () => {
     const cases: [string, object][] = [
       ["social", { items: [{ platform: "github", url: "https://github.com/ana" }], style: "pill" }],
       ["email", { label: "Write", email: "a@example.com", subject: "Hello" }],
@@ -231,7 +231,7 @@ describe("stored v1 → v2 compatibility", () => {
     for (const [type, config] of cases) {
       const r = parseBlock(v1(type, config));
       expect(r.success, type).toBe(true);
-      if (r.success) expect(r.block).toMatchObject({ type, version: 2, config });
+      if (r.success) expect(r.block).toMatchObject({ type, version: type === "social" ? 3 : 2, config });
     }
     const spacer = parseBlock(v1("spacer", { size: "sm" }));
     expect(spacer.success && spacer.block.version).toBe(1);
@@ -426,7 +426,7 @@ describe("shared rendering", () => {
     return { ...d, theme: { ...d.theme, social: { style: social } }, settings: { ...d.settings, openLinksInNewTab: newTab }, blocks };
   };
   const render = (mode: "public" | "preview", newTab = false, social: "icon" | "pill" = "icon") =>
-    renderToStaticMarkup(createElement(ProfileView, { document: doc(newTab, social), verified: false, mode, clickTrackingProfileId: PROFILE }));
+    renderToStaticMarkup(createElement(ProfileView, { document: doc(newTab, social), verified: false, mode, clickTrackingProfileId: PROFILE, now: Date.now() }));
 
   it("routes public social items through /go by stored index; the preview links directly in a new tab", () => {
     const pub = render("public");
@@ -439,6 +439,16 @@ describe("shared rendering", () => {
     // Hidden blocks render nowhere.
     expect(pub + preview).not.toContain("x.com/hidden");
     expect(pub).not.toContain(ID(6));
+  });
+
+  it("leaves out an icon that is turned off, keeps the others' click addresses", () => {
+    const items = [{ platform: "github", url: "https://github.com/ana", hidden: true as const }, { platform: "x", url: "https://x.com/ana" }];
+    const block = parseBlock({ id: ID(1), type: "social", version: 3, visible: true, config: { items, style: "inherit" } });
+    if (!block.success) throw new Error("unreadable");
+    expect(toBlockInput(toEditorItems([block.block]))[0]).toMatchObject({ config: { items } });
+    const html = renderToStaticMarkup(createElement(ProfileView, { document: { ...doc(), blocks: [block.block] }, verified: false, mode: "public", clickTrackingProfileId: PROFILE, now: 0 }));
+    expect(html).not.toContain("github");
+    expect(html).toContain(`/go/${PROFILE}/${ID(1)}/1`);
   });
 
   it("uses the theme's social style for inherit, and shows names only for pills", () => {

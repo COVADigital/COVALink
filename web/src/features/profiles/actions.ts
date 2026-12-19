@@ -22,7 +22,9 @@ async function run<T>(name: string, fn: (userId: string) => Promise<T>): Promise
     if (err instanceof AppError) {
       return { ok: false, error: err.message, fieldErrors: err.fieldErrors, blockErrors: err.blockErrors, code: err.code };
     }
-    logger.error({ err, action: name, userId: user.id }, "Server action failed");
+    // Only names and codes: a failed query's message holds the whole profile, lock passwords and locked addresses included.
+    const { name: kind = "unknown", cause } = (err ?? {}) as { name?: string; cause?: { code?: unknown } };
+    logger.error({ err: kind, code: cause?.code, action: name, userId: user.id }, "Server action failed");
     return { ok: false, error: "Something went wrong. Please try again." };
   }
 }

@@ -1,5 +1,5 @@
 import type { ViewBlock } from "@/components/profile/blocks";
-import type { Block } from "@/features/blocks/block";
+import type { Archived, Block } from "@/features/blocks/block";
 import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, isEditableBlockType, type EditableBlockType } from "@/features/blocks/definitions";
 import { issueField, type BlockInput } from "@/features/blocks/input";
 import { getSocialPlatform } from "@/features/blocks/social-platforms";
@@ -16,13 +16,19 @@ import { contactDisplayName } from "@/features/blocks/vcard";
  */
 
 export type FieldValues = Record<string, string>;
-export type SocialRow = { key: string; platform: string; url: string };
+export type SocialRow = { key: string; platform: string; url: string; hidden?: true };
+/** One rule of a link, as form strings. */
+export type RuleInput = Record<"on" | "op" | "values" | "then" | "title" | "url", string>;
 export type EditableItem = {
   id: string;
   type: EditableBlockType;
   visible: boolean;
+  /** Set aside: kept with the draft, off the page and out of the list. */
+  archived?: Archived;
   values: FieldValues;
   rows?: SocialRow[];
+  /** A link's rules, in the order they are tried. */
+  rules?: RuleInput[];
 };
 
 export type ItemValidation = { ok: true; block: Block } | { ok: false; fields: Record<string, string[]>; message?: string };
@@ -47,17 +53,23 @@ function toValues(config: object): FieldValues {
   return out;
 }
 
-const toRows = (items: readonly { platform: string; url: string }[]): SocialRow[] =>
-  items.map((i) => ({ key: newBlockId(), platform: i.platform, url: i.url }));
+const toRows = (items: readonly Omit<SocialRow, "key">[]): SocialRow[] =>
+  items.map((i) => ({ key: newBlockId(), platform: i.platform, url: i.url, ...(i.hidden && { hidden: i.hidden }) }));
 
 function initialRows(type: EditableBlockType, config: object): SocialRow[] | undefined {
   if (type !== "social") return undefined;
   const items = (config as { items?: unknown }).items;
-  return Array.isArray(items) ? toRows(items as { platform: string; url: string }[]) : [];
+  return Array.isArray(items) ? toRows(items as Omit<SocialRow, "key">[]) : [];
+}
+
+function initialRules(type: EditableBlockType, config: object): RuleInput[] | undefined {
+  if (type !== "link") return undefined;
+  const { rules } = config as { rules?: unknown };
+  return Array.isArray(rules) ? rules.map((r: RuleInput) => ({ ...r })) : [];
 }
 
 /** A stored block, or one an unfinished draft kept as the editor sent it. */
-export type LoadedBlock = { id: string; type: string; version?: number; visible: boolean; config: object };
+export type LoadedBlock = { id: string; type: string; version?: number; visible: boolean; archived?: Archived; config: object };
 /** Uploaded images and their sizes, for image blocks kept without them. */
 export type ImageSizes = readonly { url: string; width: number; height: number }[];
 
@@ -75,12 +87,14 @@ export function toEditorItems(blocks: readonly LoadedBlock[], sizes?: ImageSizes
         id: b.id,
         type: b.type,
         visible: b.visible,
+        ...(b.archived ? { archived: b.archived } : {}),
         values: {
           ...toValues(BLOCK_DEFINITIONS[b.type].defaults()),
           ...toValues(b.config),
           ...(size ? { width: String(size.width), height: String(size.height) } : {}),
         },
         ...(b.type === "social" ? { rows: initialRows(b.type, b.config) } : {}),
+        ...(b.type === "link" ? { rules: initialRules(b.type, b.config) } : {}),
       },
     ];
   });
@@ -89,12 +103,21 @@ export function toEditorItems(blocks: readonly LoadedBlock[], sizes?: ImageSizes
 export function createItem(type: EditableBlockType): EditableItem {
   const defaults = BLOCK_DEFINITIONS[type].defaults();
   const rows = initialRows(type, defaults);
-  return { id: newBlockId(), type, visible: true, values: toValues(defaults), ...(rows ? { rows } : {}) };
+  const rules = initialRules(type, defaults);
+  return { id: newBlockId(), type, visible: true, values: toValues(defaults), ...(rows ? { rows } : {}), ...(rules ? { rules } : {}) };
 }
 
 export function duplicateItem(item: EditableItem): EditableItem {
-  return { ...item, id: newBlockId(), values: { ...item.values }, ...(item.rows ? { rows: toRows(item.rows) } : {}) };
+  // Only one link at a time is animated or takes all visitors, so a copy isn't.
+  const values = { ...item.values, ...(item.type === "link" ? { animation: "none", priority: "none" } : {}) };
+  return { ...item, id: newBlockId(), values, ...(item.rows ? { rows: toRows(item.rows) } : {}) };
 }
+
+/** Archives a block, remembering whether its owner had hidden it: saving turns `visible` off. */
+export const setAside = (item: EditableItem): EditableItem => ({ ...item, archived: item.visible ? true : "hidden" });
+
+/** Takes a block out of the archive, shown or hidden as it was before. */
+export const putBack = (item: EditableItem): EditableItem => ({ ...item, archived: undefined, visible: item.archived !== "hidden" });
 
 /** A new, empty social row (the first registry platform, no address). */
 export function newSocialRow(): SocialRow {
@@ -111,7 +134,8 @@ export function itemConfig(item: EditableItem): Record<string, unknown> {
     const { src = "", alt = "", decorative, caption = "", href = "", aspect = "auto" } = item.values;
     return { src, alt, decorative: decorative === "true", caption, href, aspect };
   }
-  return item.rows ? { ...item.values, items: item.rows.map(({ platform, url }) => ({ platform, url })) } : item.values;
+  if (item.type === "link") return { ...item.values, rules: item.rules ?? [] };
+  return item.rows ? { ...item.values, items: item.rows.map(({ platform, url, hidden }) => ({ platform, url, ...(hidden && { hidden }) })) } : item.values;
 }
 
 const issueFields = (issues: readonly { path: readonly PropertyKey[]; message: string }[]) => {
@@ -146,18 +170,19 @@ export function validateItem(item: EditableItem): ItemValidation {
     if (!sized.success) return { ok: false, fields: { src: ["Choose or upload an image"] } };
     config = sized.data;
   }
-  return { ok: true, block: { id: item.id, type: item.type, version: def.version, visible: item.visible, config } as Block };
+  return { ok: true, block: { id: item.id, type: item.type, version: def.version, visible: item.visible, ...(item.archived ? { archived: item.archived } : {}), config } as Block };
 }
 
 export function toBlockInput(items: readonly EditableItem[]): BlockInput[] {
-  return items.map((i) => ({ id: i.id, type: i.type, visible: i.visible, config: itemConfig(i) }));
+  return items.map((i) => ({ id: i.id, type: i.type, visible: i.visible, ...(i.archived ? { archived: i.archived } : {}), config: itemConfig(i) }));
 }
 
-/** Blocks for the shared preview renderer: invalid blocks become placeholders. */
+/** Blocks for the shared preview renderer: invalid blocks become placeholders; archived ones are left out. */
 export function toViewBlocks(items: readonly EditableItem[]): ViewBlock[] {
-  return items.map((i): ViewBlock => {
+  return items.flatMap((i): ViewBlock[] => {
+    if (i.archived) return [];
     const v = validateItem(i);
-    return v.ok ? v.block : { id: i.id, type: i.type, visible: i.visible, incomplete: true };
+    return [v.ok ? v.block : { id: i.id, type: i.type, visible: i.visible, incomplete: true, collection: i.values.collection || undefined }];
   });
 }
 
@@ -196,13 +221,25 @@ export function itemLabel(item: EditableItem): string {
       return pick(item.values.title, "Untitled music player");
     case "subscribe":
       return pick(item.values.title, "Subscribe form");
+    case "collection":
+      return pick(item.values.title, "Untitled collection");
   }
 }
 
 export const SPACER_SIZES: Record<string, string> = { xs: "extra small", sm: "small", md: "medium", lg: "large", xl: "extra large" };
 
-/** Uploaded images chosen in image blocks (saved or not); the library won't delete them. */
-export const imageSources = (items: readonly EditableItem[]) => items.flatMap((i) => (i.type === "image" && i.values.src ? [i.values.src] : []));
+/** Uploaded images chosen in image blocks and as link thumbnails (saved or not); the library won't delete them. */
+export const imageSources = (items: readonly EditableItem[]) =>
+  items.flatMap((i) => {
+    const src = i.type === "image" ? i.values.src : i.type === "link" ? i.values.thumbnail : "";
+    return src ? [src] : [];
+  });
+
+/** The collection a block is shown in, or "" at the top level (also when its collection is gone). */
+export function collectionOf(item: EditableItem, items: readonly EditableItem[]): string {
+  const id = item.type === "link" ? item.values.collection : "";
+  return id && items.some((i) => i.id === id && i.type === "collection" && !i.archived) ? id : "";
+}
 
 /** Short platform name of a social row, for control labels and announcements. */
 export const rowLabel = (row: SocialRow) => getSocialPlatform(row.platform)?.label ?? "link";

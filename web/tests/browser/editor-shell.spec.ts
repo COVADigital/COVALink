@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import type { Browser, Locator, Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import type { Browser, Page } from "@playwright/test";
+import { addBlock, chooseFromRow, expect, openBlock, openWorkspaceMenu, showBlocks, test } from "./fixtures";
 
 /**
- * The focused profile editor shell: Profile/Content/Design sections,
+ * The focused profile editor shell: Content/Header/Design/Settings sections,
  * desktop/tablet/phone layouts, 720 CSS px reflow, reduced motion, linked
  * editor/preview selection, the row controls (visibility, ⋯ menu, keyboard
  * moves), save failure and recovery, leaving through a menu link with unsaved
@@ -60,13 +60,11 @@ const labels = (page: Page) => page.getByTestId("block-list").filter({ visible: 
 const preview = (page: Page) => page.getByTestId("profile-preview").filter({ visible: true });
 const status = (page: Page) => page.getByTestId("editor-status").filter({ visible: true });
 const topStatus = (page: Page) => page.getByTestId("profile-status").filter({ visible: true });
-const addButton = (page: Page, name: string) => page.getByRole("group", { name: "Add block" }).getByRole("button", { name, exact: true });
 
 async function addLink(page: Page, title: string, url: string) {
-  await addButton(page, "Link").click();
-  const c = cards(page).last();
-  await c.getByLabel("Title", { exact: true }).fill(title);
-  await c.getByLabel("Web address").fill(url);
+  const details = await addBlock(page, "link");
+  await details.getByLabel("Title", { exact: true }).fill(title);
+  await details.getByLabel("Web address").fill(url);
 }
 
 /** WCAG 2.2 A/AA axe violations on the visible page (the theme-rendered preview has its own contrast tests). */
@@ -86,9 +84,9 @@ async function smallTargets(page: Page, min: number) {
       .filter((e) => e.offsetParent !== null && !e.closest("[data-testid=profile-preview]") && !e.closest(".sr-only"))
       .map((e) => {
         const r = e.getBoundingClientRect();
-        if (e.getAttribute("role") !== "switch") return { e, r };
-        // A switch's hit area includes its ::after extension.
+        // The hit area includes a ::after that extends it.
         const a = getComputedStyle(e, "::after");
+        if (a.content === "none" || a.display === "none" || a.position !== "absolute") return { e, r };
         const grow = (v: string) => Math.max(0, -parseFloat(v) || 0);
         return { e, r: { width: r.width + grow(a.left) + grow(a.right), height: r.height + grow(a.top) + grow(a.bottom) } };
       })
@@ -98,15 +96,9 @@ async function smallTargets(page: Page, min: number) {
   }, min);
 }
 
-async function expand(c: Locator) {
-  const toggle = c.getByRole("button", { name: /^Edit / });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  else await toggle.focus(); // selects without collapsing
-}
-
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-test("desktop: focused shell, three sections and save/publish states", async ({ page }) => {
+test("desktop: focused shell, four sections and save/publish states", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/dashboard/profiles");
   await page.locator("#handle").fill(HANDLE);
@@ -117,31 +109,34 @@ test("desktop: focused shell, three sections and save/publish states", async ({ 
   editorUrl = page.url();
   await page.locator("[data-hydrated]").waitFor();
 
-  // The quiet rail marks the section the editor belongs to.
-  const rail = page.getByRole("navigation", { name: "Main" });
-  await expect(rail.getByRole("link", { name: "Profiles" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("button", { name: "Workspace menu" })).toBeHidden();
+  // The menu drawer marks the section the editor belongs to; Escape closes it and returns focus.
+  const menu = await openWorkspaceMenu(page);
+  await expect(menu.getByRole("link", { name: "Profiles" })).toHaveAttribute("aria-current", "page");
+  expect(await axeViolations(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Workspace menu" })).toBeFocused();
 
-  await expect(page.getByRole("tablist", { name: "Editor sections" }).getByRole("tab")).toHaveText(["Profile", "Content", "Design"]);
+  await expect(page.getByRole("tablist", { name: "Editor sections" }).getByRole("tab")).toHaveText(["Content", "Header", "Design", "Settings"]);
   await expect(page.getByRole("tab", { name: "Content" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#header-form #displayName")).toBeHidden(); // identity lives in Profile
+  await expect(page.locator("#header-form #displayName")).toBeHidden(); // identity lives in Header
   await expect(topStatus(page)).toHaveText("Not published");
   await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled();
 
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#header-form #bio").fill("Pots, mostly.");
   await expect(topStatus(page)).toHaveText("Unsaved changes");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(status(page)).toHaveText("Draft saved.");
   await expect(topStatus(page)).toHaveText("Not published");
 
-  // Invalid header input switches to Profile, focuses the field and keeps Publish from running.
+  // Invalid header input switches to Header, focuses the field and keeps Publish from running.
   await page.getByRole("tab", { name: "Content" }).click();
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#header-form #displayName").fill("");
   await page.getByRole("tab", { name: "Design" }).click();
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByRole("tab", { name: /Profile/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: /Header/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#header-form #displayName")).toBeFocused();
   await expect(topStatus(page)).toHaveText("Needs attention");
   await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeEnabled(); // an unfinished draft can still be saved
@@ -169,10 +164,22 @@ test("linked selection, row visibility and the ⋯ menu", async ({ page }) => {
   const marked = preview(page).locator(".pp-block[data-editor-selected]");
   await expect(marked).toHaveCount(1);
   await expect(marked).toContainText("Market");
-  await expand(card(page, "Shop"));
+  const shopDetails = await openBlock(page, card(page, "Shop"));
+  await expect(shopDetails.getByRole("button", { name: "Back to your content" })).toBeFocused();
   await expect(marked).toContainText("Shop");
-  await expect(card(page, "Shop")).toHaveAttribute("data-selected", "true");
-  await expect(card(page, "Shop").getByText("Editing", { exact: true })).toBeVisible(); // not colour alone
+  // Its tabs switch without taking focus away.
+  for (const name of ["Power-ups", "Insights", "Details"]) {
+    const choose = shopDetails.getByRole("button", { name, exact: true });
+    await choose.click();
+    await expect(choose).toBeFocused();
+    await expect(choose).toHaveAttribute("aria-pressed", "true");
+    expect(await axeViolations(page), name).toEqual([]);
+    expect(await smallTargets(page, 32), name).toEqual([]);
+  }
+  // Back returns to the row, which stays selected.
+  await showBlocks(page);
+  await expect(card(page, "Shop").getByRole("button", { name: /^Edit / })).toBeFocused();
+  await expect(card(page, "Shop")).toHaveAttribute("aria-current", "true");
 
   // Focus alone selects (keyboard users get the same link).
   await card(page, "Classes").getByRole("button", { name: /^Edit / }).focus();
@@ -182,13 +189,12 @@ test("linked selection, row visibility and the ⋯ menu", async ({ page }) => {
   await card(page, "Market").getByRole("switch", { name: "Show “Market” on page" }).click();
   await expect(card(page, "Market").getByTestId("block-hidden-badge")).toHaveText("Hidden");
   await expect(preview(page).locator(".pp-block")).toHaveCount(2);
-  await expect(page.getByRole("complementary", { name: "Preview" })).toContainText("1 hidden block not shown");
+  await expect(page.getByRole("complementary", { name: "Preview" })).toContainText("1 block not shown");
 
   // ⋯ menu moves are announced; focus returns to the moved row's trigger.
   const trigger = card(page, "Market").getByRole("button", { name: "More actions for “Market”" });
-  await trigger.click();
-  await page.getByRole("menuitem", { name: "Move to top" }).click();
-  expect(await labels(page)).toEqual(["Market", "Shop", "Classes"]);
+  await chooseFromRow(page, card(page, "Market"), "Move", "Move to top");
+  await expect.poll(() => labels(page)).toEqual(["Market", "Shop", "Classes"]);
   await expect(page.getByTestId("blocks-announcer").filter({ visible: true })).toHaveText("Moved “Market” to position 1 of 3.");
   await expect(trigger).toBeFocused();
 
@@ -211,7 +217,7 @@ test("linked selection, row visibility and the ⋯ menu", async ({ page }) => {
 test("a failed save keeps edits, says so, and recovers with Try again", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openEditor(page);
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#header-form #bio").fill("Saved after a network blip");
 
   // Server Actions POST to the page with a Next-Action header; drop them to simulate going offline.
@@ -227,14 +233,13 @@ test("a failed save keeps edits, says so, and recovers with Try again", async ({
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(status(page)).toContainText("Draft saved");
   await page.reload();
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await expect(page.locator("#header-form #bio")).toHaveValue("Saved after a network blip");
 });
 
-test("tablet: no rail, Edit/Preview switch, 44 px targets", async ({ page }) => {
+test("tablet: sections in a row, Edit/Preview switch, 44 px targets", async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 1112 });
   await openEditor(page);
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Workspace menu" })).toBeVisible();
   await expect(preview(page)).toHaveCount(0);
 
@@ -255,7 +260,6 @@ test("720 CSS px reflow approximation gets the tablet layout without loss", asyn
   // Browser zoom shrinks the CSS viewport; the breakpoints are in rem, so the layout follows it.
   await page.setViewportSize({ width: 720, height: 450 });
   await openEditor(page);
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
   await expect(page.getByRole("group", { name: "View" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save draft" })).toBeVisible();
   await expect(page.getByRole("button", { name: "More profile actions" })).toBeVisible();
@@ -264,12 +268,12 @@ test("720 CSS px reflow approximation gets the tablet layout without loss", asyn
   expect(await axeViolations(page)).toEqual([]);
 });
 
-test("reduced motion: no spinner rotation or chevron transition", async ({ page }) => {
+test("reduced motion: no spinner rotation, and the menu drawer doesn't slide", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await openEditor(page);
-  const chevron = card(page, "Shop").locator("svg.lucide-chevron-down");
-  expect(await chevron.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+  expect(await (await openWorkspaceMenu(page)).evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  await page.keyboard.press("Escape");
   // The saving spinner keeps still; hold the save so the spinner is on screen.
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
@@ -277,7 +281,7 @@ test("reduced motion: no spinner rotation or chevron transition", async ({ page 
     if (route.request().method() === "POST" && route.request().headers()["next-action"]) await held;
     await route.continue();
   });
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#header-form #bio").fill("Saved with reduced motion");
   await page.getByRole("button", { name: "Save draft" }).click();
   const spinner = page.getByTestId("profile-status").filter({ visible: true }).locator("svg");
@@ -291,7 +295,7 @@ test("reduced motion: no spinner rotation or chevron transition", async ({ page 
 test("leaving through a link in a menu asks first, then still navigates", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openEditor(page);
-  await page.getByRole("tab", { name: "Profile" }).click();
+  await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#header-form #bio").fill("Unsaved before the menu link");
   // The link sits in a menu that closes before the person answers, so it's no longer in the page.
   await page.getByRole("button", { name: "More profile actions" }).click();
@@ -319,15 +323,18 @@ test.describe("phone", () => {
     await bar.getByRole("button", { name: "Edit" }).click();
 
     // Invalid block: on phones the marker is the icon, with its words for screen readers only.
-    await expand(card(page, "Shop"));
-    await card(page, "Shop").getByLabel("Web address").fill("not a url");
+    const address = (await openBlock(page, card(page, "Shop"))).getByLabel("Web address");
+    await address.fill("not a url");
     await bar.getByRole("button", { name: /^Publish/ }).click(); // refused before anything is sent, so nothing is stored
+    await expect(address).toBeFocused();
+    await showBlocks(page);
     const marker = card(page, "Shop").getByText("Needs attention");
     await expect(marker).toHaveClass(/sr-only/);
     await expect(topStatus(page)).toHaveText("Needs attention");
 
     // A focused field alone (hardware keyboard) keeps the bar; a soft keyboard shrinking the viewport hides it.
-    await card(page, "Shop").getByLabel("Web address").focus();
+    await openBlock(page, card(page, "Shop"));
+    await address.focus();
     await expect(bar).toBeVisible();
     const keyboard = (open: boolean) =>
       page.evaluate((open) => {
@@ -354,37 +361,34 @@ test.describe("phone", () => {
 
 test("metadata-only navigation cancels intact and confirmed discard resets on return", async ({ page }) => {
   await openEditor(page);
-  await page.getByRole("tab", { name: "Profile", exact: true }).click();
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
   const name = page.locator("#settings-label");
   const original = await name.inputValue();
   const handle = page.locator("#settings-handle");
   const originalHandle = await handle.inputValue();
   await handle.fill("unsavedhandle");
   await name.fill("Unsaved metadata");
-  await page.getByRole("link", { name: "Back to profiles" }).click();
+  await (await openWorkspaceMenu(page)).getByRole("link", { name: "Profiles" }).click();
   await expect(page.getByRole("alertdialog", { name: "Leave without saving?" })).toBeVisible();
   await page.getByRole("button", { name: "Keep editing", exact: true }).click();
   await expect(name).toHaveValue("Unsaved metadata");
   await expect(handle).toHaveValue("unsavedhandle");
-  await page.getByRole("link", { name: "Back to profiles" }).click();
+  await page.getByRole("dialog", { name: "COVALink" }).getByRole("link", { name: "Profiles" }).click(); // the menu is still open
   await page.getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(page).toHaveURL(/dashboard\/profiles$/);
   await page.goBack();
-  await page.getByRole("tab", { name: "Profile", exact: true }).click();
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
   await expect(name).toHaveValue(original);
   await expect(handle).toHaveValue(originalHandle);
 });
 
-test("integrated editor and preview accessibility and selected collapsed semantics", async ({ page }) => {
+test("integrated editor and preview accessibility and the selected row's semantics", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openEditor(page);
   const row = card(page, "Shop");
   const toggle = row.getByRole("button", { name: /^Edit / });
-  if (await toggle.getAttribute("aria-expanded") === "true") await toggle.click();
   await toggle.focus();
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(row).toHaveAttribute("aria-current", "true");
-  await expect(row).toHaveAccessibleDescription(/Selected block: Shop.*Matching block highlighted/);
   const target = await row.getAttribute("aria-details");
   await expect(page.locator(`[id="${target}"]`)).toContainText("Shop");
   expect(await axeViolations(page, true)).toEqual([]);
@@ -393,10 +397,9 @@ test("integrated editor and preview accessibility and selected collapsed semanti
 test("workspace sign-out asks, restores focus on cancel, and signs out after confirmation", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openEditor(page);
-  await page.getByRole("tab", { name: "Profile", exact: true }).click();
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
   await page.locator("#settings-label").fill("Before sign out");
-  await page.getByRole("button", { name: "Account menu" }).click();
-  const signOut = page.getByRole("menuitem", { name: "Sign out", exact: true });
+  const signOut = (await openWorkspaceMenu(page)).getByRole("button", { name: "Sign out", exact: true });
   await signOut.click();
   await page.getByRole("button", { name: "Keep editing", exact: true }).click();
   await expect(signOut).toBeFocused();
@@ -410,7 +413,7 @@ for (const action of ["Save draft", "Publish changes"] as const) {
   test(`draft fields stay disabled during delayed ${action}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openEditor(page);
-    await page.getByRole("tab", { name: "Profile", exact: true }).click();
+    await page.getByRole("tab", { name: "Header", exact: true }).click();
     await page.locator("#bio").fill(`Delayed ${action}`);
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
@@ -433,7 +436,7 @@ for (const action of ["Save draft", "Publish changes"] as const) {
 test("failed discard and unpublish have recovery; successful unpublish remains visible with draft edits", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openEditor(page);
-  await page.getByRole("tab", { name: "Profile", exact: true }).click();
+  await page.getByRole("tab", { name: "Header", exact: true }).click();
   await page.locator("#bio").fill("Keep these unrelated draft edits");
   const offline = (route: Parameters<Parameters<Page["route"]>[1]>[0]) =>
     route.request().method() === "POST" && route.request().headers()["next-action"] ? route.abort("internetdisconnected") : route.continue();
@@ -465,7 +468,7 @@ test("invalid content keeps Publish blocked, and Save available, through a faile
     await expect(topStatus(page)).toHaveText("Published · up to date");
   }
 
-  await page.getByRole("tab", { name: "Profile", exact: true }).click();
+  await page.getByRole("tab", { name: "Header", exact: true }).click();
   await page.locator("#header-form #displayName").fill("");
   await publish.click();
   await expect(topStatus(page)).toHaveText("Needs attention");

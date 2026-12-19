@@ -251,7 +251,7 @@ describe("shared renderer", () => {
     return { ...base, settings: { ...base.settings, openLinksInNewTab: newTab }, blocks };
   };
   const render = (blocks: Block[], mode: "public" | "preview", newTab = false) =>
-    renderToStaticMarkup(createElement(ProfileView, { document: doc(blocks, newTab), verified: false, mode, clickTrackingProfileId: mode === "public" ? PROFILE : undefined }));
+    renderToStaticMarkup(createElement(ProfileView, { document: doc(blocks, newTab), verified: false, mode, clickTrackingProfileId: mode === "public" ? PROFILE : undefined, now: Date.now() }));
 
   it("renders a figure with a sized, lazy image and no caption or link when there are none", () => {
     const html = render([block(stored())], "public");

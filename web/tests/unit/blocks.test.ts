@@ -73,9 +73,9 @@ describe("link destinations (parseLinkUrl)", () => {
 });
 
 describe("block registry", () => {
-  it("keeps every scaffolded type readable; all thirteen are editable and renderable", () => {
-    expect(Object.keys(BLOCK_DEFINITIONS)).toHaveLength(13);
-    const reviewed = ["link", "heading", "text", "divider", "social", "email", "phone", "contact", "spacer", "image", "video", "music", "subscribe"];
+  it("keeps every scaffolded type readable; all are editable and renderable", () => {
+    expect(Object.keys(BLOCK_DEFINITIONS)).toHaveLength(14);
+    const reviewed = ["link", "heading", "text", "divider", "social", "email", "phone", "contact", "spacer", "image", "video", "music", "subscribe", "collection"];
     expect([...EDITABLE_BLOCK_TYPES]).toEqual(reviewed);
     expect([...RENDERABLE_BLOCK_TYPES]).toEqual(reviewed);
     expect(Object.keys(BLOCK_RENDERERS).sort()).toEqual([...RENDERABLE_BLOCK_TYPES].sort());
@@ -91,12 +91,12 @@ describe("block registry", () => {
 
   it("input schemas reject unknown config keys", () => {
     expect(BLOCK_INPUT_SCHEMAS.heading.safeParse({ text: "Hi", size: "md", align: "inherit", html: "<b>" }).success).toBe(false);
-    expect(BLOCK_INPUT_SCHEMAS.link.safeParse({ title: "x", url: "example.com", icon: "star" }).success).toBe(false);
+    expect(BLOCK_INPUT_SCHEMAS.link.safeParse({ title: "x", url: "example.com", featured: true }).success).toBe(false);
     expect(BLOCK_INPUT_SCHEMAS.divider.safeParse({ style: "line", color: "red" }).success).toBe(false);
   });
 });
 
-describe("link v1 → v2 migration", () => {
+describe("link v1 migration", () => {
   const v1 = {
     id: ID(1),
     type: "link",
@@ -109,19 +109,19 @@ describe("link v1 → v2 migration", () => {
     const r = parseBlock(v1);
     expect(r).toEqual({
       success: true,
-      block: { id: ID(1), type: "link", version: 2, visible: true, config: { title: "Old", url: "https://example.com/", description: "Kept" } },
+      block: { id: ID(1), type: "link", version: 3, visible: true, config: { title: "Old", url: "https://example.com/", description: "Kept" } },
     });
   });
 
   it("migrates inside stored documents instead of dropping the block", () => {
     const { doc, dropped } = readDocument({ ...createDefaultDocument("X"), blocks: [v1] });
     expect(dropped).toBe(0);
-    expect(doc.blocks[0]).toMatchObject({ version: 2, config: { title: "Old" } });
+    expect(doc.blocks[0]).toMatchObject({ version: 3, config: { title: "Old" } });
   });
 
   it("drops an unusable v1 link (as any invalid stored block) and rejects newer versions", () => {
     expect(parseBlock({ ...v1, config: { ...v1.config, url: "javascript:alert(1)" } }).success).toBe(false);
-    expect(parseBlock({ ...v1, version: 3 }).success).toBe(false);
+    expect(parseBlock({ ...v1, version: 4 }).success).toBe(false);
   });
 });
 
@@ -146,7 +146,7 @@ describe("resolveBlockList (client block-list contract)", () => {
     ["missing visible", { id: ID(1), type: "link", config: link(1).config }],
     ["string instead of object", "link"],
     ["null", null],
-    ["extra config key", { ...link(1), config: { ...link(1).config, icon: "star" } }],
+    ["extra config key", { ...link(1), config: { ...link(1).config, featured: true } }],
     ["config not an object", { ...link(1), config: "https://example.com" }],
     ["unsafe url", link(1, { url: "javascript:alert(1)" })],
     ["protocol-relative url", link(1, { url: "//evil.com" })],
@@ -240,7 +240,7 @@ describe("resolveBlockList (client block-list contract)", () => {
     }
     // A strict v2 link refuses unknown keys outright, retired names included.
     expect(lossy(stored("link", 2, { title: "Shop", url: "https://example.com", futureField: "" }))).toMatchObject({ unreadable: 1, protectedCount: 1 });
-    expect(lossy(stored("link", 2, { title: "Shop", url: "https://example.com", icon: "star" }))).toMatchObject({ unreadable: 1, protectedCount: 1 });
+    expect(lossy(stored("link", 2, { title: "Shop", url: "https://example.com", featured: true }))).toMatchObject({ unreadable: 1, protectedCount: 1 });
 
     // A recognized optional field that normalizes to undefined is carried, not lost.
     for (const description of ["", "   "]) {
@@ -268,7 +268,7 @@ describe("shared renderer (ProfileView)", () => {
   const render = (blocks: ViewDocument["blocks"], opts: { mode?: "public" | "preview"; newTab?: boolean } = {}) => {
     const base = createDefaultDocument("Alice");
     const document: ViewDocument = { ...base, blocks, settings: { ...base.settings, openLinksInNewTab: opts.newTab ?? false } };
-    return renderToStaticMarkup(createElement(ProfileView, { document, verified: false, mode: opts.mode ?? "public" }));
+    return renderToStaticMarkup(createElement(ProfileView, { document, verified: false, mode: opts.mode ?? "public", now: Date.now() }));
   };
   const sample: Block[] = [
     block({ id: ID(1), type: "heading", config: { text: "First heading", size: "lg", align: "inherit" } }),
@@ -328,7 +328,7 @@ describe("editor block items", () => {
 
   it("round-trips stored blocks as form values", () => {
     expect(toBlockInput(toEditorItems(blocks))).toEqual([
-      { id: ID(1), type: "link", visible: true, config: { title: "A", url: "https://a.example.com/", description: "" } },
+      { id: ID(1), type: "link", visible: true, config: { ...BLOCK_DEFINITIONS.link.defaults(), title: "A", url: "https://a.example.com/" } },
       { id: ID(2), type: "video", visible: true, config: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "" } },
       { id: ID(3), type: "divider", visible: false, config: { style: "fade" } },
     ]);

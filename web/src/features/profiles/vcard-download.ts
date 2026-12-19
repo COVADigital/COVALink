@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { buildVCard, vcardFileNames } from "@/features/blocks/vcard";
+import { isPublicNow } from "@/features/blocks/visibility";
 import { getCard } from "@/features/cards/service";
 import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import { vcardResponseHeaders } from "@/lib/security/headers";
@@ -50,7 +51,7 @@ export async function handleVcard(request: Request, profileId: string, blockId: 
   if (!live) return notFound(request);
   const published = await getPublishedDocument(live);
   const block = published?.blocks.find((b) => b.id === blockId);
-  if (!block || block.type !== "contact" || !block.visible) return notFound(request);
+  if (!published || !block || block.type !== "contact" || !isPublicNow(block, published.blocks, Date.now())) return notFound(request);
   const card = buildVCard(block.config);
   if (!card) return notFound(request);
   return respond(request, 200, card, vcardResponseHeaders(vcardFileNames(block.config)));

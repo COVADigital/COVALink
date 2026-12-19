@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { contrastRatio } from "../../src/features/themes/contrast";
-import { expect, test } from "./fixtures";
+import { addBlock, expect, openWorkspaceMenu, test } from "./fixtures";
 
 /**
  * The dashboard light/dark choice: set from the account menu, kept in a cookie,
@@ -122,8 +122,7 @@ test("a published profile exists for the color mode checks", async ({ page, base
   await expect(page).toHaveURL(/\/dashboard\/profiles\/[0-9a-f-]{36}$/);
   profileUrl = page.url();
   await waitHydrated(page);
-  await page.getByRole("group", { name: "Add block" }).getByRole("button", { name: "Link", exact: true }).click();
-  const card = page.getByTestId("block-list").filter({ visible: true }).getByTestId("block-card").last();
+  const card = await addBlock(page, "link");
   await card.getByLabel("Title", { exact: true }).fill("Shop");
   await card.getByLabel("Web address").fill("https://example.com/shop");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
@@ -213,18 +212,19 @@ test("the theme changes without a full page load and keeps unsaved editor change
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(profileUrl);
   await waitHydrated(page);
-  await page.getByRole("tab", { name: "Profile", exact: true }).click();
+  await page.getByRole("tab", { name: "Header", exact: true }).click();
   await page.locator("#header-form #bio").fill("Typed but not saved");
   await expect(page.getByTestId("profile-status").filter({ visible: true })).toHaveText("Unsaved changes");
   await page.evaluate(() => ((window as unknown as { __kept: number }).__kept = 7));
 
-  const menu = themeMenu(page, "Account menu");
-  await menu.open();
-  await menu.radio("Dark").click();
+  const menu = await openWorkspaceMenu(page);
+  const choose = (name: string) => menu.getByRole("group", { name: "Dashboard theme" }).locator("label").filter({ hasText: name }).click();
+  await choose("Dark");
   await expect(scope(page)).toHaveAttribute("data-color-mode", "dark");
-  await menu.radio("Light").click();
+  await expect(menu.getByRole("radio", { name: "Dark" })).toBeChecked();
+  await choose("Light");
   await expect(scope(page)).toHaveAttribute("data-color-mode", "light");
-  await menu.radio("Dark").click();
+  await choose("Dark");
   await expect(scope(page)).toHaveAttribute("data-color-mode", "dark");
   await page.keyboard.press("Escape");
 
@@ -545,7 +545,7 @@ test("the primary button keeps readable text while hovered, in both modes", asyn
     await setMode(context, baseURL!, mode);
     await page.goto(profileUrl);
     await waitHydrated(page);
-    await page.getByRole("tab", { name: "Profile", exact: true }).click();
+    await page.getByRole("tab", { name: "Header", exact: true }).click();
     await page.locator("#header-form #bio").fill(`Hover check ${mode}`); // an edit enables Publish, the dashboard's primary button
     const button = page.getByRole("button", { name: /^Publish( changes)?$/ });
     await expect(button).toBeEnabled();
@@ -575,7 +575,7 @@ test("the editor in Dark has no WCAG A/AA violations, contrast included, outside
   await page.goto(profileUrl);
   await waitHydrated(page);
   await expect(scope(page)).toHaveAttribute("data-color-mode", "dark");
-  for (const tab of ["Content", "Profile", "Design"]) {
+  for (const tab of ["Content", "Header", "Design", "Settings"]) {
     await page.getByRole("tab", { name: new RegExp(tab) }).click();
     expect(await axeViolations(page, true), `editor ${tab}`).toEqual([]);
   }
@@ -656,7 +656,7 @@ for (const mode of ["dark", "system-dark", "light"] as const) {
     };
     await page.goto(profileUrl);
     await waitHydrated(page);
-    await page.getByRole("tab", { name: "Profile", exact: true }).click();
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
     const trigger = page.getByRole("region", { name: "Delete profile" }).getByRole("button", { name: "Delete profile", exact: true });
     await trigger.scrollIntoViewIfNeeded();
     await check("Delete profile", trigger, () => page.mouse.move(2, 2));
@@ -669,11 +669,14 @@ for (const mode of ["dark", "system-dark", "light"] as const) {
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toHaveCount(0);
     await page.getByRole("tab", { name: "Content", exact: true }).click();
-    const row = page.getByTestId("block-list").filter({ visible: true }).getByTestId("block-card").first();
-    await row.getByRole("button", { name: /^More actions for/ }).click();
-    const del = page.getByRole("menuitem", { name: "Delete", exact: true });
-    await check("Block Delete", del, () => page.getByRole("menuitem", { name: "Duplicate", exact: true }).hover());
-    await page.keyboard.press("Escape"); // the block is not deleted
+    await addBlock(page, "collection");
+    await page.getByRole("button", { name: "More actions for “Untitled collection”" }).click();
+    const del = page.getByRole("menuitem", { name: "Delete collection", exact: true });
+    await check("Delete collection in the menu", del, () => page.getByRole("menuitem", { name: "Share", exact: true }).hover());
+    await del.click();
+    const confirmDelete = page.getByRole("alertdialog").getByRole("button", { name: "Delete collection" });
+    await check("Delete collection in the dialog", confirmDelete, () => page.mouse.move(2, 2));
+    await page.keyboard.press("Escape"); // nothing is deleted or saved
     console.log(`[destructive contrast] ${mode}: ${seen.join("; ")}`);
   });
 }

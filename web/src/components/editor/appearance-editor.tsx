@@ -37,6 +37,8 @@ import { canonicalTheme, toThemeInput, type LockReason, type ThemeStatus } from 
 export interface AppearanceInfo {
   status: ThemeStatus;
   reasons: LockReason[];
+  /** The stored draft theme is the published one, which can be published again whatever its contrast. */
+  published: boolean;
 }
 
 function setPath(t: ThemeInput, path: string, value: unknown): ThemeInput {
@@ -60,6 +62,8 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
   const [stored, setStored] = useState(initialTheme);
   const [theme, setTheme] = useState<ThemeInput | null>(editable(initialInfo) ? (kept?.theme ?? toThemeInput(initialTheme)) : null);
   const [saved, setSaved] = useState(() => serialize(theme));
+  // The published theme as edited here; publishing it again unchanged skips the contrast check.
+  const [publishedTheme, setPublishedTheme] = useState(() => (initialInfo.published ? serialize(theme) : null));
   const [serverErrors, setServerErrors] = useState<Record<string, string[]>>(() => themeErrors(kept?.errors ?? {}));
   // Color fields whose text isn't a valid hex yet; saving waits for them.
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
@@ -77,6 +81,7 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
 
   const previewTheme = useMemo(() => (theme ? canonicalTheme(theme) : stored), [theme, stored]);
   const issues = useMemo(() => themeContrastIssues(previewTheme), [previewTheme]);
+  const contrastBlocks = issues.length > 0 && serialize(theme) !== publishedTheme;
   // An image background without a chosen image can't be saved yet.
   const missingImage = theme?.background.type === "image" && !theme.background.imageUrl;
   const blocking = useMemo(() => (missingImage ? new Set([...pending, "background.imageUrl"]) : pending), [pending, missingImage]);
@@ -99,6 +104,8 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
     theme,
     previewTheme,
     issues,
+    /** Low contrast that stops publishing: not while the theme is the published one. */
+    contrastBlocks,
     serverErrors,
     /** Fields that must be fixed before publishing (unfinished colors, a missing background image). */
     pending: blocking,
@@ -125,6 +132,7 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
       setStored(next);
       setTheme(input);
       setSaved(serialize(input));
+      if (nextInfo.published) setPublishedTheme(serialize(input));
       setServerErrors({});
       setPending(new Set());
       if (next.background.type === "image") setLastImage({ imageUrl: next.background.imageUrl, overlayOpacity: next.background.overlayOpacity });
@@ -301,7 +309,7 @@ export function AppearanceEditor({
             <>
               Your saved appearance can&apos;t be edited here because {why}. It&apos;s kept exactly as it is, and your page
               keeps using it. To change it, replace it with a preset.
-              {list.issues.length > 0 && " It also doesn't have enough contrast to publish, so replace it before publishing."}
+              {list.contrastBlocks && " It also doesn't have enough contrast to publish, so replace it before publishing."}
             </>
           )}
         </div>
@@ -316,8 +324,10 @@ export function AppearanceEditor({
     <div className="grid min-w-0 gap-5">
       {list.issues.length > 0 && (
         <div role="note" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" data-testid="contrast-summary">
-          {list.issues.length === 1 ? "One color doesn't" : `${list.issues.length} colors don't`} have enough contrast. You can
-          save this draft, but it can&apos;t be published until the highlighted colors are fixed.
+          {list.issues.length === 1 ? "One color doesn't" : `${list.issues.length} colors don't`} have enough contrast.{" "}
+          {list.contrastBlocks
+            ? "You can save this draft, but it can't be published until the highlighted colors are fixed."
+            : "Your published page already uses them, so you can keep publishing. If you change the appearance, fix them first."}
         </div>
       )}
       {panel}

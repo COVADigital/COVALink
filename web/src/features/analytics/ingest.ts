@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { trustedClientAddress } from "@/lib/security/client-address";
 import { deviceCategory, isBot, isPrefetch, referrerHost, userAgentClass, type Source } from "./classify";
 import { isOwnerRequest } from "./owner";
+import { SHARED_LINK } from "./paths";
 import { currentSalt } from "./salts";
 import { visitorHash } from "./visitor";
 
@@ -41,6 +42,8 @@ export interface EventInput {
   /** View events only: an allowlisted source and the browser-reported referrer URL. */
   source?: Source | null;
   referrer?: string | null;
+  /** Click events only: the visitor used an address the owner shared, not the page. */
+  shared?: boolean;
 }
 
 export interface IngestOptions {
@@ -68,7 +71,7 @@ export async function recordEvent(input: EventInput, options: IngestOptions = {}
       visitorHash: hash,
       referrerHost: input.type === "view" ? referrerHost(input.referrer, new URL(e.APP_URL).hostname) : null,
       device: deviceCategory(userAgent),
-      source: input.type === "view" ? (input.source ?? null) : null,
+      source: input.type === "view" ? (input.source ?? null) : input.shared ? SHARED_LINK : null,
     };
     return await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(${PROFILE_LOCK_CLASS}::int, hashtext(${input.profileId}::text))`);

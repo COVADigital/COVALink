@@ -21,6 +21,7 @@ import * as actions from "@/features/profiles/actions";
 import { ACTIVE_PROFILE_COOKIE } from "@/features/profiles/active";
 import { setPublicCacheInvalidator } from "@/features/profiles/cache";
 import { bootstrapSuperAdmin } from "@/features/setup/service";
+import { logger } from "@/lib/logger";
 import { signUp } from "../support/auth-http";
 import { clearInvalidatedTags, invalidatedTags, recordInvalidation } from "../support/cache-spy";
 import { resetDatabase, testSql } from "../support/db";
@@ -117,6 +118,22 @@ describe("profile server actions", () => {
     const id = created.ok ? created.data.id : "";
     expect((await actions.saveDraftAction(id, { expectedRevision: 0, patch: header("Tab A") })).ok).toBe(true);
     expect(await actions.saveDraftAction(id, { expectedRevision: 0, patch: header("Tab B") })).toMatchObject({ ok: false, code: "CONFLICT" });
+  });
+
+  it("a database error while saving is logged without the profile's content", async () => {
+    as(alice);
+    const created = await actions.createProfileAction({ handle: "alice", label: "Main", displayName: "Alice" });
+    const id = created.ok ? created.data.id : "";
+    const locked = { id: "00000000-0000-4000-8000-000000000001", type: "link", visible: true, config: { title: "Members", url: "https://members.example.com/area", lock: "password", lockSecret: "open sesame" } };
+    const log = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    await testSql()`alter table profiles add constraint refuse_update check (draft_revision = 0) not valid`;
+    try {
+      expect(await actions.saveDraftAction(id, { expectedRevision: 0, patch: { ...header("Alice"), blocks: [locked] } })).toMatchObject({ ok: false, error: "Something went wrong. Please try again." });
+      expect(log).toHaveBeenCalledExactlyOnceWith({ err: "Error", code: "23514", action: expect.any(String), userId: alice }, "Server action failed");
+    } finally {
+      await testSql()`alter table profiles drop constraint refuse_update`;
+      log.mockRestore();
+    }
   });
 
   it("reports committed mutations as successful when best-effort cache eviction fails", async () => {

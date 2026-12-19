@@ -82,6 +82,8 @@ describe("public profile rendering", () => {
     expect(html).not.toMatch(/<meta name="robots" content="noindex/);
     expect(html).toMatch(/<img[^>]+src="https:\/\/images\.example\.com\/alice\.png"[^>]+referrerPolicy="no-referrer"|<img[^>]+referrerPolicy="no-referrer"[^>]+src="https:\/\/images\.example\.com\/alice\.png"/i);
     expect(res.headers.getSetCookie()).toEqual([]);
+    // The page can differ by visitor, so no shared cache may keep it.
+    expect(res.headers.get("cache-control")).toMatch(/private.*no-store/);
     expect(res.headers.get("content-security-policy")).toContain("img-src 'self' data: blob: https:");
     expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   });
