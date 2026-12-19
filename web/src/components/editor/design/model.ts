@@ -77,9 +77,15 @@ export interface DesignList {
   issues: ContrastIssue[];
   serverErrors: Record<string, string[]>;
   missingImage: boolean;
+  /** Changes when a stored theme replaced unfinished text. */
+  resets: number;
+  /** What `holdUnfinished` last announced. */
+  held: string;
   update(path: string, value: unknown): void;
   setPending(path: string, pending: boolean): void;
-  /** Focuses the first of `paths` holding unfinished text and returns true, so a view that would drop it stays. */
+  /** Whether the field at `path` holds unfinished text. */
+  isUnfinished(path: string): boolean;
+  /** Focuses and announces the first of `paths` holding unfinished text and returns true, so a view that would drop it stays. */
   holdUnfinished(paths: readonly string[]): boolean;
   applyPreset(id: PresetId): void;
   shuffle(): void;

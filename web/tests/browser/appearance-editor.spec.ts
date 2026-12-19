@@ -180,7 +180,31 @@ test("chooses a preset and sets every supported control; the preview follows and
   await setColor(page, "Start color", "#101010");
   await setColor(page, "End color", "#202040");
   await choice(page, "Gradient direction", "Angle").click();
-  await page.getByRole("spinbutton", { name: "Angle" }).fill("45");
+  // Typing a value that matches Up or Down keeps the chosen Angle field open and focused.
+  const angleInput = page.getByRole("spinbutton", { name: "Angle" });
+  await angleInput.clear();
+  await angleInput.pressSequentially("180");
+  await expect(angleInput).toBeFocused();
+  await expect(page.getByTestId("direction-angle")).toBeChecked();
+  // Leaving the field shows 180 as what it is: Linear down.
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("direction-down")).toBeChecked();
+  await choice(page, "Gradient direction", "Angle").click();
+  // An emptied angle of a Down gradient keeps its field through Back, which points at it instead of dropping it.
+  await angleInput.fill("180");
+  await angleInput.clear();
+  await page.getByRole("button", { name: "Back to Design" }).filter({ visible: true }).click();
+  await expect(angleInput).toBeFocused();
+  await expect(page.getByTestId("design-announcer")).toHaveText(/^Finish or clear Angle first\./);
+  // Picking a direction replaces the half-typed angle: nothing is left unfinished.
+  await choice(page, "Gradient direction", "Linear up").click();
+  await expect(page.getByTestId("direction-up")).toBeChecked();
+  await expect(angleInput).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to Design" }).filter({ visible: true }).click();
+  await expect(page.locator("#design-row-wallpaper")).toBeFocused();
+  await openDesignPanel(page, "Wallpaper");
+  await choice(page, "Gradient direction", "Angle").click();
+  await angleInput.fill("45");
   // Image backgrounds (uploads) are exercised in media-uploads.spec.ts.
   await expect(page.getByTestId("wallpaper-image")).toBeEnabled();
 
@@ -191,6 +215,11 @@ test("chooses a preset and sets every supported control; the preview follows and
 
   await openDesignPanel(page, "Buttons");
   await choice(page, "Button style", "Solid").click();
+  // Solid shows its border too, reset to none when leaving Outline, and it can be changed.
+  await expect(page.getByTestId("border-0")).toBeChecked();
+  await choice(page, "Border thickness", "2 px").click();
+  await expect.poll(async () => (await themedStyles(previewRoot(page))).btn?.border).toContain("2px solid");
+  await choice(page, "Border thickness", "None").click();
   await setColor(page, "Button color", "#22d3ee");
   await setColor(page, "Button text color", "#050505");
   await choice(page, "Corner roundness", "Full").click();
@@ -229,7 +258,7 @@ test("chooses a preset and sets every supported control; the preview follows and
   expect(preview.fontSize).toBe("17.5px");
   expect(preview.textAlign).toBe("left");
   expect(preview.btn).toMatchObject({ bg: "rgb(34, 211, 238)", color: "rgb(5, 5, 5)", radius: "999px" });
-  expect(preview.btn?.border).toContain("0px solid"); // Leaving Outline resets the border width the Solid panel hides
+  expect(preview.btn?.border).toContain("0px solid"); // "None" was picked again in the Solid panel
   expect(preview.avatarRing).toBe("none");
   await expect(page.getByTestId("contrast-summary")).toHaveCount(0);
 
@@ -302,6 +331,7 @@ test("keyboard: the tabs, preset radios and reset work from the keyboard with vi
   // Going back keeps the half-typed text: the panel stays open and points at it.
   await page.getByRole("button", { name: "Back to Design" }).click();
   await expect(field(page, "Page text")).toBeFocused();
+  await expect(page.getByTestId("design-announcer")).toHaveText(/^Finish or clear Page text first\./);
   await expect(field(page, "Page text")).toHaveValue("#12");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Some appearance settings need attention" })).toBeVisible();
@@ -333,10 +363,15 @@ test("opening the font list or Back keeps a half-typed title color in place", as
   await field(page, "Title color").fill("#12");
   await page.locator("#font-body-row").click();
   await expect(field(page, "Title color")).toBeFocused();
+  await expect(page.getByTestId("design-announcer")).toHaveText(/^Finish or clear Title color first\./);
   await expect(field(page, "Title color")).toHaveValue("#12");
   await page.getByRole("button", { name: "Back to Design" }).click();
   await expect(field(page, "Title color")).toBeFocused();
   await field(page, "Title color").fill("#123456");
+  await expect(page.getByTestId("design-announcer")).toHaveText(""); // Nothing unfinished, nothing left to read out
+  await field(page, "Page text color").fill("#12");
+  await expect(page.getByTestId("design-announcer")).toHaveText(""); // An unrelated half-typed field doesn't bring the old message back
+  await field(page, "Page text color").fill("#0f172a");
   await page.getByRole("button", { name: "Back to Design" }).click();
   await expect(page.locator("#design-row-text")).toBeFocused();
 
@@ -466,6 +501,14 @@ test("draft appearance stays private, discard restores the published one, and a 
   await page.getByRole("button", { name: "Discard changes" }).click();
   await expect(status(page)).toContainText("Draft changes discarded");
   await openDesignPanel(page, "Colors");
+  await expect(field(page, "Accent")).toHaveValue("#9a3412");
+
+  // Discarding also drops half-typed text whose stored value did not change, in the panel that is open.
+  await setColor(page, "Muted text", "#333333");
+  await field(page, "Accent").fill("#12");
+  await page.getByRole("button", { name: "More profile actions" }).click();
+  await page.getByRole("menuitem", { name: "Discard draft changes" }).click();
+  await page.getByRole("button", { name: "Discard changes" }).click();
   await expect(field(page, "Accent")).toHaveValue("#9a3412");
 
   const other = await context.newPage();

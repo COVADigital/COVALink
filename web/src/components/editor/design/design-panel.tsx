@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { MediaLibraryState } from "@/components/editor/media-picker";
 import type { ThemeInput } from "@/features/themes/schema";
 import { ButtonsPanel } from "./buttons-panel";
-import { themeFieldId } from "./fields";
 import { ColorsPanel } from "./colors-panel";
 import { FooterPanel } from "./footer-panel";
 import { LayoutPanel } from "./layout-panel";
@@ -69,9 +68,7 @@ export function DesignPanel({
   }
   function back() {
     // Half-typed text lives only in its field: stay and point at it rather than drop it unseen.
-    const unfinished = [...pending].find((k) => k !== "background.imageUrl" && panelHosts(view, k));
-    if (unfinished) document.getElementById(themeFieldId(unfinished))?.focus();
-    else {
+    if (!list.holdUnfinished([...pending].filter((k) => k !== "background.imageUrl" && panelHosts(view, k)))) {
       // Back lands on the row of the panel it leaves, however that panel was opened.
       if (view !== "summary") returnTo.current = view;
       setView("summary");
@@ -90,21 +87,26 @@ export function DesignPanel({
   return (
     <fieldset disabled={disabled} className="min-w-0 rounded-3xl border border-cl-line bg-cl-surface p-4 ed-md:p-6">
       <legend className="sr-only">Design</legend>
-      {shown === "summary" && (
-        <div className="grid gap-5">
-          <h2 className="text-xl font-bold tracking-tight">Design</h2>
-          <Summary theme={theme} problems={problems} showBranding={showBranding} onOpen={open} />
-        </div>
-      )}
-      {shown === "theme" && <ThemePanel {...panel} />}
-      {shown === "wallpaper" && (
-        <WallpaperPanel {...panel} media={media} selectedInEditor={selectedInEditor} disabled={disabled} avatarUploaded={avatarUploaded} />
-      )}
-      {shown === "buttons" && <ButtonsPanel {...panel} />}
-      {shown === "text" && <TextPanel {...panel} reveal={reveal} />}
-      {shown === "colors" && <ColorsPanel {...panel} />}
-      {shown === "layout" && <LayoutPanel {...panel} />}
-      {shown === "footer" && <FooterPanel showBranding={showBranding} onChange={onShowBranding} onBack={back} />}
+      <p role="status" className="sr-only" data-testid="design-announcer">
+        {list.held}
+      </p>
+      <Fragment key={list.resets}>
+        {shown === "summary" && (
+          <div className="grid gap-5">
+            <h2 className="text-xl font-bold tracking-tight">Design</h2>
+            <Summary theme={theme} problems={problems} showBranding={showBranding} onOpen={open} />
+          </div>
+        )}
+        {shown === "theme" && <ThemePanel {...panel} />}
+        {shown === "wallpaper" && (
+          <WallpaperPanel {...panel} media={media} selectedInEditor={selectedInEditor} disabled={disabled} avatarUploaded={avatarUploaded} />
+        )}
+        {shown === "buttons" && <ButtonsPanel {...panel} />}
+        {shown === "text" && <TextPanel {...panel} reveal={reveal} />}
+        {shown === "colors" && <ColorsPanel {...panel} />}
+        {shown === "layout" && <LayoutPanel {...panel} />}
+        {shown === "footer" && <FooterPanel showBranding={showBranding} onChange={onShowBranding} onBack={back} />}
+      </Fragment>
     </fieldset>
   );
 }

@@ -12,9 +12,9 @@ export function visibleButtonFields(variant: Variant, color = "#ffffff") {
   return { color: variant !== "glass" || color !== "#ffffff", shadow: variant !== "outline" };
 }
 
-/** The button after switching style: what the new style's panel hides is reset, so nothing changes the page unseen. */
+/** The button after switching style: what the new style's panel hides is reset, so nothing changes the page unseen, and the border starts from the style's own. */
 export function buttonForVariant(button: Button, variant: Variant): Button {
-  // Border thickness is only editable for Outline (at least 1 px, as it renders); a glass edge is always 1 px, as in the glass presets.
+  // Each style starts from its own border: none for Solid, the presets' 1 px glass edge, and Outline keeps at least 1 px, as it renders.
   const borderWidth = variant === "outline" ? Math.max(1, button.borderWidth) : variant === "glass" ? 1 : 0;
   if (variant === "fill" || variant === "soft") return { ...button, variant, borderWidth };
   return variant === "glass" ? { ...button, variant, borderWidth, color: "#ffffff" } : { ...button, variant, borderWidth, shadow: "none" };

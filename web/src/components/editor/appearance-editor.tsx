@@ -63,6 +63,10 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
   const [serverErrors, setServerErrors] = useState<Record<string, string[]>>(() => themeErrors(kept?.errors ?? {}));
   // Color fields whose text isn't a valid hex yet; saving waits for them.
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  // Counts the times a stored theme replaced unfinished text; the open panel starts afresh, since its fields hold that text.
+  const [resets, setResets] = useState(0);
+  // Read out when a view stays put for unfinished text; a trailing no-break space makes a repeat count as new.
+  const [held, setHeld] = useState<{ path: string; text: string } | null>(null);
   // A request to show a field: the Design tab opens the panel that holds it. A new object each time.
   const [reveal, setReveal] = useState<{ path: string } | null>(null);
   // The last chosen background image and overlay, restored when switching back to an image background.
@@ -101,17 +105,22 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
     /** Fields whose typed text isn't a value yet (a partial color or angle): it can't be saved, even in a draft. */
     unfinished: pending,
     missingImage,
+    resets,
+    // Only while the field it names is still unfinished: finishing or clearing it, a preset, Shuffle or a revert ends it.
+    held: held && pending.has(held.path) ? held.text : "",
     dirty: theme !== null && serialize(theme) !== saved,
     /** After an unfinished draft was saved: the theme sent is the saved one. */
     markSaved: () => setSaved(serialize(theme)),
     /** Drops unsaved edits, going back to the theme as last saved. */
     revert() {
+      if (pending.size) setResets((n) => n + 1);
       setTheme(JSON.parse(saved) as ThemeInput | null);
       setPending(new Set());
     },
     /** Replaces everything with a stored theme as the server returned it. */
     load(next: ThemeConfig, nextInfo: AppearanceInfo) {
       const input = editable(nextInfo) ? toThemeInput(next) : null;
+      if (pending.size) setResets((n) => n + 1);
       setInfo(nextInfo);
       setStored(next);
       setTheme(input);
@@ -149,10 +158,15 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
         return n;
       });
     },
+    isUnfinished: (path: string) => pending.has(path),
     holdUnfinished(paths: readonly string[]) {
       const path = paths.find((p) => pending.has(p));
-      if (path) document.getElementById(themeFieldId(path))?.focus();
-      return path !== undefined;
+      if (path === undefined) return false;
+      const id = themeFieldId(path);
+      const label = document.querySelector(`label[for="${id}"]`)?.textContent?.trim() || "this field";
+      setHeld((h) => ({ path, text: `Finish or clear ${label} first.${h?.text.endsWith("\u00a0") ? "" : "\u00a0"}` }));
+      document.getElementById(id)?.focus();
+      return true;
     },
     applyPreset(id: PresetId) {
       const bg = theme?.background;

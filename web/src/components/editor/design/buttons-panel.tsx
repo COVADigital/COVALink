@@ -15,7 +15,7 @@ const CORNERS = [
   { value: "lg", label: "Rounder", r: 9 },
   { value: "full", label: "Full", r: 16 },
 ] as const;
-const BORDERS = [1, 2, 3] as const;
+const BORDERS = [0, 1, 2, 3] as const;
 
 /** A neutral picture of each style, the same in every theme, so the three read apart at a glance. */
 function StyleSample({ variant }: { variant: (typeof STYLES)[number] }) {
@@ -32,7 +32,7 @@ function StyleSample({ variant }: { variant: (typeof STYLES)[number] }) {
   );
 }
 
-/** Buttons: style, corners, shadow and colors. Glass hides its color and shadow, Outline its shadow; the retired Soft style reads as Solid. */
+/** Buttons: style, corners, shadow, border and colors. Glass hides its color and shadow, Outline its shadow; the retired Soft style reads as Solid. */
 export function ButtonsPanel({ list, theme, onBack }: PanelProps) {
   const { button } = theme;
   const variant = button.variant === "soft" ? "fill" : button.variant;
@@ -74,17 +74,16 @@ export function ButtonsPanel({ list, theme, onBack }: PanelProps) {
             onChange={(v) => list.update("button.shadow", v)}
           />
         )}
-        {variant === "outline" && (
-          <ChoiceGroup
-            legend="Border thickness"
-            name="button-border"
-            inline
-            testId="border"
-            value={Math.max(1, button.borderWidth)}
-            choices={BORDERS.map((n) => ({ value: n, label: `${n} px` }))}
-            onChange={(v) => list.update("button.borderWidth", v)}
-          />
-        )}
+        {/* Every style draws its stored border, so every style can change it; only Outline needs at least 1 px. */}
+        <ChoiceGroup
+          legend="Border thickness"
+          name="button-border"
+          inline
+          testId="border"
+          value={variant === "outline" ? Math.max(1, button.borderWidth) : button.borderWidth}
+          choices={(variant === "outline" ? BORDERS.slice(1) : BORDERS).map((n) => ({ value: n, label: n ? `${n} px` : "None" }))}
+          onChange={(v) => list.update("button.borderWidth", v)}
+        />
         {visibleButtonFields(variant, button.color).color && <ThemeColor list={list} path="button.color" label="Button color" value={button.color} />}
         <ThemeColor list={list} path="button.textColor" label="Button text color" value={button.textColor} />
       </PanelCard>

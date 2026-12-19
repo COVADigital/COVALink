@@ -54,7 +54,11 @@ export function WallpaperPanel({
   const [gradientStyle, setGradientStyle] = useState<"custom" | "premade">(premade ? "premade" : "custom");
   // After a pre-made gradient: offer to recolor the buttons and text to suit it.
   const [offerMatch, setOfferMatch] = useState(false);
-  const direction: Direction = bg.gradientType === "radial" ? "radial" : bg.gradientAngle === 0 ? "up" : bg.gradientAngle === 180 ? "down" : "angle";
+  // While the angle field has focus or unfinished text it stays shown, so typing 0 or 180 does not swap it out from under the
+  // cursor, and Back still finds the unfinished text there.
+  const [angleFocused, setAngleFocused] = useState(false);
+  const direction: Direction =
+    bg.gradientType === "radial" ? "radial" : angleFocused || list.isUnfinished("background.gradientAngle") ? "angle" : bg.gradientAngle === 0 ? "up" : bg.gradientAngle === 180 ? "down" : "angle";
   const directed = (d: Direction) =>
     pruneBackground({
       ...bg,
@@ -187,15 +191,21 @@ export function WallpaperPanel({
                       </span>
                     ),
                   }))}
-                  onChange={(d) => set(directed(d))}
+                  onChange={(d) => {
+                    // Picking a direction replaces the angle, half-typed text included.
+                    list.setPending("background.gradientAngle", false);
+                    set(directed(d));
+                  }}
                 />
                 {direction === "angle" && (
-                  <AngleField
-                    value={bg.gradientAngle}
-                    error={errorFor("background.gradientAngle")}
-                    onChange={(v) => list.update("background.gradientAngle", v)}
-                    onPending={(p) => list.setPending("background.gradientAngle", p)}
-                  />
+                  <div className="contents" onFocus={() => setAngleFocused(true)} onBlur={() => setAngleFocused(false)}>
+                    <AngleField
+                      value={bg.gradientAngle}
+                      error={errorFor("background.gradientAngle")}
+                      onChange={(v) => list.update("background.gradientAngle", v)}
+                      onPending={(p) => list.setPending("background.gradientAngle", p)}
+                    />
+                  </div>
                 )}
               </>
             )}
