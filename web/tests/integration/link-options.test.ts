@@ -36,14 +36,17 @@ const publish = async (...blocks: object[]) => {
     patch: { header: { displayName: "Alice", bio: "" }, seo: { noindex: false }, blocks },
   }));
 };
-const post = (body: unknown, { ip = "198.51.100.7", headers = {} }: { ip?: string; headers?: Record<string, string> } = {}) =>
+const post = (
+  body: unknown,
+  { ip = "198.51.100.7", headers = {}, trustProxy = true }: { ip?: string; headers?: Record<string, string>; trustProxy?: boolean } = {},
+) =>
   handleUnlock(
     new Request(`${TEST_APP_URL}/api/unlock`, {
       method: "POST",
       headers: { origin: TEST_APP_URL, "content-type": "application/json", "user-agent": BROWSER, "x-forwarded-for": ip, ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
-    { trustProxy: true },
+    { trustProxy },
   );
 const unlock = (n: number, answer?: string, ip?: string, r?: number) => post({ p: profileId, b: ID(n), answer, r }, { ip });
 const go = (n: number, query = "") => handleClick(new Request(`${TEST_APP_URL}/go/${profileId}/${ID(n)}${query}`, { headers: { "user-agent": BROWSER } }), profileId, ID(n));
@@ -120,6 +123,21 @@ describe("locked links", () => {
     expect(statuses.filter((x) => x === 403)).toHaveLength(UNLOCK_LIMITS.perSite);
     expect((await unlock(1, "246810", "2001:db8:1:ff::1")).status).toBe(429);
     expect((await unlock(1, "246810", "2001:db8:2:1::1")).status).toBe(200);
+  });
+
+  it("counts only the link's own limit with TRUST_PROXY=false, whatever address the request claims", async () => {
+    await publish(link(1, { lock: "code", lockSecret: "246810" }));
+    const untrusted = async (answer: string, ip?: string) => (await post({ p: profileId, b: ID(1), answer }, { ip, trustProxy: false })).status;
+    // One claimed address gets every try: no limit per sender, and no shared stand-in for one.
+    for (let i = 1; i <= UNLOCK_LIMITS.perLink; i++) expect(await untrusted("000000"), `try ${i}`).toBe(403);
+    expect(await untrusted("000000")).toBe(429);
+    // Claiming another address doesn't help, even with the right answer.
+    expect(await untrusted("246810", "198.51.100.8")).toBe(429);
+    const rows = await testSql()`select key, count::int from rate_limits where key like 'covalink:unlock:%'`;
+    expect([...rows]).toEqual([{ key: `covalink:unlock:link:${profileId}:${ID(1)}`, count: UNLOCK_LIMITS.perLink }]);
+
+    await testSql()`update rate_limits set last_request = last_request - ${UNLOCK_LIMITS.windowSeconds * 1000 + 1} where key like 'covalink:unlock:%'`;
+    expect(await untrusted("246810")).toBe(200);
   });
 
   it("limits links of two profiles apart, even with the same block id", async () => {
