@@ -172,8 +172,8 @@ export async function listMedia(ownerId: string): Promise<MediaLibrary> {
   return { assets, ...usage };
 }
 
-/** True when any profile's draft or published document holds the exact URL anywhere (structural). */
-const referencesUrl = (doc: AnyPgColumn, url: string) =>
+/** True when the document holds the exact URL anywhere, text included; `referencedKeys` then decides whether it is used. */
+const holdsUrl = (doc: AnyPgColumn, url: string) =>
   sql`coalesce(jsonb_path_exists(${doc}, 'strict $.** ? (@ == $url)', jsonb_build_object('url', ${url}::text)), false)`;
 
 /**
@@ -181,8 +181,8 @@ const referencesUrl = (doc: AnyPgColumn, url: string) =>
  * The rows are locked first, so a concurrent save or publish that checks the
  * same image (FOR SHARE) either commits its reference before this check runs,
  * or finds the row gone. Refused while any profile's stored draft or published
- * document references either URL anywhere (only an older release could have
- * stored a still's). The files are removed after commit; once the rows are
+ * document references either URL (only an older release could have stored a
+ * still's). The files are removed after commit; once the rows are
  * gone the origin serves 404 even if file removal fails (GC recovers them).
  */
 export async function deleteMedia(ownerId: string, assetId: string, storage: MediaStorage = mediaStorage()): Promise<{ id: string }> {
@@ -195,10 +195,14 @@ export async function deleteMedia(ownerId: string, assetId: string, storage: Med
       .for("update");
     if (rows.length === 0) throw new AppError("Image not found", "NOT_FOUND");
     const keys = rows.map((r) => r.storageKey);
-    const referencing = await tx
-      .select({ handle: profiles.handle, ownerId: profiles.ownerId })
+    const holding = await tx
+      .select({ handle: profiles.handle, ownerId: profiles.ownerId, draft: profiles.draft, published: profiles.published })
       .from(profiles)
-      .where(or(...keys.map(mediaUrl).flatMap((url) => [referencesUrl(profiles.draft, url), referencesUrl(profiles.published, url)])));
+      .where(or(...keys.map(mediaUrl).flatMap((url) => [holdsUrl(profiles.draft, url), holdsUrl(profiles.published, url)])));
+    const referencing = holding.filter((p) => {
+      const used = referencedKeys(p.draft, p.published);
+      return keys.some((key) => used.has(key));
+    });
     if (referencing.length > 0) {
       const own = referencing.filter((p) => p.ownerId === ownerId).map((p) => `/${p.handle}`);
       const where = own.length ? own.join(", ") : "a profile";

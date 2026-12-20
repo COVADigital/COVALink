@@ -6,7 +6,8 @@ import { mediaKeyFromUrl } from "./layout.mjs";
  * reports every string value that is exactly a canonical `/media/{key}` URL,
  * wherever it is: known fields, unknown keys, locked themes or future block
  * types all count, because deletion must never break a stored reference the
- * current schema doesn't understand. No substring matching.
+ * current schema doesn't understand. No substring matching. The exception is
+ * `TEXT_PATHS`: an address typed there is only words.
  */
 
 export interface MediaReference {
@@ -14,6 +15,14 @@ export interface MediaReference {
   /** Location in the document, e.g. `["header", "avatarUrl"]`. */
   path: (string | number)[];
 }
+
+/**
+ * Fields shown as plain text, never as an image. Saving doesn't check them, so if they counted,
+ * anyone could keep another user's image from being deleted by typing its address as their name.
+ * An unfinished draft is kept under `incomplete`, with `seo` at its top.
+ */
+const TEXT_PATHS = new Set(["header.displayName", "header.bio", "settings.seo.title", "settings.seo.description", "seo.title", "seo.description"]);
+const isText = (path: (string | number)[]) => TEXT_PATHS.has((path[0] === "incomplete" ? path.slice(1) : path).join("."));
 
 /** Iterative (no recursion limit), so arbitrarily deep stored JSON is still scanned completely. */
 export function collectMediaReferences(raw: unknown): MediaReference[] {
@@ -23,7 +32,7 @@ export function collectMediaReferences(raw: unknown): MediaReference[] {
     const [v, path] = stack.pop()!;
     if (typeof v === "string") {
       const key = mediaKeyFromUrl(v);
-      if (key) out.push({ key, path });
+      if (key && !isText(path)) out.push({ key, path });
     } else if (Array.isArray(v)) {
       for (let i = v.length - 1; i >= 0; i--) stack.push([v[i], [...path, i]]);
     } else if (v && typeof v === "object") {
