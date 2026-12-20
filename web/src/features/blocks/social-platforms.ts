@@ -47,7 +47,7 @@ export function getSocialPlatform(id: string): SocialPlatform | undefined {
   return byId.get(id);
 }
 
-export function hostMatches(hostname: string, allowed: string[]): boolean {
+export function hostMatches(hostname: string, allowed: readonly string[]): boolean {
   if (allowed.length === 0) return true;
   const h = hostname.toLowerCase();
   return allowed.some((a) => h === a || h.endsWith(`.${a}`));

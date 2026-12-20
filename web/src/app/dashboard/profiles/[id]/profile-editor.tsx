@@ -745,7 +745,7 @@ export function ProfileEditor({
               <DropdownMenuItem asChild className="min-h-11 ed-lg:min-h-9">
                 <Link href={`/dashboard/profiles/${profile.id}/analytics`}>
                   <ChartLine aria-hidden="true" />
-                  Analytics and QR code
+                  Insights and QR code
                 </Link>
               </DropdownMenuItem>
               {(state.isPublished || canDiscard) && <DropdownMenuSeparator />}

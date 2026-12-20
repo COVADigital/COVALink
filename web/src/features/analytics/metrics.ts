@@ -10,6 +10,7 @@
  * - Approximate visitors: for each UTC day, the number of distinct non-null
  *   visitor hashes among that day's views; summed over the days. A visitor
  *   seen on two days counts twice (salts rotate daily).
+ * - Clicking visitors: the same, among each day's clicks.
  */
 
 export function clickThroughRate(clicks: number, views: number): number | null {
@@ -41,12 +42,43 @@ export interface DailyRow {
   clicks: number;
   visitors: number;
   viewsWithoutHash: number;
+  /** Distinct visitor hashes among the day's clicks. */
+  clickers: number;
 }
 
 /** One row per day of `days` (zeros where nothing happened), in order. */
 export function fillDaily(days: string[], rows: DailyRow[]): DailyRow[] {
   const byDay = new Map(rows.map((r) => [r.day, r]));
-  return days.map((day) => byDay.get(day) ?? { day, views: 0, clicks: 0, visitors: 0, viewsWithoutHash: 0 });
+  return days.map((day) => byDay.get(day) ?? { day, views: 0, clicks: 0, visitors: 0, viewsWithoutHash: 0, clickers: 0 });
+}
+
+/** How much `now` is above or below `before`, in percent; null when there is nothing to compare with. */
+export function change(now: number, before: number | null): number | null {
+  return before === null || before === 0 ? null : Math.round(((now - before) / before) * 100);
+}
+
+/** Most points a chart draws; longer ranges are drawn by week. */
+export const MAX_POINTS = 92;
+
+/** Groups the indexes of `days` into chart points: one per day, or weeks counted back from the last day. */
+export function chartPoints(days: string[]): { from: string; to: string; indexes: number[] }[] {
+  const size = days.length > MAX_POINTS ? 7 : 1;
+  const first = days.length % size || size;
+  const points: { from: string; to: string; indexes: number[] }[] = [];
+  for (let start = 0, end = first; start < days.length; start = end, end += size) {
+    const indexes = Array.from({ length: end - start }, (_, i) => start + i);
+    points.push({ from: days[start], to: days[end - 1], indexes });
+  }
+  return points;
+}
+
+/** Clean axis steps from 0 to at least `max`: 1, 2, 5, 10, 20, … */
+export function axis(max: number, steps = 4): { top: number; ticks: number[] } {
+  const raw = Math.max(max, 1) / steps;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * power).find((s) => s >= raw)!);
+  const top = step * Math.ceil(Math.max(max, 1) / step);
+  return { top, ticks: Array.from({ length: top / step + 1 }, (_, i) => i * step) };
 }
 
 export interface Totals {
@@ -59,7 +91,7 @@ export interface Totals {
 }
 
 export function totals(daily: DailyRow[]): Totals {
-  const sum = (k: keyof Omit<DailyRow, "day">) => daily.reduce((n, r) => n + r[k], 0);
+  const sum = (k: Exclude<keyof DailyRow, "day">) => daily.reduce((n, r) => n + r[k], 0);
   const views = sum("views");
   const clicks = sum("clicks");
   const viewsWithoutHash = sum("viewsWithoutHash");

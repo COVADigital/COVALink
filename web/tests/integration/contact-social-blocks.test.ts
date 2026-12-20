@@ -428,7 +428,7 @@ describe("social /go", () => {
     expect(await clickBlocks()).toEqual([ID(1), ID(1)]);
 
     const stats = await getProfileAnalytics(alice, profileId, { range: "7" });
-    expect(stats.topLinks).toEqual([{ blockId: ID(1), title: "Social links", hidden: false, clicks: 2 }]);
+    expect(stats.topLinks).toMatchObject([{ blockId: ID(1), title: "Social links", hidden: false, clicks: 2 }]);
   });
 
   it("doesn't open an icon that is turned off, and stores such a block as a newer version", async () => {

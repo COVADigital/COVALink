@@ -187,7 +187,7 @@ async function LastWeek({ userId, profile }: { userId: string; profile: OwnedPro
     logger.error({ err, profileId: profile.id }, "Loading the week's analytics failed");
     return null;
   });
-  const analytics = `/dashboard/profiles/${profile.id}/analytics?range=7`;
+  const analytics = `/dashboard/profiles/${profile.id}/analytics`;
   const heading = (
     <h2 id="week-heading" className="text-xl font-semibold tracking-tight">
       {!data || data.range.days === 7 ? "In the last week" : `In the last ${data.range.days === 1 ? "day" : `${data.range.days} days`}`}
@@ -214,7 +214,7 @@ async function LastWeek({ userId, profile }: { userId: string; profile: OwnedPro
           <WorldDots className="pointer-events-none absolute inset-x-5 bottom-2 w-[calc(100%-2.5rem)] text-cl-line" />
           <div className="flex items-center justify-between gap-3">
             <h3 className="font-semibold">Page visits</h3>
-            <Link href={analytics} className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm outline-none hover:bg-cl-inset focus-visible:ring-2 focus-visible:ring-cl-accent ed-lg:min-h-8">
+            <Link href={`${analytics}?range=7`} className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm outline-none hover:bg-cl-inset focus-visible:ring-2 focus-visible:ring-cl-accent ed-lg:min-h-8">
               {data.range.days === 1 ? "Last day" : `Last ${data.range.days} days`}
               <ChevronRight className="size-4" aria-hidden="true" />
             </Link>
@@ -228,7 +228,7 @@ async function LastWeek({ userId, profile }: { userId: string; profile: OwnedPro
             </p>
           </div>
           <div className="relative">
-            <Link href={`${analytics}#referrers-heading`} className={chip}>
+            <Link href={`${analytics}/sources?range=7`} className={chip}>
               Where do visits come from?
             </Link>
           </div>
@@ -247,7 +247,7 @@ async function LastWeek({ userId, profile }: { userId: string; profile: OwnedPro
             <ul className="mt-3.5 flex max-w-full flex-wrap justify-center gap-2.5">
               {top.map((l) => (
                 <li key={l.blockId} className="max-w-full">
-                  <Link href={`${analytics}#links-heading`} className={`${chip} border-dashed`}>
+                  <Link href={`${analytics}/links?range=7`} className={`${chip} border-dashed`}>
                     <span className="truncate">{l.title}</span>
                     <span className="text-cl-ink-2 tabular-nums">
                       {l.clicks.toLocaleString("en-US")}

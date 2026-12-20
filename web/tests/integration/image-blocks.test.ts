@@ -493,7 +493,7 @@ describe("linked image /go", () => {
     await go(profileId, ID(1));
     expect(await clickBlocks()).toEqual([ID(1), ID(1)]);
     const stats = await getProfileAnalytics(alice, profileId, { range: "7" });
-    expect(stats.topLinks).toEqual([{ blockId: ID(1), title: "Image: A red bicycle", hidden: false, clicks: 2 }]);
+    expect(stats.topLinks).toMatchObject([{ blockId: ID(1), title: "Image: A red bicycle", hidden: false, clicks: 2 }]);
     // Link blocks are unchanged.
     expect((await go(profileId, ID(5))).headers.get("location")).toBe("https://example.com/5");
   });

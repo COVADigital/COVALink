@@ -261,9 +261,9 @@ function Insights({ item, profile }: { item: EditableItem; profile: PanelProfile
         </tbody>
       </table>
       <p className="text-xs text-cl-ink-2">
-        Counted up to when you opened this page; older clicks are deleted. See visitors, devices and sources in{" "}
+        Counted up to when you opened this page; older clicks are deleted. See visitors, devices and sources in your page&apos;s{" "}
         <a href={`/dashboard/profiles/${profile.id}/analytics`} className="font-medium text-cl-ink underline underline-offset-2">
-          Analytics
+          Insights
         </a>
         .
       </p>

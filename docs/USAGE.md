@@ -18,7 +18,7 @@ Choose **System**, **Light** or **Dark** for the dashboard and administration pa
 The dashboard opens on **Home**, which shows the profile you're working on:
 
 - **Your page:** a card with its image, its name and how many links it has. Choose the card to edit the page, or the share button for its address, its QR code and places to post it.
-- **In the last week:** where most of your views came from, views and clicks by day, and the links clicked most. **Last 7 days** opens the full analytics. If the administrator keeps analytics for less than a week, it covers the days that are kept.
+- **In the last week:** where most of your views came from, views and clicks by day, and the links clicked most. **Last 7 days** opens Insights. If the administrator keeps analytics for less than a week, it covers the days that are kept.
 - **Your setup checklist:** what a new page still needs, from a bio to publishing. It follows your saved draft. **Skip** hides a step in this browser only, and the checklist goes away when nothing is left.
 
 The account menu, at the top, switches between your profiles. On a phone, the main pages are at the bottom of the screen and the rest are under **More**.
@@ -125,23 +125,33 @@ Upload avatars, background images, link thumbnails and images for image blocks f
 
 An image can't be deleted while any of your profiles, draft or published, still uses it. Image addresses are hard to guess but not secret: anyone with an image's address can view it.
 
-## Analytics and QR codes
+## Insights and QR codes
 
-Each profile has an **Analytics** page, visible only to you, with views, clicks and an estimate of visitors over a date range, plus the top links, referring sites and device types.
+Each profile has an **Insights** page, visible only to you. The button at the top right sets the period for all of it: the last 7, 28, 90 or 365 days, every day still kept (**All kept**), or two days you pick in the calendar (**Custom range**). The **i** button beside it explains each number.
+
+- **Views, clicks and new contacts,** with the change from the same number of days just before. Nothing is shown beside a number when there is nothing to compare it with.
+- **Page activity** opens the numbers by day: total and unique views and clicks, and your click rate, with a table under **The numbers by day**. Unique views and clicks are estimates, shown when visitors can be told apart. Press a name under the chart to hide it. Point at a day to read its numbers, or move to the chart with Tab and use the arrow keys. Periods over three months are drawn by week.
+- **Top traffic sources** opens the websites your views came from. The checkboxes choose which of the biggest ones are drawn.
+- **Most clicked** opens every link, image and group of social icons that was clicked, in order.
+- **Visitors** opens the devices, an estimate of how many people visited, and how many opened your page with a QR code.
+- **Contacts** opens the people who signed up and confirmed, by day, and whether they used a Subscribe block or your business card. **See all contacts** opens the Audience page.
+- **Lifetime totals** count everything that is still kept, whatever the period.
+
+How it counts:
 
 - COVALink doesn't use cookies for analytics and doesn't store visitors' IP addresses.
 - Your own signed-in visits, bots and link-preview requests aren't counted, so the numbers are estimates.
 - Whether visitor counts are available depends on how the installation is configured.
-- Old analytics are deleted after the retention period the administrator sets.
+- Days are in UTC. Old analytics are deleted after the retention period the administrator sets.
 
-The analytics page also offers a **QR code** for the profile, as an SVG download. If you change the profile's handle, download a new code: the old one points to the old address.
+The page also offers a **QR code** for the profile, as an SVG download. If you change the profile's handle, download a new code: the old one points to the old address.
 
 ## Business card
 
 Each profile has a **Business card** page with a card showing a display name, the profile's address and a QR code.
 
 - **Style:** pick the display name (up to 60 characters) and one of the background colours. The preview updates as you change them; **Save**, then **Download SVG** to print or share the saved card.
-- **QR code:** the card's code opens your page with `?src=card`, so these visits appear as "Business card" under Sources on the Analytics page. As with the analytics QR code, a printed card is tied to your handle: if you change the handle, download a new card.
+- **QR code:** the card's code opens your page with `?src=card`, so these visits appear as "Business card" under **Visitors** on the Insights page. As with the QR code there, a printed card is tied to your handle: if you change the handle, download a new card.
 - **When someone scans your card:** two switches add a panel at the top of your page, shown only to visitors who opened it from the card's QR code. Other visits show your normal page, and a reload or a shared link doesn't show the panel again. The card link isn't secret, though: anyone can open your page with it, so treat what you turn on here as public.
   - **Let visitors share their details back** shows a form for their name and email, plus an optional phone number and note. Each person confirms by email and then appears on your Audience page as "Business card"; their name, phone and note show once they've confirmed. The same rules as Subscribe blocks apply: email must be set up, the server must be able to tell visitors apart, Subscribe blocks must be allowed, and your email address must be verified. The card page says when one of these is missing.
   - **Let visitors save your contact** shows a **Save contact** button that downloads your contact details as a vCard, which the visitor's phone offers to add to their contacts. Turning it on asks for your contact details first (a name or organization, and optionally job title, email, phone and website). While the switch is on, anyone who visits your page can download these details, not only people with the card. **Edit contact details** changes the details without changing the switch, so details saved while it's off stay private.

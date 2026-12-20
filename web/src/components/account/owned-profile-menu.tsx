@@ -57,7 +57,7 @@ export function OwnedProfileMenu({
           <DropdownMenuItem asChild className={item}>
             <Link href={`/dashboard/profiles/${id}/analytics`}>
               <ChartLine aria-hidden="true" />
-              Analytics
+              Insights
             </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>

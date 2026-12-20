@@ -195,7 +195,7 @@ test("the last week shows recorded numbers only", async ({ page }) => {
   // The chart's numbers by day, for screen readers.
   await expect(page.getByRole("table", { name: "Views and clicks by day (UTC)" }).getByRole("row").last()).toHaveText(/^\d{4}-\d\d-\d\d31$/);
   await page.getByTestId("week-numbers").getByRole("link", { name: /My shop/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${profileId}/analytics\\?range=7#links-heading$`));
+  await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${profileId}/analytics/links\\?range=7$`));
 });
 
 test("no accessibility violations, light and dark", async ({ page }) => {
@@ -225,7 +225,7 @@ test.describe("phone", () => {
     expect(await fits(page)).toBe(true);
     const tabs = page.getByRole("navigation", { name: "Main" });
     await expect(tabs).toBeInViewport();
-    await expect(tabs.getByRole("link")).toHaveText(["Home", "Profiles", "Analytics", "Audience"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Home", "Profiles", "Insights", "Audience"]);
     const small = await page.evaluate(() =>
       [...document.querySelectorAll("main a, main button, nav[aria-label=Main] a, nav[aria-label=Main] button, header button")]
         .filter((el) => (el as HTMLElement).offsetParent !== null && (el as HTMLElement).offsetHeight < 44)

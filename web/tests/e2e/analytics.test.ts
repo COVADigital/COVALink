@@ -182,13 +182,29 @@ describe("owner-only dashboard and QR", () => {
     expect(own.status).toBe(200);
     const html = await own.text();
     expect(html).toContain('data-testid="stat-views"');
-    expect(html).toContain('data-testid="daily-table"');
+    expect(html).toContain('data-testid="lifetime"');
     expect(html).toContain("Daily views and clicks");
+    for (const [section, testId] of [
+      ["activity", "daily-table"],
+      ["sources", "range-summary"],
+      ["links", "range-summary"],
+      ["visitors", "devices-heading"],
+      ["contacts", "stat-contacts"],
+    ]) {
+      const res = await page(`/dashboard/profiles/${profileId}/analytics/${section}?range=7`, ownerCookie);
+      expect(res.status, section).toBe(200);
+      expect(await res.text(), section).toContain(testId);
+    }
     // Dashboard pages stream behind Suspense, so notFound() arrives as Next's streamed 404 fallback, as for other dashboard pages.
     for (const [path, cookie] of [
       [`/dashboard/profiles/${profileId}/analytics`, otherCookie],
       [`/dashboard/profiles/${ID(55)}/analytics`, ownerCookie],
       [`/dashboard/profiles/not-a-uuid/analytics`, ownerCookie],
+      [`/dashboard/profiles/${profileId}/analytics/activity`, otherCookie],
+      [`/dashboard/profiles/${profileId}/analytics/contacts`, otherCookie],
+      [`/dashboard/profiles/${ID(55)}/analytics/sources`, ownerCookie],
+      [`/dashboard/profiles/${profileId}/analytics/social-platforms`, ownerCookie],
+      [`/dashboard/profiles/${profileId}/analytics/constructor`, ownerCookie],
     ]) {
       const body = await (await page(path, cookie)).text();
       expect(body, path).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
@@ -214,6 +230,8 @@ describe("owner-only dashboard and QR", () => {
       const html = await (await page(`/dashboard/profiles/${profileId}/analytics`, ownerCookie)).text();
       expect(html).toContain('data-testid="analytics-error"');
       expect(html).not.toContain('data-testid="stat-views"');
+      const section = await (await page(`/dashboard/profiles/${profileId}/analytics/activity`, ownerCookie)).text();
+      expect(section).toContain('data-testid="analytics-error"');
     } finally {
       await testSql()`alter table analytics_events_unavailable rename to analytics_events`;
     }

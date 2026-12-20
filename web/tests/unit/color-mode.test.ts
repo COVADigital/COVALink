@@ -91,7 +91,7 @@ describe("dark token blocks in globals.css", () => {
 
   it("keeps the System block (inside prefers-color-scheme: dark) identical to the Dark block", () => {
     const dark = declarations("dark");
-    expect(dark.filter((d) => d.startsWith("--cl-"))).toHaveLength(15);
+    expect(dark.filter((d) => d.startsWith("--cl-"))).toHaveLength(24);
     expect(declarations("system")).toEqual(dark);
     expect(css).toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*\.cl-scope\[data-color-mode="system"\]/);
   });

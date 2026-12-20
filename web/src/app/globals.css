@@ -137,6 +137,15 @@
   --cl-warn-wash: oklch(0.97 0.035 85);
   --cl-ok: oklch(0.44 0.1 155);
   --cl-ok-wash: oklch(0.965 0.03 155);
+  --cl-viz-1: #00565a; /* charts: one hue from dark to light, for measures of the same thing */
+  --cl-viz-2: #008c8d;
+  --cl-viz-3: #58c5c2;
+  --cl-viz-4: #a8e2df;
+  --cl-cat-1: #009186; /* charts: one hue per source, told apart by color-blind readers in this order */
+  --cl-cat-2: #e65909;
+  --cl-cat-3: #5e45cd;
+  --cl-cat-4: #bd8207;
+  --cl-cat-5: #db3d7e;
   --cl-radius-sm: 6px;
   --cl-radius-md: 8px;
   --cl-radius-lg: 16px;
@@ -203,6 +212,15 @@
   --cl-warn-wash: oklch(0.27 0.045 75);
   --cl-ok: oklch(0.78 0.12 155);
   --cl-ok-wash: oklch(0.26 0.04 155);
+  --cl-viz-1: #79d7d4;
+  --cl-viz-2: #279fa1;
+  --cl-viz-3: #00686e;
+  --cl-viz-4: #00474c;
+  --cl-cat-1: #179fa5;
+  --cl-cat-2: #df671a;
+  --cl-cat-3: #9583ea;
+  --cl-cat-4: #cd8d18;
+  --cl-cat-5: #d74c82;
 }
 /* Intentionally the same values as the block above: CSS can't share them across a media query. Keep both identical. */
 @media (prefers-color-scheme: dark) {
@@ -224,6 +242,15 @@
     --cl-warn-wash: oklch(0.27 0.045 75);
     --cl-ok: oklch(0.78 0.12 155);
     --cl-ok-wash: oklch(0.26 0.04 155);
+    --cl-viz-1: #79d7d4;
+    --cl-viz-2: #279fa1;
+    --cl-viz-3: #00686e;
+    --cl-viz-4: #00474c;
+    --cl-cat-1: #179fa5;
+    --cl-cat-2: #df671a;
+    --cl-cat-3: #9583ea;
+    --cl-cat-4: #cd8d18;
+    --cl-cat-5: #d74c82;
   }
 }
 /* The editor preview shows the public page as visitors see it, in either dashboard mode. */

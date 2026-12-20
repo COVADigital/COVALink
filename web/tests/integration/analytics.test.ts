@@ -13,7 +13,7 @@ import { handleViewBeacon } from "@/features/analytics/beacon";
 import { handleClick } from "@/features/analytics/click";
 import { recordEvent, type EventInput } from "@/features/analytics/ingest";
 import { currentSalt } from "@/features/analytics/salts";
-import { getProfileAnalytics } from "@/features/analytics/service";
+import { getContactInsights, getInsights, getProfileAnalytics, getSourceTraffic } from "@/features/analytics/service";
 import * as svc from "@/features/profiles/service";
 import { setSetting } from "@/features/settings/service";
 import { bootstrapSuperAdmin } from "@/features/setup/service";
@@ -335,7 +335,7 @@ describe("/go click route", () => {
       for (let i = 0; i < 20; i++) await head(profileId, ID(1), headersFor({ ip: `203.0.113.${i + 1}` }));
       const after = await getProfileAnalytics(alice, profileId, { range: "7" });
       expect(after.totals).toEqual(before.totals);
-      expect(after.topLinks).toEqual([{ blockId: ID(1), title: "Shop", hidden: false, clicks: 2 }]);
+      expect(after.topLinks).toMatchObject([{ blockId: ID(1), title: "Shop", hidden: false, clicks: 2 }]);
       expect(after.topLinks).toEqual(before.topLinks);
     });
   });
@@ -441,9 +441,9 @@ describe("dashboard aggregation and tenant isolation", () => {
     const a = await getProfileAnalytics(alice, profileId, { range: "7" }, NOW);
     expect([a.range.from, a.range.to, a.range.days]).toEqual(["2026-10-27", "2026-11-02", 7]);
     expect(a.totals).toEqual({ views: 4, clicks: 4, ctr: 1, visitors: 4, viewsWithoutHash: 0, visitorAvailability: "approximate" });
-    expect(a.daily.find((d) => d.day === "2026-10-27")).toEqual({ day: "2026-10-27", views: 2, clicks: 1, visitors: 2, viewsWithoutHash: 0 });
+    expect(a.daily.find((d) => d.day === "2026-10-27")).toEqual({ day: "2026-10-27", views: 2, clicks: 1, visitors: 2, viewsWithoutHash: 0, clickers: 1 });
     expect(a.daily).toHaveLength(7);
-    expect(a.topLinks).toEqual([
+    expect(a.topLinks).toMatchObject([
       { blockId: ID(1), title: "Shop", hidden: false, clicks: 2 },
       { blockId: ID(2), title: "Hidden", hidden: true, clicks: 1 },
       { blockId: ID(77), title: null, hidden: false, clicks: 1 },
@@ -472,7 +472,69 @@ describe("dashboard aggregation and tenant isolation", () => {
     expect(a.range).toMatchObject({ days: 30, capped: true });
     const b = await getProfileAnalytics(alice, profileId, { from: "2026-01-01", to: "2026-01-05" }, NOW);
     expect(b.rangeError).toMatch(/kept for 30 days/);
-    expect(b.range.days).toBe(30);
+    expect(b.range.days).toBe(7);
+  });
+
+  it("the overview compares with the days just before and counts confirmed contacts of this profile only", async () => {
+    await insert([
+      { type: "view", at: "2026-10-20T10:00:00Z" }, // the 7 days before
+      { type: "view", at: "2026-10-26T10:00:00Z" },
+      { type: "click", at: "2026-10-26T10:01:00Z", block: ID(1) },
+      { type: "view", at: "2026-10-27T10:00:00Z", hash: H(2) },
+      { type: "view", at: "2026-10-28T10:00:00Z" },
+      { type: "view", at: "2026-11-02T10:00:00Z" },
+      { type: "click", at: "2026-10-27T10:01:00Z", block: ID(1), hash: H(2) },
+      { type: "click", at: "2026-10-27T10:02:00Z", block: ID(1), hash: H(2) }, // the same visitor again
+      { type: "view", at: "2026-10-30T10:00:00Z", profile: bobProfileId },
+    ]);
+    const token = (n: number) => String(n).padStart(64, "a");
+    const contact = (email: string, at: string | null, source: "block" | "card", profile = profileId) =>
+      testSql()`insert into audience_contacts (profile_id, email, status, consent_text, source, block_id, confirm_token_hash, remove_token_hash, confirmed_at)
+        values (${profile}, ${email}, ${at ? "confirmed" : "pending"}, 'Yes', ${source}, ${source === "block" ? ID(1) : null}, ${at ? null : token(email.length)}, ${token(email.length + 50)}, ${at})`;
+    await contact("a@example.com", "2026-10-28T09:00:00Z", "block");
+    await contact("bb@example.com", "2026-10-29T09:00:00Z", "card");
+    await contact("ccc@example.com", "2026-10-22T09:00:00Z", "block"); // the 7 days before
+    await contact("dddd@example.com", null, "block"); // not confirmed
+    await contact("eeeee@example.com", "2026-10-28T09:00:00Z", "card", bobProfileId);
+
+    const o = await getInsights(alice, profileId, { range: "7" }, NOW);
+    expect(o.totals).toMatchObject({ views: 3, clicks: 2 });
+    expect(o.daily.find((d) => d.day === "2026-10-27")).toMatchObject({ clicks: 2, clickers: 1 });
+    expect(o.contacts).toEqual({ total: 2, card: 1 });
+    expect(o.previous).toEqual({ views: 2, clicks: 1, contacts: 1 });
+    expect(o.lifetime).toEqual({ views: 5, clicks: 3, contacts: 3 });
+    // Nothing kept before "all kept", so nothing to compare with.
+    expect((await getInsights(alice, profileId, { range: "all" }, NOW)).previous).toBeNull();
+
+    const c = await getContactInsights(alice, profileId, { range: "7" }, NOW);
+    expect(c.contactsDaily).toHaveLength(7);
+    expect(c.contactsDaily.filter((d) => d.contacts > 0)).toEqual([
+      { day: "2026-10-28", contacts: 1 },
+      { day: "2026-10-29", contacts: 1 },
+    ]);
+  });
+
+  it("traffic sources draw a line per biggest source, direct visits included, and leave the rest out", async () => {
+    const hosts = ["a.example", "b.example", "c.example", "d.example", "e.example", "f.example"];
+    await insert([
+      ...hosts.flatMap((ref, i) => Array.from({ length: 7 - i }, () => ({ type: "view" as const, at: "2026-10-28T10:00:00Z", ref }))),
+      ...Array.from({ length: 4 }, () => ({ type: "view" as const, at: "2026-10-29T10:00:00Z" })), // direct
+    ]);
+    const t = await getSourceTraffic(alice, profileId, { range: "7" }, NOW);
+    expect(t.lines.map((l) => l.key)).toEqual(["a.example", "b.example", "c.example", "d.example", null]);
+    const day = (key: string | null, d: string) => t.lines.find((l) => l.key === key)!.values[t.daily.findIndex((x) => x.day === d)];
+    expect(day("a.example", "2026-10-28")).toBe(7);
+    expect(day(null, "2026-10-29")).toBe(4);
+    expect(day(null, "2026-10-28")).toBe(0);
+  });
+
+  it("every Insights page refuses another user's profile", async () => {
+    const code = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof AppError ? e.code : String(e)));
+    for (const read of [getInsights, getContactInsights, getSourceTraffic]) {
+      expect(await code(read(bob, profileId, {}, NOW))).toBe("NOT_FOUND");
+      expect(await code(read(alice, ID(55), {}, NOW))).toBe("NOT_FOUND");
+      expect(await code(read(alice, profileId, {}, NOW))).toBe("ok");
+    }
   });
 
   it("another user, a guessed id or a malformed id gets NOT_FOUND and no numbers", async () => {

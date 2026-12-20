@@ -3,12 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
-import { Button } from "@/components/ui/button";
+import { PILL_INK } from "@/components/editor/content/pill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getActiveProfile } from "@/features/profiles/active";
 import { requireUser } from "@/lib/auth/session";
 
-export const metadata: Metadata = { title: "Analytics", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Insights", robots: { index: false, follow: false } };
 
 export default function AnalyticsIndexPage() {
   return (
@@ -30,12 +30,12 @@ async function AnalyticsIndex() {
   return (
     <AppShell user={user} current="analytics" empty="No profiles yet.">
       <main className="mx-auto grid w-full max-w-5xl gap-4 px-4 py-8 sm:px-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
-        <div className="grid gap-3 rounded-xl border border-dashed p-6 text-sm text-muted-foreground" data-testid="analytics-no-profile">
+        <h1 className="text-xl font-semibold tracking-tight">Insights</h1>
+        <div className="grid justify-items-start gap-4 rounded-3xl border border-dashed border-cl-line-strong p-6 text-sm text-cl-ink-2" data-testid="analytics-no-profile">
           <p>Create and publish a profile to start seeing views and clicks.</p>
-          <Button asChild size="sm" className="w-fit">
-            <Link href="/dashboard/profiles">Create a profile</Link>
-          </Button>
+          <Link href="/dashboard/profiles" className={PILL_INK}>
+            Create a profile
+          </Link>
         </div>
       </main>
     </AppShell>
