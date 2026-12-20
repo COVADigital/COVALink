@@ -20,6 +20,7 @@ import { Carousel } from "./carousel";
 import { EmbedPlayer } from "./embed-player";
 import { LINK_ICON_COMPONENTS } from "./link-icons";
 import { LockedLink } from "./locked-link";
+import { Picture } from "./picture";
 import { SubscribeForm } from "./subscribe-form";
 
 /**
@@ -92,11 +93,10 @@ function linkBlockHref(block: { id: string }, url: string, ctx: RenderContext, r
 }
 
 /** The picture, icon and text inside a link. A card always shows a picture area, so a grid stays even. */
-function LinkFace({ config, card }: { config: BlockConfig<"link">; card: boolean }) {
+function LinkFace({ config, card, mode }: { config: BlockConfig<"link">; card: boolean; mode: RenderContext["mode"] }) {
   const Icon = config.icon ? LINK_ICON_COMPONENTS[config.icon] : null;
   const image = isMediaUrl(config.thumbnail) ? (
-    // eslint-disable-next-line @next/next/no-img-element -- same-origin uploaded media in a fixed box; no optimizer
-    <img className="pp-thumb" src={config.thumbnail} alt="" loading="lazy" decoding="async" />
+    <Picture className="pp-thumb" src={config.thumbnail} mode={mode} alt="" loading="lazy" decoding="async" />
   ) : Icon ? (
     <span className="pp-thumb pp-thumb-icon" aria-hidden="true">
       <Icon />
@@ -129,7 +129,7 @@ const LinkRenderer = ({ block, config: stored, ctx, card: inCards = false }: Blo
   // A featured link needs a picture; without one it stays a button.
   const card = inCards || (config.layout === "featured" && isMediaUrl(config.thumbnail));
   const className = card ? "pp-btn pp-card" : config.thumbnail || config.icon ? "pp-btn pp-btn-media" : "pp-btn";
-  const face = <LinkFace config={config} card={card} />;
+  const face = <LinkFace config={config} card={card} mode={ctx.mode} />;
   const link = config.lock ? (
     <LockedLink
       profileId={ctx.mode === "public" ? ctx.clickTrackingProfileId : undefined}
@@ -241,7 +241,7 @@ const ContactRenderer = ({ block, config, ctx }: BlockRendererProps<"contact">) 
 };
 
 /**
- * Uploaded image: a plain `<img>` with the server-stamped size, so
+ * Uploaded image: an `<img>` with the server-stamped size, so
  * its box is reserved before it decodes; same-origin only, so no CSP change
  * and no image optimizer. A decorative image has empty alt text and never a
  * link; a linked image's alt text names the link.
@@ -249,10 +249,10 @@ const ContactRenderer = ({ block, config, ctx }: BlockRendererProps<"contact">) 
 const ImageRenderer = ({ block, config, ctx }: BlockRendererProps<"image">) => {
   if (!isMediaUrl(config.src)) return null;
   const image = (
-    // eslint-disable-next-line @next/next/no-img-element -- same-origin uploaded media with stored dimensions; no optimizer
-    <img
+    <Picture
       className="pp-image"
       src={config.src}
+      mode={ctx.mode}
       alt={config.decorative ? "" : config.alt}
       width={config.width}
       height={config.height}

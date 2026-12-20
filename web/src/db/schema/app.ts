@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -12,6 +13,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { ProfileDocument } from "@/features/profiles/document";
@@ -80,7 +82,8 @@ export const profileDomains = pgTable("profile_domains", {
 /**
  * Uploaded images. Every row is a re-encoded WebP stored
  * at the server-generated `storage_key`; the file is served only while the
- * row exists. Dimensions are the stored output's, within the kind's box.
+ * row exists. Dimensions are the stored output's, within the kind's box. An
+ * animation has a second row, its still first frame, removed with it.
  */
 export const mediaAssets = pgTable(
   "media_assets",
@@ -96,9 +99,17 @@ export const mediaAssets = pgTable(
     width: integer("width").notNull(),
     height: integer("height").notNull(),
     originalName: text("original_name"),
+    /** Set only on the still first frame of an animation: the animation's row. Such rows are hidden from the library. */
+    stillOf: uuid("still_of"),
     createdAt,
   },
   (t) => [
+    // The key the still reference points at; with the owner in it, a still can only belong to its animation's owner.
+    unique("media_assets_id_owner_unique").on(t.id, t.ownerId),
+    foreignKey({ name: "media_assets_still_of_fk", columns: [t.stillOf, t.ownerId], foreignColumns: [t.id, t.ownerId] }).onDelete("cascade"),
+    check("media_assets_still_not_self", sql`${t.stillOf} <> ${t.id}`),
+    // One still per animation; also serves the still lookup and the cascade.
+    uniqueIndex("media_assets_still_of_idx").on(t.stillOf),
     index("media_assets_owner_kind_created_idx").on(t.ownerId, t.kind, t.createdAt),
     check("media_assets_kind_valid", sql`${t.kind} in ('avatar', 'background')`),
     check("media_assets_mime_webp", sql`${t.mimeType} = 'image/webp'`),

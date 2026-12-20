@@ -7,7 +7,9 @@ export interface MediaAssetView {
   url: string;
   width: number;
   height: number;
+  /** What it takes from the quota; an animation's still first frame is included. */
   sizeBytes: number;
+  animated: boolean;
   originalName: string | null;
   createdAt: string;
   /** The owner's profiles whose draft or published document references this image. */

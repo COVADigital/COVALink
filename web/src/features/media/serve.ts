@@ -5,6 +5,7 @@ import { mediaAssets } from "@/db/schema";
 import { logger } from "@/lib/logger";
 import { mediaResponseHeaders } from "@/lib/security/headers";
 import { isMediaKey } from "./layout.mjs";
+import { isAnimatedWebp } from "./sniff";
 import { mediaStorage, type MediaStorage } from "./storage";
 
 /**
@@ -15,6 +16,10 @@ import { mediaStorage, type MediaStorage } from "./storage";
  * an unguessable capability: anyone holding it can fetch the image, so
  * immutable caching is allowed; deletion can't recall copies already cached
  * by browsers or CDNs.
+ *
+ * With `still` (`?still=1`) an animation's first frame is served, and any
+ * other image as it is. An animation whose still is missing (an older release
+ * could delete it) gets the 404, never the animation.
  */
 
 export const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -26,10 +31,12 @@ function notFound(): Response {
   });
 }
 
-export async function serveMedia(key: string, storage: MediaStorage = mediaStorage()): Promise<Response> {
+export async function serveMedia(key: string, storage: MediaStorage = mediaStorage(), still = false): Promise<Response> {
   if (!isMediaKey(key)) return notFound();
-  const row = await db.query.mediaAssets.findFirst({ where: eq(mediaAssets.storageKey, key), columns: { storageKey: true } });
-  if (!row) return notFound();
+  const columns = { id: true, storageKey: true } as const;
+  const asset = await db.query.mediaAssets.findFirst({ where: eq(mediaAssets.storageKey, key), columns });
+  if (!asset) return notFound();
+  const row = (still && (await db.query.mediaAssets.findFirst({ where: eq(mediaAssets.stillOf, asset.id), columns }))) || asset;
   let data: Buffer | null;
   try {
     data = await storage.read(row.storageKey);
@@ -41,6 +48,7 @@ export async function serveMedia(key: string, storage: MediaStorage = mediaStora
     logger.warn({ storageKey: row.storageKey }, "Media row has no file");
     return notFound();
   }
+  if (still && isAnimatedWebp(data)) return notFound();
   return new Response(new Uint8Array(data), {
     status: 200,
     headers: {

@@ -565,12 +565,16 @@
     position: relative;
     padding-inline: 3.75rem;
   }
+  /* An uploaded image and its still first frame for reduced motion; the image is laid out as if it stood alone. */
+  .pp-picture {
+    display: contents;
+  }
   .pp-thumb {
     flex-shrink: 0;
     object-fit: cover;
     background: color-mix(in srgb, currentColor 8%, transparent);
   }
-  .pp-btn-media > .pp-thumb {
+  .pp-btn-media .pp-thumb {
     position: absolute;
     left: 0.4rem;
     top: 50%;
@@ -583,7 +587,7 @@
     display: grid;
     place-items: center;
   }
-  .pp-btn-media > .pp-thumb-icon {
+  .pp-btn-media .pp-thumb-icon {
     background: none;
   }
   .pp-thumb-icon > svg {
@@ -609,7 +613,7 @@
     overflow: hidden;
     border-radius: min(var(--pp-btn-radius, 12px), 24px);
   }
-  .pp-card > .pp-thumb {
+  .pp-card .pp-thumb {
     width: 100%;
     aspect-ratio: 16 / 9;
   }

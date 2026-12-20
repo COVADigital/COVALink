@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { stillUrl } from "@/features/media/layout.mjs";
 import { isMediaUrl } from "@/lib/validation/media";
 import { GLASS_ALPHA, NOISE_ALPHA, patternInk, renderedImage } from "./contrast";
 import type { FontId, PatternId, ThemeConfig } from "./schema";
@@ -112,6 +113,8 @@ function alpha(hex: string, a: number): string {
  * through the `--pp-blur-image` property and the `.pp-root[data-blur]` rules; it
  * is used only as an exact uploaded-media URL, so an external avatar never
  * reaches CSS and the page then shows the overlaid color.
+ *
+ * Both use the image's still first frame: a wallpaper never moves.
  */
 export function themeToStyle(theme: ThemeConfig, opts: { blurImage?: string } = {}): CSSProperties {
   const { background: bg, button: btn } = theme;
@@ -119,7 +122,7 @@ export function themeToStyle(theme: ThemeConfig, opts: { blurImage?: string } = 
   const overlay = `rgb(0 0 0 / ${Number(bg.overlayOpacity.toFixed(4))})`;
   const blurImage = bg.type === "blur" && isMediaUrl(opts.blurImage) ? opts.blurImage : undefined;
   let background: string;
-  if (image) background = `linear-gradient(${overlay}, ${overlay}), url("${image}") center / cover no-repeat ${bg.color}`;
+  if (image) background = `linear-gradient(${overlay}, ${overlay}), url("${stillUrl(image)}") center / cover no-repeat ${bg.color}`;
   else if (bg.type === "blur") background = `linear-gradient(${overlay}, ${overlay}), ${bg.color}`;
   else if (bg.type === "pattern" && bg.pattern) background = patternBackground(bg.pattern, bg.color);
   else if (bg.type === "gradient") {
@@ -161,7 +164,7 @@ export function themeToStyle(theme: ThemeConfig, opts: { blurImage?: string } = 
   return {
     "--pp-bg": background,
     ...(bg.type === "blur" ? { "--pp-blur-overlay": overlay } : {}),
-    ...(blurImage ? { "--pp-blur-image": `url("${blurImage}")` } : {}),
+    ...(blurImage ? { "--pp-blur-image": `url("${stillUrl(blurImage)}")` } : {}),
     "--pp-text": theme.text.color,
     "--pp-title": theme.text.title ?? theme.text.color,
     ...(bg.type === "gradient" && bg.animate ? { "--pp-bg-size": bg.noise ? "160px 160px, 200% 200%" : "200% 200%" } : {}),

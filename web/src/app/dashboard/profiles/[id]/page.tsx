@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getBlockClicks } from "@/features/analytics/service";
 import { subscribeStatus } from "@/features/audience/status";
+import { stillUrl } from "@/features/media/layout.mjs";
 import { listMedia } from "@/features/media/service";
 import { getActiveProfile } from "@/features/profiles/active";
 import { getOwnedProfile } from "@/features/profiles/service";
@@ -35,7 +36,7 @@ export default function EditProfilePage({ params }: PageProps<"/dashboard/profil
 function ProfileAvatar({ name, url }: { name: string; url?: string }) {
   return (
     <Avatar className="size-6 max-ed-lg:hidden">
-      {url && <AvatarImage src={url} alt="" />}
+      {url && <AvatarImage src={stillUrl(url)} alt="" />}
       <AvatarFallback className="bg-cl-ink text-xs text-cl-surface">{name.trim().charAt(0).toUpperCase()}</AvatarFallback>
     </Avatar>
   );

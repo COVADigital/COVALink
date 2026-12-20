@@ -120,6 +120,17 @@ describe("buildProfileMetadata", () => {
     expect(m.robots).toEqual({ index: false, follow: false });
   });
 
+  it("shares an uploaded avatar as its still first frame, and another site's address as it is", () => {
+    const image = (avatarUrl: string) => {
+      const doc = structuredClone(published);
+      doc.header.avatarUrl = avatarUrl;
+      return buildProfileMetadata({ ...base, published: doc }).openGraph?.images;
+    };
+    const media = "/media/7c9e6679-7425-40de-944b-e07fc1f90ae7.webp";
+    expect(JSON.stringify(image(media))).toContain(`"https://links.example.com${media}?still=1"`);
+    expect(JSON.stringify(image("https://img.example.com/a.gif"))).toContain('"https://img.example.com/a.gif"');
+  });
+
   it("truncates long bios for the description", () => {
     const doc = structuredClone(published);
     doc.header.bio = "word ".repeat(100);

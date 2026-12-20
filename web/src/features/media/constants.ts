@@ -14,6 +14,18 @@ export const MAX_INPUT_BYTES = 5 * 1024 * 1024;
 export const MAX_INPUT_DIMENSION = 8192;
 /** Decoded area (width × height). */
 export const MAX_INPUT_PIXELS = 40_000_000;
+/**
+ * The same for an animation, added up over every frame. Four bytes per pixel
+ * keep it under libvips' 100 MiB limit for decoding in memory; beyond that it
+ * writes to the temporary folder, which two larger ones at once would fill.
+ */
+export const MAX_ANIMATION_PIXELS = 25_000_000;
+/** Frames in an animated upload. */
+export const MAX_FRAMES = 150;
+/** Playing time of a finished animation, which plays once. */
+export const MAX_ANIMATION_MS = 5_000;
+/** Size of a finished animation. */
+export const MAX_ANIMATION_BYTES = 5 * 1024 * 1024;
 /** Output box per kind; images are fitted inside without enlargement. */
 export const OUTPUT_BOX: Record<MediaKind, number> = { avatar: 512, background: 2048 };
 export const OUTPUT_QUALITY = 82;
@@ -24,7 +36,7 @@ export const MAX_STORED_BYTES = 16 * 1024 * 1024;
 export const MAX_ORIGINAL_NAME = 100;
 
 /** File types the picker offers; the server decides from the bytes, never from this. */
-export const ACCEPT_TYPES = "image/jpeg,image/png,image/webp";
+export const ACCEPT_TYPES = "image/jpeg,image/png,image/webp,image/gif";
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;

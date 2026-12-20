@@ -91,8 +91,8 @@ describe("public rendering", () => {
     expect(res.headers.getSetCookie()).toEqual([]);
     expect(res.headers.get("content-security-policy")).toBe(profileSecurityHeaders({ isDev: false }).find((h) => h.key === "Content-Security-Policy")?.value);
     expect(figures(body)).toEqual([
-      `<figure class="pp-figure" data-aspect="wide"><a class="pp-image-link" href="/go/${profileId}/${ID(1)}" rel="noopener nofollow ugc"><img class="pp-image" src="${asset.url}" alt="A lighthouse at dusk" width="1600" height="900" loading="lazy" decoding="async"/></a><figcaption class="pp-caption">Point Reyes</figcaption></figure>`,
-      `<figure class="pp-figure" data-aspect="auto"><img class="pp-image" src="${asset.url}" alt="" width="1600" height="900" loading="lazy" decoding="async"/></figure>`,
+      `<figure class="pp-figure" data-aspect="wide"><a class="pp-image-link" href="/go/${profileId}/${ID(1)}" rel="noopener nofollow ugc">${img.picture(asset.url, `<img class="pp-image" src="${asset.url}" alt="A lighthouse at dusk" width="1600" height="900" loading="lazy" decoding="async"/>`)}</a><figcaption class="pp-caption">Point Reyes</figcaption></figure>`,
+      `<figure class="pp-figure" data-aspect="auto">${img.picture(asset.url, `<img class="pp-image" src="${asset.url}" alt="" width="1600" height="900" loading="lazy" decoding="async"/>`)}</figure>`,
     ]);
     expect(body).not.toContain("hidden.example.com");
     expect(body).not.toContain("draft.example.com");

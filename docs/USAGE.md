@@ -89,7 +89,11 @@ A theme the editor can't reproduce exactly, such as one created by an older vers
 
 ### Images
 
-Upload avatars, background images and images for image blocks from the editor. You can upload JPEG, PNG and WebP images of up to 5 MiB and 8192 pixels on each side. Every image is converted to WebP and resized, and all metadata, including location data, is removed. The administrator sets how much storage and how many uploads per hour each account gets.
+Upload avatars, background images, link thumbnails and images for image blocks from the editor: choose a file, paste a copied image, or drop a file on the upload area. To paste by keyboard, go to the upload button and press Ctrl+V (Cmd+V on a Mac). You can upload JPEG, PNG, WebP and GIF images of up to 5 MiB and 8192 pixels on each side. Every image is converted to WebP and resized, and all metadata, including location data, is removed. The administrator sets how much storage and how many uploads per hour each account gets.
+
+**Animations:** a GIF or an animated WebP can have up to 150 frames, 25 megapixels over all of them (for example 100 frames of 500 × 500), and last up to 5 seconds; animated PNG isn't supported. It plays once when the page opens and then stops. Visitors who ask for reduced motion see its first frame instead, and so do you in the editor. Page backgrounds and link previews on other sites always use the first frame. An animation takes a little more storage, because that first frame is stored too.
+
+**Design in Canva** opens Canva in a new tab and shows how to bring your design back: download it there as a PNG or GIF, then upload it here. COVALink isn't connected to Canva, so you need your own Canva account.
 
 An image can't be deleted while any of your profiles, draft or published, still uses it. Image addresses are hard to guess but not secret: anyone with an image's address can view it.
 

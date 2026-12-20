@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MAX_INPUT_BYTES, MAX_INPUT_PIXELS } from "@/features/media/constants";
+import { MAX_ANIMATION_BYTES, MAX_INPUT_BYTES, MAX_INPUT_PIXELS } from "@/features/media/constants";
 import { ConcurrencyGate, DeadlineError, GateSaturatedError, withDeadline } from "@/features/media/gate";
 import { IntakeError, readBodyToFile, writeFully } from "@/features/media/intake";
-import { isMediaKey, keySegments, mediaKeyFromUrl, mediaUrl } from "@/features/media/layout.mjs";
+import { isMediaKey, keySegments, mediaKeyFromUrl, mediaUrl, stillUrl } from "@/features/media/layout.mjs";
 import { decoder, ImageRejectedError, LIBVIPS_THREADS_PER_IMAGE, PROCESS_TIMEOUT_SECONDS, processImage } from "@/features/media/pipeline";
 import { collectMediaReferences, expectedKind, referencedKeys } from "@/features/media/references";
 import { isSameOrigin, sanitizeOriginalName } from "@/features/media/request";
-import { sniffImage } from "@/features/media/sniff";
+import { isAnimatedWebp, sniffImage } from "@/features/media/sniff";
 import { assertContained, configuredRoot, LocalStorage, StorageError } from "@/features/media/storage";
 import { parseImageSrc } from "@/lib/validation/media";
 import * as img from "../support/images";
@@ -74,6 +74,13 @@ describe("media keys and URLs (exact canonical form only)", () => {
     expect(mediaKeyFromUrl(42)).toBeNull();
   });
 
+  it("builds the still address only for an uploaded image, and that address can't be stored", () => {
+    expect(stillUrl(`/media/${KEY}`)).toBe(`/media/${KEY}?still=1`);
+    expect(stillUrl("https://cdn.example.com/a.gif")).toBe("https://cdn.example.com/a.gif");
+    expect(stillUrl(stillUrl(`/media/${KEY}`))).toBe(`/media/${KEY}?still=1`);
+    expect(parseImageSrc(`/media/${KEY}?still=1`)).toBeNull();
+  });
+
   it("parseImageSrc keeps canonical media URLs and https, and rejects legacy /media paths", () => {
     expect(parseImageSrc(`/media/${KEY}`)).toBe(`/media/${KEY}`);
     expect(parseImageSrc("https://cdn.example.com/a.png")).toBe("https://cdn.example.com/a.png");
@@ -84,30 +91,63 @@ describe("media keys and URLs (exact canonical form only)", () => {
 });
 
 describe("container sniffing (bytes decide, never the name or Content-Type)", () => {
-  it("accepts static JPEG, PNG and WebP", async () => {
+  it("accepts JPEG, PNG, WebP and GIF, and animations in the last two", async () => {
     expect(sniffImage(await img.jpeg())).toEqual({ ok: true, format: "jpeg" });
     expect(sniffImage(await img.png())).toEqual({ ok: true, format: "png" });
     expect(sniffImage(await img.webp())).toEqual({ ok: true, format: "webp" });
+    expect(sniffImage(await img.gif())).toEqual({ ok: true, format: "gif" });
+    expect(sniffImage(await img.animatedGif())).toEqual({ ok: true, format: "gif" });
+    expect(sniffImage(await img.animatedWebp())).toEqual({ ok: true, format: "webp" });
+    expect([isAnimatedWebp(await img.animatedWebp()), isAnimatedWebp(await img.webp()), isAnimatedWebp(Buffer.from("RIFF"))]).toEqual([true, false, false]);
   });
 
-  it("rejects SVG, GIF, HTML and archives before any decoder runs", async () => {
+  it("rejects SVG, HTML and archives before any decoder runs", async () => {
     expect(sniffImage(img.svg())).toEqual({ ok: false, reason: "svg" });
     expect(sniffImage(Buffer.from('\uFEFF  <?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>'))).toEqual({ ok: false, reason: "svg" });
-    expect(sniffImage(await img.gif())).toEqual({ ok: false, reason: "gif" });
     expect(sniffImage(Buffer.from("<html><script>alert(1)</script></html>"))).toEqual({ ok: false, reason: "unsupported" });
     expect(sniffImage(Buffer.from("PK\x03\x04rest-of-zip", "binary"))).toEqual({ ok: false, reason: "unsupported" });
     expect(sniffImage(Buffer.alloc(0))).toEqual({ ok: false, reason: "unsupported" });
   });
 
-  it("rejects animation: APNG and animated WebP", async () => {
+  it("rejects animated PNG, and a WebP whose animation flag and frames disagree", async () => {
     expect(sniffImage(await img.apng())).toEqual({ ok: false, reason: "animated" });
-    expect(sniffImage(await img.animatedWebp())).toEqual({ ok: false, reason: "animated" });
+    const unflagged = await img.animatedWebp();
+    unflagged[20] &= ~0x02;
+    expect(sniffImage(unflagged)).toEqual({ ok: false, reason: "malformed" });
+  });
+
+  it("checks every GIF frame before decoding: its size, how many there are and the area they add up to", async () => {
+    const gif = await img.animatedGif();
+    const descriptor = gif.indexOf(Buffer.from([0x2c, 0, 0, 0, 0, 16, 0, 16, 0]));
+    expect(descriptor).toBeGreaterThan(0);
+    const resized = (width: number, height: number) => {
+      const copy = Buffer.from(gif);
+      copy.writeUInt16LE(width, descriptor + 5);
+      copy.writeUInt16LE(height, descriptor + 7);
+      return sniffImage(copy);
+    };
+    // The canvas stays 16 × 16: only the frame lies about its size.
+    expect(resized(8193, 1)).toEqual({ ok: false, reason: "dimensions" });
+    expect(resized(8000, 8000)).toEqual({ ok: false, reason: "pixels" });
+    expect(resized(0, 16)).toEqual({ ok: false, reason: "malformed" });
+    // The decoder reads past an empty first block in an extension, so a frame could hide from this check there.
+    for (const label of [0x01, 0xf9, 0xff]) {
+      const hidden = Buffer.concat([gif.subarray(0, gif.length - 1), Buffer.from([0x21, label, 0, 0x21, 0xfe, 1, 0x20, 0, 0x3b])]);
+      expect(sniffImage(hidden), `extension ${label}`).toEqual({ ok: false, reason: "malformed" });
+    }
+    const comment = Buffer.concat([gif.subarray(0, gif.length - 1), Buffer.from([0x21, 0xfe, 0, 0x3b])]);
+    expect(sniffImage(comment)).toEqual({ ok: true, format: "gif" });
+    expect(sniffImage(await img.animation("gif", { width: 8, height: 8, frames: 151, delay: 20 }))).toEqual({ ok: false, reason: "frames" });
+    expect(sniffImage(await img.animation("webp", { width: 8, height: 8, frames: 151, delay: 20 }))).toEqual({ ok: false, reason: "frames" });
   });
 
   it("rejects data appended after the image (polyglots) in every format", async () => {
     expect(sniffImage(img.withTrailing(await img.jpeg()))).toEqual({ ok: false, reason: "trailing" });
     expect(sniffImage(img.withTrailing(await img.png(), "<?php echo 1; ?>"))).toEqual({ ok: false, reason: "trailing" });
     expect(sniffImage(img.withTrailing(await img.webp()))).toEqual({ ok: false, reason: "trailing" });
+    expect(sniffImage(img.withTrailing(await img.animatedGif()))).toEqual({ ok: false, reason: "trailing" });
+    expect(sniffImage(img.withTrailing(await img.animatedWebp()))).toEqual({ ok: false, reason: "trailing" });
+    expect(sniffImage(Buffer.concat([await img.animatedGif(), Buffer.alloc(16)]))).toEqual({ ok: true, format: "gif" });
     // A second JPEG after EOI (multi-picture) is trailing data too; zero padding is not.
     const j = await img.jpeg();
     expect(sniffImage(Buffer.concat([j, j]))).toEqual({ ok: false, reason: "trailing" });
@@ -119,6 +159,10 @@ describe("container sniffing (bytes decide, never the name or Content-Type)", ()
     expect(sniffImage(img.truncated(await img.jpeg()))).toEqual({ ok: false, reason: "malformed" });
     expect(sniffImage(img.truncated(await img.png()))).toEqual({ ok: false, reason: "malformed" });
     expect(sniffImage(img.truncated(await img.webp()))).toEqual({ ok: false, reason: "malformed" });
+    expect(sniffImage(img.truncated(await img.animatedWebp()))).toEqual({ ok: false, reason: "malformed" });
+    const gif = await img.animatedGif();
+    for (let keep = 6; keep < gif.length; keep++) expect(sniffImage(gif.subarray(0, keep)), `${keep} bytes`).toEqual({ ok: false, reason: "malformed" });
+    expect(sniffImage(Buffer.from("GIF89a<html><script>alert(1)</script></html>"))).toMatchObject({ ok: false });
   });
 });
 
@@ -170,8 +214,6 @@ describe("processImage (full decode and WebP re-encode)", () => {
 
   it.each([
     ["SVG", () => Promise.resolve(img.svg()), "svg"],
-    ["GIF", img.gif, "gif"],
-    ["animated WebP", img.animatedWebp, "animated"],
     ["APNG", img.apng, "animated"],
     ["JPEG + HTML/ZIP payload", async () => img.withTrailing(await img.jpeg()), "trailing"],
     ["garbage behind a JPEG signature", async () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 0x41)]), "malformed"],
@@ -204,12 +246,90 @@ describe("processImage (full decode and WebP re-encode)", () => {
   });
 });
 
+describe("animations", () => {
+  const delays = async (b: Buffer) => {
+    const { pages, loop, delay, width, height } = await sharp(b).metadata();
+    return { pages, loop, total: (delay ?? []).reduce((a, d) => a + d, 0), width, height };
+  };
+  const animate = async (...args: Parameters<typeof img.animation>) => processImage(await inputFile(await img.animation(...args)), "avatar");
+
+  it.each(["gif", "webp"] as const)("a looping %s comes out as a WebP that plays once, with its first frame as a still of the same size", async (format) => {
+    const out = await animate(format, { width: 600, height: 300, frames: 3, delay: 200 });
+    expect([out.width, out.height]).toEqual([512, 256]);
+    expect(await delays(out.data)).toEqual({ pages: 3, loop: 1, total: 600, width: 512, height: 256 });
+    const still = await sharp(out.still).metadata();
+    expect([still.format, still.width, still.height, still.pages]).toEqual(["webp", 512, 256, undefined]);
+    const pixel = async (b: Buffer) => [...(await sharp(b).extract({ left: 9, top: 9, width: 1, height: 1 }).removeAlpha().raw().toBuffer())];
+    expect(await pixel(out.still!)).toEqual(await pixel(out.data)); // sharp reads the first frame of an animation
+  });
+
+  it("a GIF with one frame, or with frames that are all the same, is a still image", async () => {
+    const dot = await sharp({ create: { width: 8, height: 8, channels: 4, background: "#ff0000" } }).png().toBuffer();
+    const clear = { r: 0, g: 0, b: 0, alpha: 0 };
+    const page = await sharp(dot).extend({ top: 12, bottom: 12, left: 12, right: 12, background: clear }).png().toBuffer();
+    // The encoder merges these frames but still marks its file as an animation.
+    const transparent = await sharp([page, page, page], { join: { animated: true } }).gif({ delay: [100, 100, 100], keepDuplicateFrames: true }).toBuffer();
+    expect((await sharp(transparent).metadata()).pages).toBe(3);
+    for (const gif of [await img.gif(), await img.animation("gif", { sameColor: true, frames: 3 }), transparent]) {
+      const out = await processImage(await inputFile(gif), "avatar");
+      expect(out.still).toBeUndefined();
+      expect(isAnimatedWebp(out.data)).toBe(false);
+    }
+  });
+
+  it("drops metadata and ignores an orientation tag, the same way in both files", async () => {
+    const tagged = await sharp(await img.animation("webp", { width: 40, height: 20 }), { animated: true })
+      .webp()
+      .withMetadata({ orientation: 6 })
+      .withExif({ IFD0: { Artist: "SECRET-ARTIST" } })
+      .toBuffer();
+    expect((await sharp(tagged).metadata()).orientation).toBe(6);
+    const out = await processImage(await inputFile(tagged), "avatar");
+    expect([out.width, out.height]).toEqual([40, 20]);
+    for (const b of [out.data, out.still!]) {
+      const meta = await sharp(b).metadata();
+      expect([meta.exif, meta.icc, meta.xmp, meta.orientation]).toEqual([undefined, undefined, undefined, undefined]);
+      expect(b.includes("SECRET")).toBe(false);
+    }
+  });
+
+  it("plays for at most five seconds, counted in the finished file: delays of 0 and 10 ms become 100 ms", async () => {
+    expect((await delays((await animate("gif", { frames: 5, delay: 1000 })).data)).total).toBe(5000);
+    await expect(animate("gif", { frames: 3, delay: 1670 })).rejects.toMatchObject({ reason: "too_long" });
+    for (const delay of [0, 10]) {
+      expect((await delays((await animate("gif", { frames: 50, delay })).data)).total).toBe(5000);
+      await expect(animate("gif", { frames: 51, delay })).rejects.toMatchObject({ reason: "too_long" });
+    }
+  });
+
+  it("has at most 150 frames, 8192 px per side and 25 megapixels over all frames", async () => {
+    expect((await delays((await animate("gif", { width: 8, height: 8, frames: 150, delay: 30 })).data)).pages).toBe(150);
+    await expect(animate("webp", { width: 8, height: 8, frames: 151, delay: 30 })).rejects.toMatchObject({ reason: "frames" });
+    expect((await animate("webp", { width: 8192, height: 32 })).width).toBe(512);
+    await expect(animate("webp", { width: 8193, height: 32 })).rejects.toMatchObject({ reason: "dimensions" });
+    expect((await animate("webp", { width: 2500, height: 1000, frames: 10 })).still).toBeDefined(); // exactly 25 megapixels
+    await expect(animate("webp", { width: 2500, height: 1001, frames: 10 })).rejects.toMatchObject({ reason: "pixels" });
+  }, 60_000);
+
+  it("refuses a finished animation over 5 MiB", async () => {
+    const input = await inputFile(await img.animatedGif());
+    const sized = (bytes: number): typeof decoder => (b, animated) => {
+      const s = decoder(b, animated);
+      if (animated) s.toBuffer = (async () => ({ data: Buffer.alloc(bytes), info: { format: "webp", width: 16, height: 32, pageHeight: 16 } })) as unknown as typeof s.toBuffer;
+      return s;
+    };
+    await expect(processImage(input, "avatar", sized(MAX_ANIMATION_BYTES + 1))).rejects.toMatchObject({ reason: "output_too_large" });
+    // At the limit the size passes; the zero bytes are then refused as an image.
+    await expect(processImage(input, "avatar", sized(MAX_ANIMATION_BYTES))).rejects.toMatchObject({ reason: "malformed" });
+  });
+});
+
 describe("every sharp phase carries the processing timeout", () => {
   type Opts = { timeoutSeconds: number; input: { failOn: string; limitInputPixels: number; sequentialRead: boolean } };
   const recording = () => {
     const seen: Opts[] = [];
-    const make = (b: Buffer) => {
-      const s = decoder(b);
+    const make: typeof decoder = (b, animated) => {
+      const s = decoder(b, animated);
       seen.push((s as unknown as { options: Opts }).options);
       return s;
     };
@@ -226,6 +346,10 @@ describe("every sharp phase carries the processing timeout", () => {
       expect(o.input).toMatchObject({ failOn: "warning", limitInputPixels: MAX_INPUT_PIXELS, sequentialRead: true });
     }
     expect(PROCESS_TIMEOUT_SECONDS).toBe(15);
+    const animated = recording();
+    await processImage(await inputFile(await img.animatedGif()), "avatar", animated.make);
+    expect(animated.seen).toHaveLength(4); // metadata, the animation, its finished file's metadata, the still
+    for (const o of animated.seen) expect([o.timeoutSeconds, o.input.failOn, o.input.limitInputPixels]).toEqual([PROCESS_TIMEOUT_SECONDS, "warning", MAX_INPUT_PIXELS]);
   });
 
   it("keeps the rejection mapping: container rejections never reach sharp, metadata rejections stop after one instance", async () => {

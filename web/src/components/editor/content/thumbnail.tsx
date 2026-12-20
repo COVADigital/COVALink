@@ -5,6 +5,7 @@ import { Popover as PopoverPrimitive } from "radix-ui";
 import { useRef, useState } from "react";
 import { LINK_ICON_COMPONENTS } from "@/components/profile/link-icons";
 import { LINK_ICONS, type LinkIcon } from "@/features/blocks/link-options";
+import { stillUrl } from "@/features/media/layout.mjs";
 import { isMediaUrl } from "@/lib/validation/media";
 import { blockFieldId, type BlockEditorProps } from "../block-editors";
 import { itemLabel, type EditableItem } from "../block-items";
@@ -21,7 +22,7 @@ export function BlockTile({ item, className = "size-9.5 rounded-xl" }: { item: E
     <span className={`grid shrink-0 place-items-center overflow-hidden bg-cl-inset text-cl-ink ${className}`} aria-hidden="true">
       {item.type === "link" && isMediaUrl(thumbnail) ? (
         // eslint-disable-next-line @next/next/no-img-element -- same-origin uploaded media, already resized
-        <img src={thumbnail} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+        <img src={stillUrl(thumbnail)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
       ) : (
         <Icon className="size-4.5" />
       )}

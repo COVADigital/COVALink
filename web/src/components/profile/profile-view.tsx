@@ -6,6 +6,7 @@ import type { ProfileDocument } from "@/features/profiles/document";
 import { followersText, type Followers } from "@/features/profiles/followers";
 import { themeToStyle } from "@/features/themes/css";
 import { isMediaUrl } from "@/lib/validation/media";
+import { Picture } from "./picture";
 import "./theme-fonts";
 
 type HeaderContent = ProfileDocument["header"];
@@ -23,20 +24,21 @@ export function ProfileHeader({
   header,
   followers,
   verified,
-  nameAs: NameTag = "h1",
+  mode,
 }: {
   header: HeaderContent;
   followers?: Followers;
   verified: boolean;
-  nameAs?: "h1" | "p";
+  mode: "public" | "preview";
 }) {
+  const NameTag = mode === "public" ? "h1" : "p";
   return (
     <header className="pp-header">
       {header.avatarUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- owner-supplied external URL; dimensions unknown
-        <img
+        <Picture
           className="pp-avatar"
           src={header.avatarUrl}
+          mode={mode}
           alt=""
           width={96}
           height={96}
@@ -102,7 +104,7 @@ export function ProfileView({
     <div className="pp-root" data-mode={mode} data-blur={blurImage ? "" : undefined}
       data-animate={animate ? "" : undefined} style={themeToStyle(document.theme, { blurImage })}>
       <Root className="pp-container">
-        <ProfileHeader header={document.header} followers={document.settings.followers} verified={verified} nameAs={mode === "public" ? "h1" : "p"} />
+        <ProfileHeader header={document.header} followers={document.settings.followers} verified={verified} mode={mode} />
         {intro}
         <ProfileBlocks
           blocks={document.blocks}

@@ -40,7 +40,7 @@ const SETTINGS = {
     capability: "settings.manage",
   },
   // Per-user media limits. The hard upload ceilings (5 MiB, 8192 px,
-  // 40 MP, one frame) are code constants and can't be raised here.
+  // 40 MP and the animation limits) are code constants and can't be raised here.
   "media.quotaMb": {
     schema: z.number().int().min(1).max(10240),
     default: () => env().MEDIA_QUOTA_MB,

@@ -74,10 +74,12 @@ Every response, including API routes and the app's own redirects, carries these 
 
 - Uploads require a session and a same-origin request. Every library read and delete is scoped to the owner.
 - **Bounded intake:** a durable hourly attempt counter and the per-user quota are checked before the body is read. The body is streamed to a private temporary file and cancelled the moment it passes 5 MiB, with a 30-second deadline. Temporary files are removed on every path.
-- **Content, not names:** the declared type and file extension are ignored. A structural check refuses SVG, GIF, HTML, archives, animated images and data appended after the image; the image must then have one frame, at most 8192 pixels per side and at most 40 megapixels; it must decode fully without warnings; and it's re-encoded to WebP with all metadata (EXIF, GPS, ICC, XMP) removed. The original is never stored.
+- **Content, not names:** the declared type and file extension are ignored. A structural check refuses SVG, HTML, archives, animated PNG and data appended after the image. An image is at most 8192 pixels per side and at most 40 megapixels, must decode fully without warnings, and is re-encoded to WebP with all metadata (EXIF, GPS, ICC, XMP) removed. The original is never stored.
+- **Animations** (GIF and animated WebP) are checked frame by frame before decoding: at most 150 frames, and 25 megapixels over all of them. The finished file plays once, lasts at most 5 seconds and is at most 5 MiB; the time and the loop count are read back from that file. A still first frame is stored with it, and counts toward the quota. Visitors who ask for reduced motion get only the still.
+- **Pasted and dropped files** go through the same upload. A pasted or dropped web address is never fetched. **Design in Canva** is an ordinary link to another site: none of Canva's code is loaded, and nothing is sent to it.
 - **Abuse limits:** at most two decodes run at once, with a short queue, plus decoder and response timeouts.
 - **Storage:** files have server-generated names only. Paths are contained by resolving them, never by prefix; symbolic links and junctions are refused; files are created exclusively with private permissions and never overwritten.
-- **Serving:** a file is served only while its database record exists, as `image/webp` with `nosniff`, a sandbox Content-Security-Policy, same-origin resource policy, `noindex` and no cookies.
+- **Serving:** a file, or with `?still=1` an animation's still first frame, is served only while its database record exists, as `image/webp` with `nosniff`, a sandbox Content-Security-Policy, same-origin resource policy, `noindex` and no cookies.
 - **Accepted:** media URLs are unguessable but not secret. Anyone with the URL of an image, including one used only in a draft, can view it, and deleting it can't recall copies already cached elsewhere.
 
 ### Analytics

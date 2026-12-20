@@ -13,7 +13,7 @@ A COVALink installation has three parts. Back them up **as a set**:
 | Part | Where | Backed up by |
 |---|---|---|
 | PostgreSQL: accounts, sessions, profiles, settings, media records, analytics | volume `pgdata` | `ops/backup.sh` → `database.dump` (`pg_dump -Fc`) |
-| Uploaded media (`{hh}/{hh}/{uuid}.webp`) | volume `media` (`/data/uploads`) | `ops/backup.sh` → `media.tar` |
+| Uploaded media, with the still first frame of each animation (`{hh}/{hh}/{uuid}.webp`) | volume `media` (`/data/uploads`) | `ops/backup.sh` → `media.tar` |
 | Configuration and secrets: `SERVICE_PASSWORD_64_POSTGRES`, `SERVICE_BASE64_64_AUTHSECRET`, `SERVICE_BASE64_64_SETUPTOKEN`, `APP_URL`, SMTP settings | Coolify's environment page or your env file | **You.** Save them in a password manager or secret store. The backup scripts never include them. |
 
 **A database backup alone isn't a complete backup.** Images whose records are in the database would be missing, and image files without records are orphans. Always restore the database and media **from the same backup**.
@@ -168,6 +168,8 @@ A migration that breaks the previous release says so in its file and in the tabl
 
 Each later migration is added to this table with its release, and whether the previous release can still run after it.
 
+`0011_media_stills` only adds an empty column with its constraints and indexes, so an image built before it still runs after it. See the next section for what that older image does with animations.
+
 ### Profile content written by a newer release
 
 Profile content is stored as versioned blocks, so it can be newer than the code without a migration. An older release leaves stored content unchanged and skips any block it doesn't know:
@@ -177,6 +179,7 @@ Profile content is stored as versioned blocks, so it can be newer than the code 
 - A block of social icons with a hidden icon disappears as a whole.
 - Archived blocks stay off the page.
 - A locked link's address isn't exposed, because the whole link is skipped.
+- An uploaded animation plays for everyone, also for visitors who ask for reduced motion, and as a page background. Its still first frame appears in the owner's library as a separate image. If the owner deletes the still there, the animation keeps working, but visitors who ask for reduced motion see no image once the newer release is back; upload it again to fix that. Deleting the animation there leaves the still's file behind, which `media:gc` removes.
 - A page's follower total isn't shown, and doesn't stop the older editor from saving. It's kept in the profile and shows again with the newer release.
 
 So that nothing is lost, the older editor refuses to save changes to a profile that has any of these, until the newer release is back. The exception is an **unfinished draft** (one saved with problems still to fix): when only the unfinished draft uses them, the older editor doesn't show it, opens the last valid draft instead, and replaces the unfinished one at the next save. Keep the backup from before the rollback if such drafts matter.

@@ -50,14 +50,16 @@ const fail = (status: number, code: string, error: string, headers?: Record<stri
 const REJECTIONS: Record<ImageRejection, [number, string]> = {
   empty: [400, "Choose an image file to upload."],
   too_large: [413, "This file is larger than 5 MB. Choose a smaller image."],
-  unsupported: [415, "Use a JPEG, PNG or WebP image."],
-  svg: [415, "SVG images aren't supported. Use a JPEG, PNG or WebP image."],
-  gif: [415, "GIF images aren't supported. Use a JPEG, PNG or WebP image."],
-  animated: [422, "Animated or multi-page images aren't supported. Use a still image."],
-  trailing: [422, "This file has extra data after the image, so it can't be used. Save it again as a JPEG, PNG or WebP image."],
+  unsupported: [415, "Use a JPEG, PNG, WebP or GIF image."],
+  svg: [415, "SVG images aren't supported. Use a JPEG, PNG, WebP or GIF image."],
+  animated: [422, "Animated PNG and multi-page images aren't supported. Use a still image, a GIF or an animated WebP."],
+  trailing: [422, "This file has extra data after the image, so it can't be used. Save it again as a JPEG, PNG, WebP or GIF image."],
   malformed: [422, "This image couldn't be read. It may be damaged or not really an image."],
   dimensions: [422, "Images can be at most 8192 pixels wide or high."],
-  pixels: [422, "This image has too many pixels (at most 40 megapixels)."],
+  pixels: [422, "This image has too many pixels (at most 40 megapixels, or 25 for all frames of an animation together)."],
+  frames: [422, "Animations can have at most 150 frames. Shorten this one and try again."],
+  too_long: [422, "Animations can play for at most 5 seconds. Shorten this one and try again."],
+  output_too_large: [422, "This animation is larger than 5 MB once converted. Make it smaller or shorter and try again."],
   timeout: [422, "This image took too long to process. Try a smaller image."],
 };
 

@@ -588,7 +588,7 @@ describe("themeToStyle: wallpaper options and shadow draw only fixed values", ()
     themeToStyle(canonicalTheme(themeInputSchema.parse(bg(extra))), { blurImage }) as Record<string, string>;
   const SAFE = /^[#0-9a-zA-Z.,%()' /-]*$/;
   /** The constants a value may carry besides the plain set: the grain image and an uploaded-media URL. */
-  const stripConstants = (v: string) => v.replace(NOISE_LAYER, "").replace(blobsLayer(patternInk("#336699")), "").replace(/url\("\/media\/[0-9a-f-]{36}\.webp"\)/g, "");
+  const stripConstants = (v: string) => v.replace(NOISE_LAYER, "").replace(blobsLayer(patternInk("#336699")), "").replace(/url\("\/media\/[0-9a-f-]{36}\.webp\?still=1"\)/g, "");
 
   it("draws a radial gradient from the page's top and linear ones at their angle", () => {
     expect(style({ type: "gradient", gradientType: "radial" })["--pp-bg"]).toBe("radial-gradient(circle at 50% 0%, #336699, #112233)");
@@ -624,7 +624,7 @@ describe("themeToStyle: wallpaper options and shadow draw only fixed values", ()
   it("draws a blur from an uploaded avatar only, under the overlay; an external avatar never reaches CSS", () => {
     const blur = { type: "blur", overlayOpacity: 0.5 };
     const withAvatar = style(blur, MEDIA);
-    expect(withAvatar["--pp-blur-image"]).toBe(`url("${MEDIA}")`);
+    expect(withAvatar["--pp-blur-image"]).toBe(`url("${MEDIA}?still=1")`);
     expect(withAvatar["--pp-blur-overlay"]).toBe("rgb(0 0 0 / 0.5)");
     expect(withAvatar["--pp-bg"]).toBe("linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)), #336699");
     for (const external of ["https://img.example.com/me.png", "javascript:alert(1)", '/media/x.webp");}body{', undefined]) {

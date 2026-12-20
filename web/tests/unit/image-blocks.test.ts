@@ -8,6 +8,7 @@ import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, imageInputSchema } from "@/feat
 import { assessStoredBlocks, IMAGE_NOT_IN_LIBRARY, resolveBlockList, type ImageMediaLookup } from "@/features/blocks/input";
 import { collectMediaReferences, expectedKind, imageBlockAt } from "@/features/media/references";
 import { createDefaultDocument, readDocument } from "@/features/profiles/document";
+import { picture } from "../support/images";
 
 /**
  * Image blocks: the separate input and stored schemas,
@@ -256,7 +257,7 @@ describe("shared renderer", () => {
   it("renders a figure with a sized, lazy image and no caption or link when there are none", () => {
     const html = render([block(stored())], "public");
     expect(html).toContain(
-      `<figure class="pp-figure" data-aspect="auto"><img class="pp-image" src="${SRC}" alt="A red bicycle" width="1200" height="800" loading="lazy" decoding="async"/></figure>`,
+      `<figure class="pp-figure" data-aspect="auto">${picture(SRC, `<img class="pp-image" src="${SRC}" alt="A red bicycle" width="1200" height="800" loading="lazy" decoding="async"/>`)}</figure>`,
     );
     expect(html).not.toContain("figcaption");
     expect(html).not.toContain("<a ");
@@ -265,13 +266,15 @@ describe("shared renderer", () => {
   it("links publicly through /go and directly in the preview; the caption is a figcaption", () => {
     const config = stored({ caption: "Ride along", href: "https://shop.example.com/bike", aspect: "square" });
     const pub = render([block(config)], "public");
-    expect(pub).toContain(`<a class="pp-image-link" href="/go/${PROFILE}/${ID(7)}" rel="noopener nofollow ugc"><img class="pp-image" src="${SRC}" alt="A red bicycle"`);
+    expect(pub).toContain(`<a class="pp-image-link" href="/go/${PROFILE}/${ID(7)}" rel="noopener nofollow ugc">${picture(SRC, `<img class="pp-image" src="${SRC}" alt="A red bicycle" width="1200" height="800" loading="lazy" decoding="async"/>`)}</a>`);
     expect(pub).toContain(`<figcaption class="pp-caption">Ride along</figcaption>`);
     expect(pub).toContain(`data-aspect="square"`);
     expect(render([block(config)], "public", true)).toContain(`href="/go/${PROFILE}/${ID(7)}" target="_blank" rel="noopener noreferrer nofollow ugc"`);
     const preview = render([block(config)], "preview");
     expect(preview).toContain(`href="https://shop.example.com/bike" target="_blank" rel="noopener noreferrer nofollow ugc"`);
     expect(preview).not.toContain("/go/");
+    expect(preview).toContain(`<img class="pp-image" src="${SRC}?still=1"`); // nothing moves while editing
+    expect(preview).not.toContain("<picture");
   });
 
   it("a decorative image has empty alt text and is never a link; hidden images aren't rendered", () => {
