@@ -6,8 +6,8 @@ import { buttonForVariant } from "./buttons";
 /**
  * A random but always publishable look for the editor's Shuffle button. Pure:
  * every choice comes from fixed palettes and token sets through `rng`, never
- * from free text, so the result is a normal strict theme input. Layout and
- * avatar settings are kept; the background is never an image or a blur
+ * from free text, so the result is a normal strict theme input. Layout,
+ * avatar and header settings are kept; the background is never an image or a blur
  * (those need an upload or an avatar). The first candidate that passes the
  * input schema and the contrast policy wins; after `TRIES` misses, the Custom
  * preset is the answer.
@@ -80,6 +80,7 @@ function candidate(current: ThemeInput, rng: Rng): ThemeInput {
     font: { body, heading: rng() < 0.5 ? body : pick(FONT_IDS, rng), scale: current.font.scale },
     layout: { ...current.layout },
     avatar: { ...current.avatar },
+    ...(current.header ? { header: current.header } : {}),
   };
 }
 
@@ -90,5 +91,5 @@ export function shuffleTheme(current: ThemeInput, rng: Rng = Math.random): Theme
     // The shared policy: the same check the editor shows and publishing enforces.
     if (themeContrastIssues(parsed.data).length === 0) return parsed.data;
   }
-  return { ...getPreset("custom").theme, layout: { ...current.layout }, avatar: { ...current.avatar } };
+  return { ...getPreset("custom").theme, layout: { ...current.layout }, avatar: { ...current.avatar }, ...(current.header ? { header: current.header } : {}) };
 }

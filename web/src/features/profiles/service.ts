@@ -7,7 +7,7 @@ import { profiles, users } from "@/db/schema";
 import { getSetting } from "@/features/settings/service";
 import { AppError, isUniqueViolation } from "@/lib/errors";
 import { assessStoredBlocks, resolveBlockList, type ImageMediaLookup } from "@/features/blocks/input";
-import { AVATAR_PATH, BACKGROUND_PATH, imageBlockAt } from "@/features/media/references";
+import { AVATAR_PATH, THEME_IMAGE_PATHS, imageBlockAt } from "@/features/media/references";
 import { assertExternalAvatar, assertMediaReferences, lockImageSizes, type ReferenceScope } from "@/features/media/service";
 import { contrastFieldErrors, themeContrastIssues } from "@/features/themes/contrast";
 import { draftThemeSchema, themeInputSchema } from "@/features/themes/schema";
@@ -440,14 +440,14 @@ const appearanceOf = (t: StoredTheme, draft: unknown, published: unknown) => ({
 
 /**
  * Uploaded images in the parts a patch touches must be the owner's, of the
- * right kind: always the avatar; the background when a theme is
+ * right kind: always the avatar; the theme's images when a theme is
  * sent; every reference inside the blocks it submits. Untouched fields are
  * checked when publishing, which covers every reference in the document.
  */
 function touchedMedia(patch: DraftPatch): ReferenceScope {
   return ({ path }) => {
     const p = path.join(".");
-    if (p === AVATAR_PATH || (patch.theme !== undefined && p === BACKGROUND_PATH)) return true;
+    if (p === AVATAR_PATH || (patch.theme !== undefined && THEME_IMAGE_PATHS.includes(p))) return true;
     return patch.blocks !== undefined && path[0] === "blocks" && typeof path[1] === "number";
   };
 }

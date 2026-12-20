@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, use, useEffect, useRef, useState } from "react";
+import { DraftBarContext } from "@/components/editor/draft-bar";
 import type { MediaLibraryState } from "@/components/editor/media-picker";
 import type { ThemeInput } from "@/features/themes/schema";
 import { ButtonsPanel } from "./buttons-panel";
@@ -48,6 +49,7 @@ export function DesignPanel({
   /** Fields with unfinished text. */
   pending: ReadonlySet<string>;
 }) {
+  const bar = use(DraftBarContext);
   const [view, setView] = useState<DesignView>("summary");
   // The row to focus once the summary is back on screen.
   const returnTo = useRef<PanelId | null>(null);
@@ -78,8 +80,9 @@ export function DesignPanel({
   // Panels with something to fix are marked in words on their row.
   const problems: Partial<Record<PanelId, string>> = {};
   for (const i of list.issues) problems[openFor(i.field)] = NEEDS_ATTENTION;
-  for (const key of Object.keys(list.serverErrors)) problems[openFor(key.slice("theme.".length))] = NEEDS_ATTENTION;
-  for (const key of pending) problems[openFor(key)] = NEEDS_ATTENTION;
+  // The header's fields are in their own section.
+  const here = [...Object.keys(list.serverErrors).map((key) => key.slice("theme.".length)), ...pending].filter((path) => !path.startsWith("header."));
+  for (const path of here) problems[openFor(path)] = NEEDS_ATTENTION;
   if (list.missingImage) problems.wallpaper = "Choose an image";
 
   const shown: DesignView = theme || view === "footer" ? view : "summary";
@@ -93,7 +96,10 @@ export function DesignPanel({
       <Fragment key={list.resets}>
         {shown === "summary" && (
           <div className="grid gap-5">
-            <h2 className="text-xl font-bold tracking-tight">Design</h2>
+            <div className="flex min-h-11 flex-wrap items-center gap-2">
+              <h2 className="text-xl font-bold tracking-tight">Design</h2>
+              {bar}
+            </div>
             <Summary theme={theme} problems={problems} showBranding={showBranding} onOpen={open} />
           </div>
         )}

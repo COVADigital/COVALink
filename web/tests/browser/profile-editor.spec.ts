@@ -111,10 +111,13 @@ test("invalid input is reported inline; publishing it is refused and stores noth
   await openEditor(page);
   await page.getByRole("tab", { name: "Header" }).click();
   await page.locator("#displayName").fill("");
-  await page.locator("#avatarUrl").fill("javascript:alert(1)");
+  await page.locator("#avatar-button").click();
+  await page.getByRole("button", { name: "Use an image address" }).click();
+  await page.locator("#summary-avatar").fill("javascript:alert(1)");
+  await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(page.locator("#displayName")).toHaveAttribute("aria-invalid", "true");
-  await expect(page.locator("#avatarUrl-error")).toHaveText("Use an https:// image address");
+  await expect(page.locator("#avatar-button-error")).toHaveText("Use an https:// image address");
   await page.reload();
   await expect(page.locator("#displayName")).toHaveValue("Casey Draft");
 });

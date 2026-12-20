@@ -21,6 +21,7 @@ import type { MediaLibraryState } from "@/components/editor/media-picker";
 import { themeContrastIssues } from "@/features/themes/contrast";
 import { getPreset, THEME_PRESETS } from "@/features/themes/presets";
 import { shuffleTheme } from "@/features/themes/shuffle";
+import { headerOf, withHeader, type ThemeHeader } from "@/features/themes/header";
 import type { PresetId, ThemeConfig, ThemeInput } from "@/features/themes/schema";
 import { canonicalTheme, toThemeInput, type LockReason, type ThemeStatus } from "@/features/themes/theme";
 
@@ -50,6 +51,17 @@ function setPath(t: ThemeInput, path: string, value: unknown): ThemeInput {
 
 const serialize = (t: ThemeInput | null) => JSON.stringify(t);
 
+/** The theme and the steps Undo and Redo move through. `by` and `at` describe the last edit, so dragging a color is one step. */
+interface Edits {
+  theme: ThemeInput | null;
+  past: ThemeInput[];
+  future: ThemeInput[];
+  by: string;
+  at: number;
+}
+const fresh = (theme: ThemeInput | null): Edits => ({ theme, past: [], future: [], by: "", at: 0 });
+const MAX_UNDO = 50;
+
 const DEFAULT_OVERLAY = 0.6;
 
 const themeErrors = (fieldErrors: Record<string, string[]>) => Object.fromEntries(Object.entries(fieldErrors).filter(([k]) => k.startsWith("theme.")));
@@ -60,7 +72,10 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
   const [info, setInfo] = useState(initialInfo);
   // Parsed stored theme, shown in the preview while it isn't editable.
   const [stored, setStored] = useState(initialTheme);
-  const [theme, setTheme] = useState<ThemeInput | null>(editable(initialInfo) ? (kept?.theme ?? toThemeInput(initialTheme)) : null);
+  const [edits, setEdits] = useState(() => fresh(editable(initialInfo) ? (kept?.theme ?? toThemeInput(initialTheme)) : null));
+  const { theme } = edits;
+  // The last shape and banner, offered again when their layout is chosen again.
+  const [lastHeader, setLastHeader] = useState<Partial<ThemeHeader>>(() => initialTheme.header ?? {});
   const [saved, setSaved] = useState(() => serialize(theme));
   // The published theme as edited here; publishing it again unchanged skips the contrast check.
   const [publishedTheme, setPublishedTheme] = useState(() => (initialInfo.published ? serialize(theme) : null));
@@ -86,6 +101,25 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
   const missingImage = theme?.background.type === "image" && !theme.background.imageUrl;
   const blocking = useMemo(() => (missingImage ? new Set([...pending, "background.imageUrl"]) : pending), [pending, missingImage]);
 
+  /** Changes the theme as one step for Undo. The same field changed again right away, or anything else in the same instant, joins that step; an empty `by` never continues one. */
+  function edit(by: string, change: (t: ThemeInput) => ThemeInput) {
+    const at = Date.now();
+    setEdits((e) => {
+      if (!e.theme) return e;
+      const next = change(e.theme);
+      if (serialize(next) === serialize(e.theme)) return e;
+      const same = e.past.length > 0 && at - e.at < (by && by === e.by ? 1000 : 20);
+      return { theme: next, past: same ? e.past : [...e.past, e.theme].slice(-MAX_UNDO), future: [], by, at };
+    });
+  }
+  /** Moves one step; a field with unfinished text starts afresh from the theme it lands on. */
+  function step(move: (e: Edits) => Edits) {
+    if (pending.size) setResets((n) => n + 1);
+    setPending(new Set());
+    setServerErrors({});
+    setEdits(move);
+  }
+
   // Field to focus once it is rendered and visible: the editor switches to the Appearance tab
   // first, and that switch may commit only at the end of an async transition.
   const pendingFocus = useRef<string | null>(null);
@@ -103,6 +137,7 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
     info,
     theme,
     previewTheme,
+    colors: [...new Set(["#ffffff", "#000000", previewTheme.text.color, previewTheme.accent, previewTheme.button.color, previewTheme.button.textColor, previewTheme.background.color])],
     issues,
     /** Low contrast that stops publishing: not while the theme is the published one. */
     contrastBlocks,
@@ -118,10 +153,24 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
     dirty: theme !== null && serialize(theme) !== saved,
     /** After an unfinished draft was saved: the theme sent is the saved one. */
     markSaved: () => setSaved(serialize(theme)),
+    canUndo: edits.past.length > 0,
+    canRedo: edits.future.length > 0,
+    undo: () => step((e) => (e.past.length ? { ...fresh(e.past[e.past.length - 1]), past: e.past.slice(0, -1), future: [e.theme!, ...e.future] } : e)),
+    redo: () => step((e) => (e.future.length ? { ...fresh(e.future[0]), past: [...e.past, e.theme!], future: e.future.slice(1) } : e)),
+    lastHeader,
+    /** Changes the header layout or its images. The shape and banner of another layout come back when it is chosen again; a logo belongs to every layout, so it doesn't. */
+    updateHeader(patch: Partial<ThemeHeader>) {
+      setLastHeader((l) => ({ ...l, ...patch }));
+      edit("", (t) => withHeader(t, { ...lastHeader, logoUrl: undefined, ...headerOf(t), ...patch }));
+      setServerErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith("theme.header."))));
+    },
+    /** Replaces the look as one step (a background matched to the photo). */
+    replaceWith: (next: ThemeInput) => edit("", () => next),
     /** Drops unsaved edits, going back to the theme as last saved. */
     revert() {
       if (pending.size) setResets((n) => n + 1);
-      setTheme(JSON.parse(saved) as ThemeInput | null);
+      setEdits(fresh(JSON.parse(saved) as ThemeInput | null));
+      setServerErrors({});
       setPending(new Set());
     },
     /** Replaces everything with a stored theme as the server returned it. */
@@ -130,7 +179,8 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
       if (pending.size) setResets((n) => n + 1);
       setInfo(nextInfo);
       setStored(next);
-      setTheme(input);
+      setEdits(fresh(input));
+      setLastHeader(next.header ?? {});
       setSaved(serialize(input));
       if (nextInfo.published) setPublishedTheme(serialize(input));
       setServerErrors({});
@@ -140,9 +190,9 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
     },
     update(path: string, value: unknown) {
       if (path === "background.type") {
-        setTheme((t) => (t ? { ...t, background: switchBackground(t.background, value as ThemeInput["background"]["type"], lastImage) } : t));
+        edit(path, (t) => ({ ...t, background: switchBackground(t.background, value as ThemeInput["background"]["type"], lastImage) }));
       } else {
-        setTheme((t) => (t ? setPath(t, path, value) : t));
+        edit(path, (t) => setPath(t, path, value));
       }
       if (path === "background.imageUrl") setLastImage((l) => ({ ...l, imageUrl: value as string }));
       if (path === "background.overlayOpacity") setLastImage((l) => ({ ...l, overlayOpacity: value as number }));
@@ -179,7 +229,8 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
     applyPreset(id: PresetId) {
       const bg = theme?.background;
       if (bg?.type === "image") setLastImage({ imageUrl: bg.imageUrl, overlayOpacity: bg.overlayOpacity ?? DEFAULT_OVERLAY });
-      setTheme(getPreset(id).theme);
+      // A preset is a look; the header layout, its images and the logo stay.
+      edit("", (t) => withHeader(getPreset(id).theme, t.header));
       setServerErrors({});
       setPending(new Set());
     },
@@ -187,7 +238,7 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
     shuffle() {
       const bg = theme?.background;
       if (bg?.type === "image") setLastImage({ imageUrl: bg.imageUrl, overlayOpacity: bg.overlayOpacity ?? DEFAULT_OVERLAY });
-      setTheme((t) => (t ? shuffleTheme(t) : t));
+      edit("", (t) => shuffleTheme(t));
       setServerErrors({});
       setPending(new Set());
     },
@@ -195,7 +246,7 @@ export function useAppearance(initialTheme: ThemeConfig, initialInfo: Appearance
     /** Shows a field (by theme path), in the panel that holds it, and focuses it as soon as it is visible. */
     focusField(path: string) {
       pendingFocus.current = themeFieldId(path);
-      setReveal({ path });
+      if (!path.startsWith("header.")) setReveal({ path });
     },
     applyServerErrors(fieldErrors: Record<string, string[]>) {
       setServerErrors(themeErrors(fieldErrors));

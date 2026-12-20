@@ -328,8 +328,6 @@ describe("ownership and kinds on save and publish", () => {
       const pub = await failure(svc.publishProfile(bob, bobProfile, { expectedRevision: 0, patch: header(url) }));
       expect(pub?.fieldErrors?.avatarUrl?.[0]).toMatch(/isn't in your library/);
     }
-    const wrongAvatar = await failure(svc.saveDraft(alice, aliceProfile, { expectedRevision: 0, patch: header(aliceBackground.url) }));
-    expect(wrongAvatar?.fieldErrors?.avatarUrl?.[0]).toMatch(/uploaded avatars/);
     const wrongBackground = await failure(
       svc.saveDraft(alice, aliceProfile, { expectedRevision: 0, patch: { ...header(), theme: imageTheme(aliceAvatar.url) } }),
     );
@@ -339,6 +337,34 @@ describe("ownership and kinds on save and publish", () => {
     );
     expect(foreignBackground?.fieldErrors?.["theme.background.imageUrl"]?.[0]).toMatch(/isn't in your library/);
     expect((await testSql()`select draft_revision from profiles`).map((r) => r.draft_revision)).toEqual([0, 0]);
+  });
+
+  it("draws a large upload as the profile image, with a banner or a logo from the owner's large uploads only", async () => {
+    const [mine, avatar, theirs] = [await asset(alice, "background"), await asset(alice, "avatar"), await asset(bob, "background")];
+    const id = await createFor(alice, "alice");
+    const theme = (h: object) => ({ ...clone(getPreset("midnight").theme), header: h }) as ThemeInput;
+    const publish = (h: object, revision = 0) => svc.publishProfile(alice, id, { expectedRevision: revision, patch: { ...header(mine.url), theme: theme(h) } });
+    for (const [field, h] of [
+      ["bannerUrl", (url: string) => ({ layout: "banner", bannerUrl: url })],
+      ["logoUrl", (url: string) => ({ layout: "classic", logoUrl: url })],
+    ] as const) {
+      expect((await failure(publish(h(avatar.url))))?.fieldErrors?.[`theme.header.${field}`]?.[0]).toMatch(/uploaded background images/);
+      expect((await failure(publish(h(theirs.url))))?.fieldErrors?.[`theme.header.${field}`]?.[0]).toMatch(/isn't in your library/);
+    }
+    expect((await testSql()`select published from profiles where id = ${id}`)[0].published).toBeNull();
+
+    const banner = await asset(alice, "background");
+    const logo = await asset(alice, "background");
+    const first = await publish({ layout: "banner", bannerUrl: banner.url, logoUrl: logo.url });
+    const html = (await publicHtml("alice"))!;
+    expect(html).toContain('data-layout="banner"');
+    for (const url of [mine.url, banner.url, logo.url]) expect(html).toContain(`src="${url}"`);
+    expect(html).toContain('alt="Alice"'); // the logo stands in for the name
+    for (const used of [mine, banner, logo]) expect((await failure(media.deleteMedia(alice, used.id)))?.message).toMatch(/still used by \/alice/);
+
+    await publish({ layout: "hero" }, first.revision);
+    await media.deleteMedia(alice, banner.id);
+    await media.deleteMedia(alice, logo.id);
   });
 
   it("publishes an owned background image and checks contrast against both image extremes", async () => {

@@ -274,6 +274,7 @@ export function MediaPicker({
       onPaste={(e) => receive(e, e.clipboardData.files)}
       onDrop={(e) => receive(e, e.dataTransfer.files)}
       onDragOver={(e) => {
+        if (!e.currentTarget.contains(e.target as Node)) return;
         e.preventDefault();
         setOver(true);
       }}

@@ -16,7 +16,10 @@ import { SharePage } from "@/components/editor/content/share";
 import type { BlockClicks } from "@/features/analytics/service";
 import { ViewAs, visitorLabel } from "@/components/editor/content/view-as";
 import { editorStatus, NETWORK_ERROR, type EditorOp, type EditorOutcome, type EditorStatus } from "@/components/editor/editor-status";
-import { MediaPicker, useMediaLibrary } from "@/components/editor/media-picker";
+import type { HeaderFields } from "@/components/editor/content/profile-summary";
+import { DraftBar, DraftBarContext } from "@/components/editor/draft-bar";
+import { HeaderPanel } from "@/components/editor/header/header-panel";
+import { useMediaLibrary } from "@/components/editor/media-picker";
 import { useBlockList } from "@/components/editor/use-block-list";
 import { WorkspaceDrawer, type WorkspaceLink } from "@/components/editor/workspace-nav";
 import { blocksFor, type ViewBlock } from "@/components/profile/blocks";
@@ -42,7 +45,6 @@ import {
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import type { BlockInput } from "@/features/blocks/input";
 import type { Visitor } from "@/features/blocks/visibility";
 import { publishAction, revertDraftAction, saveDraftAction, unpublishAction } from "@/features/profiles/actions";
@@ -50,6 +52,7 @@ import type { ProfileDocument } from "@/features/profiles/document";
 import type { Followers } from "@/features/profiles/followers";
 import type { MediaLibrary } from "@/features/media/types";
 import type { DraftPatchInput, IncompleteDraft } from "@/features/profiles/draft-input";
+import { headerOf as lookOf, largeImage } from "@/features/themes/header";
 import type { PresetId, ThemeConfig, ThemeInput } from "@/features/themes/schema";
 import type { BlockListErrors } from "@/lib/errors";
 import { guardedLink, navigateWithGuard, registerLeaveGuard, type ConfirmLeave } from "@/lib/navigation-guard";
@@ -167,6 +170,8 @@ const card = "grid min-w-0 gap-4 rounded-cl-lg border border-cl-line bg-cl-surfa
 
 /** The header form is split over two sections; these fields are in Settings. */
 const SETTINGS_FIELDS: (keyof Values)[] = ["seoTitle", "seoDescription", "noindex"];
+/** What Cancel in the Header and Design sections puts back, with the theme. */
+const HEADER_FIELDS = ["displayName", "bio", "avatarUrl"] as const;
 const sectionOf = (errors: FieldErrors<Values>): Tab =>
   (Object.keys(errors) as (keyof Values)[]).some((k) => !SETTINGS_FIELDS.includes(k)) ? "header" : "settings";
 
@@ -232,7 +237,7 @@ export function ProfileEditor({
     setError,
     setFocus,
     trigger,
-    formState: { errors, isDirty, dirtyFields },
+    formState: { errors, isDirty, dirtyFields, defaultValues },
   } = useForm<Values>({ resolver: zodResolver(formSchema), defaultValues: toValues(kept ?? headerOf(profile.draft), profile.draft.settings), shouldFocusError: false });
   const live = useWatch({ control });
   const noindex = useWatch({ control, name: "noindex" });
@@ -264,7 +269,7 @@ export function ProfileEditor({
   const avatar = live.avatarUrl ?? "";
   const avatarUploaded = isMediaUrl(avatar);
   // Uploaded images chosen here (saved or not) can't be deleted from the library.
-  const selectedInEditor = [avatar, appearance.theme?.background.imageUrl, ...blocks.images].filter((u): u is string => isMediaUrl(u));
+  const selectedInEditor = [avatar, appearance.theme?.background.imageUrl, appearance.theme?.header?.bannerUrl, appearance.theme?.header?.logoUrl, ...blocks.images].filter((u): u is string => isMediaUrl(u));
   const [metadataDirty, setMetadataDirty] = useState(false);
   const metadataReset = useRef<(() => void) | null>(null);
   const dirty = isDirty || blocks.dirty || appearance.dirty;
@@ -408,10 +413,10 @@ export function ProfileEditor({
     });
   }
 
-  /** Shows the Design section and focuses the given field once it is visible. */
+  /** Shows the section that holds a theme field and focuses the field once it is visible. */
   function revealAppearanceField(path: string) {
     appearance.focusField(path);
-    show("design");
+    show(path.startsWith("header.") ? "header" : "design");
   }
 
   /** Shows the problems the server found on the fields they belong to, and the section holding them. */
@@ -470,7 +475,8 @@ export function ProfileEditor({
     show(sectionOf(fieldErrors));
     markInvalid(kind, HEADER_INVALID);
     const first = Object.keys(fieldErrors)[0] as keyof Values | undefined;
-    if (first) requestAnimationFrame(() => setFocus(first));
+    // The image is chosen in a dialog, so its button stands for the field.
+    if (first) requestAnimationFrame(() => (first === "avatarUrl" ? document.getElementById("avatar-button")?.focus() : setFocus(first)));
   };
 
   /**
@@ -593,10 +599,44 @@ export function ProfileEditor({
   const canDiscard = state.everPublished && (state.hasUnpublishedChanges || dirty);
   const controlsOff = busy || locked;
   const settingsIssues = SETTINGS_FIELDS.filter((k) => errors[k]).length;
-  const headerIssues = Object.keys(errors).length - settingsIssues;
+  const headerIssues =
+    Object.keys(errors).length -
+    settingsIssues +
+    new Set([...Object.keys(appearance.serverErrors).map((k) => k.slice("theme.".length)), ...appearance.unfinished].filter((k) => k.startsWith("header."))).size;
   const blockIssues = blocks.items.filter((i) => blocks.errorsFor(i).attention).length;
   const notShown = blocks.viewBlocks.length - blocksFor(blocks.viewBlocks, { mode: "preview", now, visitor: visitor ?? undefined }).length;
   const viewingAs = visitor && (["country", "platform", "device", "language"] as const).flatMap((on) => (visitor[on] ? [visitorLabel(on, visitor[on])] : [])).join(", ");
+  const page = previewDocument(profile.draft, live, blocks.viewBlocks, appearance.previewTheme);
+  // The profile header, edited in the Header section and from the top of Content.
+  const header: HeaderFields = {
+    displayName: live.displayName ?? "",
+    bio: live.bio ?? "",
+    avatarUrl: avatar,
+    errors: { displayName: errors.displayName?.message, bio: errors.bio?.message, avatarUrl: errors.avatarUrl?.message },
+    onChange: (field, value) => setValue(field, value, { shouldDirty: true, shouldValidate: true }),
+    followers: followersOf(live),
+    onFollowers: (next) => {
+      setValue("followers", next ? String(next.count) : "", { shouldDirty: true });
+      setValue("followersAsOf", next?.asOf ?? "", { shouldDirty: true });
+    },
+    imageKind: largeImage(lookOf(appearance.previewTheme).layout) ? "background" : "avatar",
+  };
+  const lookDirty = appearance.dirty || appearance.unfinished.size > 0;
+  const draftBar = (
+    <DraftBar
+      dirty={lookDirty || HEADER_FIELDS.some((k) => dirtyFields[k])}
+      canUndo={appearance.canUndo && !controlsOff}
+      canRedo={appearance.canRedo && !controlsOff}
+      canSave={st.canSave}
+      busy={busy}
+      onUndo={appearance.undo}
+      onRedo={appearance.redo}
+      onCancel={() => {
+        appearance.revert();
+        for (const k of HEADER_FIELDS) setValue(k, defaultValues?.[k] ?? "", { shouldDirty: true, shouldValidate: true });
+      }}
+    />
+  );
   const retry = outcome?.kind === "error" && (outcome.reason === "network" || outcome.reason === "other") ? outcome.op : null;
 
   return (
@@ -764,61 +804,18 @@ export function ProfileEditor({
             <div className="mx-auto grid max-w-176">
               {/* All sections stay mounted (Save submits #header-form); the inactive ones are hidden. */}
               <TabsContent value="header" forceMount className={sectionContent}>
-                <SectionHeading title="Header" />
+                <SectionHeading title="Header">{draftBar}</SectionHeading>
               <form id="header-form" onSubmit={save} noValidate>
                 <fieldset disabled={busy} className="grid min-w-0 gap-5">
-                <section aria-labelledby="identity-heading" className={card}>
-                  <h3 id="identity-heading" className="text-sm font-semibold">
-                    Identity
-                  </h3>
-                  <FormField id="displayName" label="Display name" error={errors.displayName?.message} {...register("displayName")} />
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="bio">Bio</Label>
-                    <Textarea
-                      id="bio"
-                      rows={4}
-                      aria-invalid={errors.bio ? true : undefined}
-                      aria-describedby={errors.bio ? "bio-error" : "bio-hint"}
-                      {...register("bio")}
-                    />
-                    {errors.bio ? (
-                      <p id="bio-error" className="text-xs text-destructive">
-                        {errors.bio.message}
-                      </p>
-                    ) : (
-                      <p id="bio-hint" className="text-xs text-muted-foreground">
-                        Plain text, up to 300 characters. Line breaks are kept.
-                      </p>
-                    )}
-                  </div>
-                  <fieldset className="grid min-w-0 gap-4 rounded-cl-md border border-cl-line p-4" disabled={controlsOff}>
-                    <legend className="px-1 text-sm font-medium">Avatar</legend>
-                    <MediaPicker
-                      kind="avatar"
-                      id="avatar-upload"
-                      label="Uploaded avatar"
-                      value={avatarUploaded ? avatar : undefined}
-                      onSelect={(url) => setValue("avatarUrl", url, { shouldDirty: true, shouldValidate: true })}
-                      onClear={() => setValue("avatarUrl", "", { shouldDirty: true, shouldValidate: true })}
-                      library={media}
-                      selectedInEditor={selectedInEditor}
-                      disabled={controlsOff}
-                      error={avatarUploaded ? errors.avatarUrl?.message : undefined}
-                    />
-                    {!avatarUploaded && (
-                      <FormField
-                        id="avatarUrl"
-                        label="Or use an image address"
-                        type="url"
-                        inputMode="url"
-                        placeholder="https://…"
-                        hint="An https:// image on another site. It's loaded from that site when people visit your page."
-                        error={errors.avatarUrl?.message}
-                        {...register("avatarUrl")}
-                      />
-                    )}
-                  </fieldset>
-                </section>
+                  <HeaderPanel
+                    fields={header}
+                    inputs={{ displayName: register("displayName"), bio: register("bio") }}
+                    list={appearance}
+                    media={{ library: media, selectedInEditor }}
+                    disabled={controlsOff}
+                    page={page}
+                    now={now}
+                  />
                 </fieldset>
               </form>
             </TabsContent>
@@ -830,18 +827,7 @@ export function ProfileEditor({
                   disabled={controlsOff}
                   media={{ library: media, selectedInEditor }}
                   profile={{ ...profile, isPublished: state.isPublished }}
-                  header={{
-                    displayName: live.displayName ?? "",
-                    bio: live.bio ?? "",
-                    avatarUrl: avatar,
-                    errors: { displayName: errors.displayName?.message, bio: errors.bio?.message, avatarUrl: errors.avatarUrl?.message },
-                    onChange: (field, value) => setValue(field, value, { shouldDirty: true, shouldValidate: true }),
-                    followers: followersOf(live),
-                    onFollowers: (next) => {
-                      setValue("followers", next ? String(next.count) : "", { shouldDirty: true });
-                      setValue("followersAsOf", next?.asOf ?? "", { shouldDirty: true });
-                    },
-                  }}
+                  header={header}
                   branding={showBranding}
                   onBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
                 />
@@ -849,17 +835,19 @@ export function ProfileEditor({
             </TabsContent>
 
             <TabsContent value="design" forceMount className={`${sectionContent} pt-4 ed-md:pt-5`}>
-              <AppearanceEditor
-                list={appearance}
-                disabled={controlsOff}
-                canReplace={!dirty}
-                onReplace={replaceAppearance}
-                media={media}
-                selectedInEditor={selectedInEditor}
-                showBranding={showBranding}
-                onShowBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
-                avatarUploaded={avatarUploaded}
-              />
+              <DraftBarContext value={draftBar}>
+                <AppearanceEditor
+                  list={appearance}
+                  disabled={controlsOff}
+                  canReplace={!dirty}
+                  onReplace={replaceAppearance}
+                  media={media}
+                  selectedInEditor={selectedInEditor}
+                  showBranding={showBranding}
+                  onShowBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
+                  avatarUploaded={avatarUploaded}
+                />
+              </DraftBarContext>
             </TabsContent>
 
             <TabsContent value="settings" forceMount className={sectionContent}>
@@ -924,7 +912,7 @@ export function ProfileEditor({
                 className="ed-lg:h-[calc(100%/0.7872)] ed-lg:w-97.5 ed-lg:origin-top-left ed-lg:scale-[0.7872] ed-lg:overflow-y-auto ed-lg:[scrollbar-width:thin]"
               >
                 <ProfileView
-                  document={previewDocument(profile.draft, live, blocks.viewBlocks, appearance.previewTheme)}
+                  document={page}
                   verified={profile.verified}
                   mode="preview"
                   now={now}
@@ -1019,10 +1007,11 @@ const previewAction =
   "grid size-10 place-items-center rounded-full text-cl-ink outline-none hover:bg-cl-line focus-visible:ring-2 focus-visible:ring-cl-accent data-on:bg-cl-ink data-on:text-cl-surface";
 
 /** A section's title. On desktop it stays at the top of the panel while the content scrolls under it. */
-function SectionHeading({ title }: { title: string }) {
+function SectionHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex min-h-15.5 items-center bg-cl-surface max-ed-lg:bg-transparent ed-lg:sticky ed-lg:top-0 ed-lg:z-10">
+    <div className="flex min-h-15.5 items-center bg-cl-surface max-ed-lg:min-h-11 max-ed-lg:bg-transparent ed-lg:sticky ed-lg:top-0 ed-lg:z-10">
       <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+      {children}
     </div>
   );
 }

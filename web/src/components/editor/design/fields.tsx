@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { MAX_OVERLAY } from "@/features/themes/schema";
+import { ColorPicker } from "./color-picker";
 import type { DesignList } from "./model";
 
 /** Theme field path (`section.key` or a top-level key) → DOM id. */
@@ -62,6 +63,7 @@ export function ColorField({
   value,
   error,
   warning,
+  suggested,
   onChange,
   onPending,
 }: {
@@ -70,6 +72,8 @@ export function ColorField({
   value: string;
   error?: string;
   warning?: string;
+  /** Colors offered in the picker. */
+  suggested: readonly string[];
   onChange: (v: string) => void;
   onPending: (pending: boolean) => void;
 }) {
@@ -98,15 +102,8 @@ export function ColorField({
     <div className="grid gap-1.5">
       <div className="flex items-center justify-between gap-4">
         <Label htmlFor={id}>{label}</Label>
-        <div className="flex h-11 w-36 shrink-0 items-center gap-2 rounded-full border border-cl-line bg-cl-surface pr-3 pl-1.5 focus-within:ring-3 focus-within:ring-ring/50 ed-lg:h-10">
-          <input
-            type="color"
-            aria-label={`${label} picker`}
-            value={HEX.test(text) ? text.toLowerCase() : value}
-            onChange={(e) => edit(e.target.value)}
-            className="size-7 shrink-0 cursor-pointer appearance-none rounded-full border border-cl-line bg-transparent p-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
-            data-testid={`${id}-picker`}
-          />
+        <div className="flex h-11 w-31 shrink-0 items-center rounded-xl border border-cl-line bg-cl-surface pr-2 pl-1.5 focus-within:ring-3 focus-within:ring-ring/50 ed-lg:h-10.5">
+          <ColorPicker label={label} value={value} text={text} error={hexError} suggested={suggested} onPick={edit} testId={`${id}-picker`} />
           <Input
             id={id}
             value={text}
@@ -216,17 +213,22 @@ export function OverlayField({ value, error, onChange }: { value: number; error?
   );
 }
 
-/** A theme color field wired to the editor: live contrast warning, server error, unfinished text tracking. */
-export function ThemeColor({ list, path, label, value }: { list: DesignList; path: string; label: string; value: string }) {
+/**
+ * A theme color field wired to the editor: live contrast warning, server error,
+ * unfinished text tracking. `field` names the control when another section
+ * already has one for the same color.
+ */
+export function ThemeColor({ list, path, field = path, label, value }: { list: DesignList; path: string; field?: string; label: string; value: string }) {
   return (
     <ColorField
-      path={path}
+      path={field}
+      suggested={list.colors}
       label={label}
       value={value}
       error={list.serverErrors[`theme.${path}`]?.[0]}
       warning={list.issues.find((i) => i.field === path)?.message}
       onChange={(v) => list.update(path, v)}
-      onPending={(p) => list.setPending(path, p)}
+      onPending={(p) => list.setPending(field, p)}
     />
   );
 }

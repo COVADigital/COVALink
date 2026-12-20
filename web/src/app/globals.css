@@ -249,6 +249,35 @@
 .editor-scope [data-size^="icon"] {
   min-width: 2.5rem;
 }
+/* The hue slider of the color picker: a rainbow track with a ring for a thumb. */
+.cl-hue::-webkit-slider-runnable-track {
+  height: 0.625rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00);
+}
+.cl-hue::-moz-range-track {
+  height: 0.625rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00);
+}
+.cl-hue::-webkit-slider-thumb {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: -0.25rem;
+  appearance: none;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+.cl-hue::-moz-range-thumb {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
 .editor-scope [data-slot="switch"]::after {
   inset-block: -11px;
 }
@@ -377,6 +406,96 @@
     box-shadow: var(--pp-avatar-ring, none);
     object-fit: cover;
     background: color-mix(in srgb, var(--pp-text, #18181b) 8%, transparent);
+  }
+  /*
+   * Header layouts. The container's padding (3rem above, 1rem at the sides) is
+   * undone where an image reaches the edges of the page.
+   */
+  .pp-banner {
+    width: calc(100% + 2rem);
+    max-width: none;
+    aspect-ratio: 11 / 5;
+    flex: none;
+    align-self: center;
+    margin-top: -3rem;
+    object-fit: cover;
+  }
+  .pp-banner-empty {
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--pp-text, #18181b) 10%, var(--pp-bg, #fafafa));
+    color: var(--pp-muted, #52525b);
+  }
+  .pp-banner-empty > svg {
+    width: 2rem;
+    height: 2rem;
+  }
+  .pp-header[data-layout="banner"] .pp-avatar {
+    position: relative;
+    margin-top: calc(var(--pp-avatar-size, 96px) / -2 - 0.5rem);
+  }
+  .pp-header:is([data-layout="hero"], [data-layout="cutout"], [data-layout="shape"]) .pp-name {
+    font-size: 2.25em;
+    line-height: 1.1;
+  }
+  /* The photo fills the top of the page and fades out. Where the name starts it is down to 15%, so large text that passes 4.5:1 on the page color stays above 3:1 over any photo; the rest starts below the photo. */
+  .pp-header[data-layout="hero"] .pp-avatar {
+    width: calc(100% + 2rem);
+    max-width: none;
+    height: auto;
+    aspect-ratio: 1;
+    align-self: center;
+    margin: -3rem 0 calc(-2.4em - 0.5rem);
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+    object-position: 50% 25%;
+    mask-image: linear-gradient(#000 45%, rgb(0 0 0 / 0.15) calc(100% - 2.4em), transparent);
+  }
+  .pp-header[data-layout="hero"] .pp-name {
+    position: relative;
+  }
+  /* The name above, the picture standing over its lower edge. */
+  .pp-header[data-layout="cutout"] .pp-name {
+    order: -1;
+  }
+  .pp-header[data-layout="cutout"] .pp-avatar {
+    position: relative;
+    width: min(100%, 22rem);
+    height: auto;
+    aspect-ratio: 1;
+    margin-top: -0.75rem;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+    object-fit: contain;
+    object-position: 50% 100%;
+    mask-image: linear-gradient(#000 70%, transparent);
+  }
+  .pp-header[data-layout="shape"] .pp-avatar {
+    width: min(60%, 17rem);
+    height: auto;
+    aspect-ratio: 4 / 3;
+    border-radius: 0;
+    box-shadow: none;
+    mask: var(--pp-shape) center / 100% 100% no-repeat;
+  }
+  /* A fixed height, so nothing below moves when the logo loads. */
+  .pp-logo {
+    width: auto;
+    max-width: min(100%, 18rem);
+    height: 5rem;
+    object-fit: contain;
+  }
+  /* On a page wider than its column the images would end in a hard edge. */
+  @media (min-width: 45rem) {
+    .pp-root[data-mode="public"] .pp-banner {
+      border-radius: 0 0 1.25rem 1.25rem;
+    }
+    .pp-root[data-mode="public"] .pp-header[data-layout="hero"] .pp-avatar {
+      mask-image: linear-gradient(#000 45%, rgb(0 0 0 / 0.15) calc(100% - 2.4em), transparent), linear-gradient(90deg, transparent, #000 18% 82%, transparent);
+      mask-composite: intersect;
+    }
   }
   .pp-name {
     display: inline-flex;
@@ -568,6 +687,10 @@
   /* An uploaded image and its still first frame for reduced motion; the image is laid out as if it stood alone. */
   .pp-picture {
     display: contents;
+  }
+  /* Browsers draw a <source> as an empty box, which a flex gap would then space out. */
+  .pp-picture > source {
+    display: none;
   }
   .pp-thumb {
     flex-shrink: 0;

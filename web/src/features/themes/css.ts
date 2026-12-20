@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { stillUrl } from "@/features/media/layout.mjs";
 import { isMediaUrl } from "@/lib/validation/media";
 import { GLASS_ALPHA, NOISE_ALPHA, patternInk, renderedImage } from "./contrast";
+import { shapeMask } from "./header";
 import type { FontId, PatternId, ThemeConfig } from "./schema";
 
 export const FONT_LABELS: Record<FontId, string> = {
@@ -187,5 +188,6 @@ export function themeToStyle(theme: ThemeConfig, opts: { blurImage?: string } = 
     "--pp-avatar-size": AVATAR[theme.avatar.size],
     "--pp-avatar-radius": AVATAR_RADIUS[theme.avatar.shape],
     "--pp-avatar-ring": theme.avatar.ring ? `0 0 0 3px ${theme.accent}` : "none",
+    ...(theme.header?.layout === "shape" ? { "--pp-shape": shapeMask(theme.header.shape ?? "loop") } : {}),
   } as CSSProperties;
 }

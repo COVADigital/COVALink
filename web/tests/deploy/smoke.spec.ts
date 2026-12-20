@@ -17,7 +17,7 @@ const HANDLE = "smokepage";
 /** Visible matches only: with Cache Components the previous route stays mounted but hidden (React <Activity>). */
 const field = (page: Page, id: string) => page.locator(`#${id}`).filter({ visible: true });
 const status = (page: Page) => page.getByTestId("editor-status").filter({ visible: true });
-const picker = (page: Page) => page.getByTestId("media-avatar").filter({ visible: true });
+const picker = (page: Page) => page.getByTestId("media-header-image").filter({ visible: true });
 const loaded = (el: Locator) => el.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0);
 const publicStatus = async (page: Page) => (await page.request.get(`/${HANDLE}`, { maxRedirects: 0 })).status();
 
@@ -74,10 +74,13 @@ test("setup, accounts, profile editing, avatar upload, publish and cache invalid
   });
 
   await test.step("upload an avatar, publish, and render the public page", async () => {
-    await page.getByTestId("media-file-avatar").setInputFiles({ name: "portrait.png", mimeType: "image/png", buffer: await img.png(900, 700, "#cc3366") });
+    await page.getByRole("button", { name: "Add profile image" }).filter({ visible: true }).click();
+    await page.getByRole("button", { name: "Upload or choose an image or GIF" }).click();
+    await page.getByTestId("media-file-header-image").setInputFiles({ name: "portrait.png", mimeType: "image/png", buffer: await img.png(900, 700, "#cc3366") });
     await expect(picker(page).getByTestId("media-status")).toContainText("Uploaded and selected");
     avatarUrl = (await picker(page).getByTestId("media-item").first().getAttribute("data-url"))!;
     expect(avatarUrl).toMatch(/^\/media\/[0-9a-f-]{36}\.webp$/);
+    await page.getByRole("dialog", { name: "Your images" }).getByRole("button", { name: "Done" }).click();
     await page.getByRole("button", { name: /^Publish/ }).click();
     await expect(status(page)).toContainText("Published");
 

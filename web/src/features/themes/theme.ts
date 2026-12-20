@@ -1,4 +1,5 @@
 import { isMediaUrl } from "@/lib/validation/media";
+import { pruneHeader } from "./header";
 import { getPreset } from "./presets";
 import { isPresetId, storedThemeSchema, THEME_VERSION, type PresetId, type ThemeConfig, type ThemeInput } from "./schema";
 
@@ -38,6 +39,7 @@ export function canonicalTheme(input: ThemeInput): ThemeConfig {
     default:
       background = { type: "solid", ...base, overlayOpacity: 0 };
   }
+  const header = input.header && pruneHeader(input.header);
   return {
     version: THEME_VERSION,
     preset: input.preset,
@@ -48,6 +50,7 @@ export function canonicalTheme(input: ThemeInput): ThemeConfig {
     font: { ...input.font },
     layout: { ...input.layout },
     avatar: { ...input.avatar },
+    ...(header ? { header } : {}),
     social: { style: getPreset(input.preset).socialStyle },
   };
 }
@@ -83,6 +86,7 @@ export function toThemeInput(t: ThemeConfig): ThemeInput {
     font: { ...t.font },
     layout: { ...t.layout },
     avatar: { ...t.avatar },
+    ...(t.header ? { header: { ...t.header } } : {}),
   };
 }
 
@@ -131,6 +135,8 @@ export function assessStoredTheme(raw: unknown): StoredTheme {
   if (theme.background.type === "image" ? !isMediaUrl(theme.background.imageUrl) : Object.hasOwn(rawBackground, "imageUrl")) {
     reasons.push("image");
   }
+  // Banners and logos are uploads too; any other address there isn't drawn and can't be edited.
+  if ([theme.header?.bannerUrl, theme.header?.logoUrl].some((u) => u !== undefined && !isMediaUrl(u)) && !reasons.includes("image")) reasons.push("image");
   if (reasons.length === 0 && !reproduces(raw, theme, canonicalTheme(toThemeInput(theme)), true)) reasons.push("fields");
   return { status: reasons.length ? "locked" : "editable", reasons, theme };
 }

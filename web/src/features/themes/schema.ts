@@ -9,8 +9,8 @@ import { isMediaUrl, optionalImageSrcSchema } from "@/lib/validation/media";
  *   unknown keys, so it is a rendering view, never what gets written back.
  * - `themeInputSchema` is the strict client contract: only the fields the
  *   appearance editor controls, every object `.strict()`, no version, CSS,
- *   font or free-text field, and no URL except an image background's exact
- *   `/media/{uuid}.webp`. The server builds the stored theme from it
+ *   font or free-text field, and no URL except the exact `/media/{uuid}.webp`
+ *   of an image background, a banner or a logo. The server builds the stored theme from it
  *   (`canonicalTheme`) and stamps the version.
  */
 
@@ -32,20 +32,11 @@ const inputHex = z
   .regex(HEX, HEX_MESSAGE)
   .transform((v) => v.toLowerCase());
 
-export const FONT_IDS = [
-  "inter",
-  "manrope",
-  "space-grotesk",
-  "dm-serif",
-  "fraunces",
-  "jetbrains-mono",
-  "dm-sans",
-  "bricolage-grotesque",
-  "nunito",
-  "lora",
-  "playfair-display",
-  "space-mono",
-] as const;
+/** Fonts that read well at any size. */
+export const TEXT_FONT_IDS = ["inter", "manrope", "space-grotesk", "dm-sans", "nunito", "lora"] as const;
+/** Fonts with more character, offered first for the title. */
+export const DISPLAY_FONT_IDS = ["bricolage-grotesque", "dm-serif", "fraunces", "jetbrains-mono", "playfair-display", "space-mono"] as const;
+export const FONT_IDS = [...TEXT_FONT_IDS, ...DISPLAY_FONT_IDS] as const;
 export type FontId = (typeof FONT_IDS)[number];
 
 export const PRESET_IDS = [
@@ -86,6 +77,10 @@ export const SPACINGS = ["compact", "normal", "relaxed"] as const;
 export const ALIGNS = ["center", "left"] as const;
 export const AVATAR_SHAPES = ["circle", "rounded", "square"] as const;
 export const AVATAR_SIZES = ["sm", "md", "lg"] as const;
+export const HEADER_LAYOUTS = ["classic", "hero", "banner", "cutout", "shape"] as const;
+export type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
+export const HEADER_SHAPES = ["loop", "flower", "oval", "rounded", "burst"] as const;
+export type HeaderShape = (typeof HEADER_SHAPES)[number];
 
 const angle = z.number().int("Use a whole number of degrees").min(0, "Use 0 to 360 degrees").max(360, "Use 0 to 360 degrees");
 const borderWidth = z.number().int().min(0, "Use 0 to 3 pixels").max(3, "Use 0 to 3 pixels");
@@ -123,6 +118,15 @@ export const storedThemeSchema = z
     font: z.object({ body: z.enum(FONT_IDS), heading: z.enum(FONT_IDS), scale: z.enum(SCALES) }),
     layout: z.object({ width: z.enum(WIDTHS), spacing: z.enum(SPACINGS), align: z.enum(ALIGNS) }),
     avatar: z.object({ shape: z.enum(AVATAR_SHAPES), size: z.enum(AVATAR_SIZES), ring: z.boolean() }),
+    // How the top of the page is arranged. Absent: the classic layout with the name as text.
+    header: z
+      .object({
+        layout: z.enum(HEADER_LAYOUTS),
+        shape: z.enum(HEADER_SHAPES).optional(),
+        bannerUrl: z.string().max(2048).optional(),
+        logoUrl: z.string().max(2048).optional(),
+      })
+      .optional(),
     social: z.object({ style: z.enum(["icon", "pill"]) }),
   })
   .superRefine((t, ctx) => {
@@ -188,6 +192,24 @@ const backgroundRules = (draft: boolean) => (bg: z.output<typeof inputBackground
   }
 };
 
+const libraryImage = (message: string) => z.string().max(100).refine(isMediaUrl, message).optional();
+
+const inputHeader = z
+  .strictObject({
+    layout: z.enum(HEADER_LAYOUTS, "Choose one of the header layouts"),
+    shape: z.enum(HEADER_SHAPES, "Choose one of the shapes").optional(),
+    bannerUrl: libraryImage("Choose a banner image from your library"),
+    logoUrl: libraryImage("Choose a logo from your library"),
+  })
+  .superRefine((h, ctx) => {
+    if ((h.layout === "shape") !== (h.shape !== undefined)) {
+      ctx.addIssue({ code: "custom", path: ["shape"], message: h.layout === "shape" ? "Choose a shape" : "Only the Shape layout has a shape" });
+    }
+    if (h.layout !== "banner" && h.bannerUrl !== undefined) {
+      ctx.addIssue({ code: "custom", path: ["bannerUrl"], message: "Only the Banner layout has a banner image" });
+    }
+  });
+
 const themeInput = <B extends z.ZodType<z.output<typeof inputBackgroundFields>>>(background: B) =>
   z.strictObject({
     preset: z.enum(PRESET_IDS, "Choose one of the presets"),
@@ -205,6 +227,7 @@ const themeInput = <B extends z.ZodType<z.output<typeof inputBackgroundFields>>>
     font: z.strictObject({ body: z.enum(FONT_IDS), heading: z.enum(FONT_IDS), scale: z.enum(SCALES) }),
     layout: z.strictObject({ width: z.enum(WIDTHS), spacing: z.enum(SPACINGS), align: z.enum(ALIGNS) }),
     avatar: z.strictObject({ shape: z.enum(AVATAR_SHAPES), size: z.enum(AVATAR_SIZES), ring: z.boolean() }),
+    header: inputHeader.optional(),
   });
 
 export const themeInputSchema = themeInput(inputBackgroundFields.superRefine(backgroundRules(false)));
