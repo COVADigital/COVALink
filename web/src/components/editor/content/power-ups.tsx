@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CalendarClock, ChevronDown, ChevronRight, GitFork, Lock, Megaphone, Pencil, Plus, Sparkles, Trash, type LucideIcon } from "lucide-react";
+import { Ban, CalendarClock, ChevronDown, ChevronRight, GitFork, Lock, Megaphone, Pencil, Plus, Search, Sparkles, Trash, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -17,12 +17,14 @@ import type { EditableItem, RuleInput } from "../block-items";
 import type { BlockListState, PowerUp } from "../use-block-list";
 import { CARD_CHOICE, EditorDialog, Field, IconCircle, PILL_INK, PILL_QUIET, ROW } from "./ui";
 import { fromZoned, toZoned } from "./time-zone";
-import { visitorLabel } from "./view-as";
+import { COUNTRIES, NO_COUNTRY, visitorLabel } from "./view-as";
 
 export interface PowerUpProps {
   item: EditableItem;
   list: BlockListState;
   errors: Record<string, string | undefined>;
+  /** Whether the server is told visitors' countries. */
+  countryKnown: boolean;
 }
 
 const note = "text-sm text-cl-ink-2";
@@ -304,6 +306,7 @@ export function LockLink({ item, list, errors }: PowerUpProps) {
 }
 
 const ON_LABELS: Record<string, { label: string; text: string }> = {
+  country: { label: "Location", text: "The country they are in" },
   platform: { label: "Comes from", text: "The site or app they come from" },
   device: { label: "Device", text: "The kind of device they use" },
   language: { label: "Language", text: "The language of their browser" },
@@ -316,7 +319,7 @@ const ruleText = (r: RuleInput) =>
     .join(", ")}`;
 const actionText = (r: RuleInput) => (r.then === "hide" ? "Hide the link" : `Change the ${[r.title && "title", r.url && "address"].filter(Boolean).join(" and ")}`);
 
-export function Rules({ item, list, errors }: PowerUpProps) {
+export function Rules({ item, list, errors, countryKnown }: PowerUpProps) {
   const rules = item.rules ?? [];
   // The rule being written: its place in the list, or the end for a new one.
   const [editing, setEditing] = useState<number | null>(null);
@@ -351,6 +354,9 @@ export function Rules({ item, list, errors }: PowerUpProps) {
           ))}
         </ol>
       )}
+      {!countryKnown && rules.some((r) => r.on === "country") && (
+        <p className="rounded-xl bg-cl-inset p-3 text-xs text-cl-ink-2">This server isn&apos;t told visitors&apos; countries now, so a Location rule with “is” fits nobody, and one with “is not” fits everyone.</p>
+      )}
       {problem && <p className="text-xs text-cl-danger">{problem}</p>}
       <button id={blockFieldId(item.id, "add-rule")} type="button" className={PILL_INK} disabled={rules.length >= MAX_LINK_RULES} onClick={() => setEditing(rules.length)}>
         <Plus aria-hidden="true" />
@@ -361,6 +367,7 @@ export function Rules({ item, list, errors }: PowerUpProps) {
         <RuleDialog
           initial={rules[editing] ?? NEW_RULE}
           isNew={editing >= rules.length}
+          countryKnown={countryKnown}
           onClose={() => setEditing(null)}
           onApply={(rule) => {
             list.setRules(item.id, editing >= rules.length ? [...rules, rule] : rules.map((r, i) => (i === editing ? rule : r)), editing >= rules.length ? "Rule added." : "Rule changed.");
@@ -374,14 +381,17 @@ export function Rules({ item, list, errors }: PowerUpProps) {
 
 const pillSelect = "min-h-9 max-w-full rounded-full border border-cl-line-strong bg-cl-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-cl-accent max-ed-lg:min-h-11";
 
-function RuleDialog({ initial, isNew, onClose, onApply }: { initial: RuleInput; isNew: boolean; onClose: () => void; onApply: (rule: RuleInput) => void }) {
+function RuleDialog({ initial, isNew, countryKnown, onClose, onApply }: { initial: RuleInput; isNew: boolean; countryKnown: boolean; onClose: () => void; onApply: (rule: RuleInput) => void }) {
   const [rule, setRule] = useState(initial);
   const [tried, setTried] = useState(false);
+  const [search, setSearch] = useState("");
   const set = (change: Partial<RuleInput>) => setRule((r) => ({ ...r, ...change }));
   const chosen = ruleValues(rule.values);
   const result = linkRuleSchema.safeParse(rule);
   const error = (field: string) => (tried && !result.success ? result.error.issues.find((i) => i.path[0] === field)?.message : undefined);
   const on = rule.on as keyof typeof RULE_VALUES;
+  const wanted = search.trim().toLowerCase();
+  const offered = on === "country" ? COUNTRIES.filter((c) => c.name.toLowerCase().includes(wanted) || c.code.toLowerCase() === wanted).map((c) => c.code) : RULE_VALUES[on];
   return (
     <EditorDialog open onClose={onClose} left title={isNew ? "Add link rule" : "Edit link rule"} width="max-w-95">
       <form
@@ -396,9 +406,9 @@ function RuleDialog({ initial, isNew, onClose, onApply }: { initial: RuleInput; 
         <p className="text-cl-ink-2">Change this link, or hide it, depending on who visits your page.</p>
         <div className="grid gap-3 rounded-2xl bg-cl-inset p-3.5">
           <RuleLine name="If">
-            <select aria-label="What to look at" value={rule.on} onChange={(e) => set({ on: e.target.value, values: "" })} className={pillSelect}>
+            <select aria-label="What to look at" value={rule.on} aria-describedby={countryKnown ? undefined : "rule-no-country"} onChange={(e) => set({ on: e.target.value, values: "" })} className={pillSelect}>
               {Object.entries(ON_LABELS).map(([id, { label }]) => (
-                <option key={id} value={id}>
+                <option key={id} value={id} disabled={id === "country" && !countryKnown}>
                   {label}
                 </option>
               ))}
@@ -408,10 +418,31 @@ function RuleDialog({ initial, isNew, onClose, onApply }: { initial: RuleInput; 
               <option value="is_not">is not</option>
             </select>
           </RuleLine>
-          <fieldset className="grid gap-1.5">
+          {!countryKnown && (
+            <p id="rule-no-country" className="text-xs text-cl-ink-2">
+              {NO_COUNTRY}
+            </p>
+          )}
+          <fieldset className="grid min-w-0 gap-1.5">
             <legend className="mb-1.5 text-xs text-cl-ink-2">{ON_LABELS[rule.on]?.text}. Choose one or more.</legend>
+            {on === "country" && (
+              <div className="relative mb-1">
+                <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-cl-ink-2" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  // Enter would apply the rule, not search.
+                  onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+                  placeholder="Search countries"
+                  aria-label="Search countries"
+                  autoComplete="off"
+                  className="h-9 w-full rounded-full border border-cl-line-strong bg-cl-surface pr-3 pl-10 text-sm outline-none placeholder:text-cl-ink-2 focus-visible:ring-2 focus-visible:ring-cl-accent max-ed-lg:h-11 max-ed-lg:text-base"
+                />
+              </div>
+            )}
             <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto p-0.5">
-              {RULE_VALUES[on].map((v) => (
+              {offered.map((v) => (
                 <label
                   key={v}
                   className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-cl-line-strong bg-cl-surface px-3 has-checked:border-cl-ink has-checked:bg-cl-ink has-checked:text-cl-surface has-focus-visible:ring-2 has-focus-visible:ring-cl-accent max-ed-lg:min-h-11"
@@ -426,6 +457,15 @@ function RuleDialog({ initial, isNew, onClose, onApply }: { initial: RuleInput; 
                 </label>
               ))}
             </div>
+            {on === "country" && (
+              <>
+                <p role="status" className="text-xs text-cl-ink-2">
+                  {offered.length === 0 && `No country matches “${search.trim()}”. `}
+                  {chosen.length > 0 && `Chosen: ${chosen.map((v) => visitorLabel("country", v)).join(", ")}.`}
+                </p>
+                <p className="text-xs text-cl-ink-2">When a visitor&apos;s country isn&apos;t known, “is” doesn&apos;t fit and “is not” does.</p>
+              </>
+            )}
             {error("values") && <p className="text-xs text-cl-danger">{error("values")}</p>}
           </fieldset>
           <div className="border-t border-cl-line pt-3">

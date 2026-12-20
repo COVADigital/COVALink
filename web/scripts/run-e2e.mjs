@@ -78,7 +78,7 @@ const newStorageRoot = () => mkdtempSync(path.join(tmpdir(), STORAGE_PREFIX));
 /** Environment passed by name into container-mode servers. */
 const CONTAINER_ENV = [
   "APP_URL", "COVALINK_ALLOW_LOOPBACK_APP_URL", "DATABASE_URL", "BETTER_AUTH_SECRET", "SETUP_TOKEN",
-  "REGISTRATION_ENABLED", "REQUIRE_EMAIL_VERIFICATION", "SMTP_HOST", "SMTP_PORT", "SMTP_FROM", "TRUST_PROXY", "LOG_LEVEL",
+  "REGISTRATION_ENABLED", "REQUIRE_EMAIL_VERIFICATION", "SMTP_HOST", "SMTP_PORT", "SMTP_FROM", "TRUST_PROXY", "COUNTRY_HEADER", "LOG_LEVEL",
 ];
 
 /** In container mode, loopback database hosts are the Docker host. */
@@ -103,6 +103,7 @@ function serverEnv(port, databaseUrl, storageRoot, extra = {}) {
     REQUIRE_EMAIL_VERIFICATION: "false",
     SMTP_HOST: "",
     TRUST_PROXY: "true", // lets tests vary X-Forwarded-For to exercise per-client rate limits
+    COUNTRY_HEADER: "x-test-country", // lets tests choose the visitor's country
     LOG_LEVEL: "warn",
     STORAGE_LOCAL_PATH: storageRoot,
     ...extra,
@@ -115,6 +116,7 @@ const MAIL_ENV = {
   SMTP_HOST: image ? "host.docker.internal" : "127.0.0.1",
   SMTP_PORT: String(sink.smtpPort),
   SMTP_FROM: "COVALink E2E <no-reply@example.test>",
+  COUNTRY_HEADER: "", // the default, so tests can compare both on one database
 };
 
 const servers = [

@@ -402,6 +402,12 @@
     line-height: 1.55;
     white-space: pre-line;
   }
+  .pp-followers {
+    margin: 0;
+    color: var(--pp-muted, #52525b);
+    font-size: 0.875em;
+    font-weight: 600;
+  }
   .pp-footer {
     margin-top: 2rem;
     font-size: 0.75em;

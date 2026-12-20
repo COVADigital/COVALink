@@ -285,7 +285,7 @@ describe("compatibility with stored blocks", () => {
     const owned = await svc.getOwnedProfile(alice, id);
     expect(owned.protectedBlocks).toBe(0);
     expect(owned.draft.blocks).toEqual([
-      { id: ID(80), type: "link", version: 3, visible: true, config: { title: "Legacy", url: "https://legacy.example.com/", description: "Old link" } },
+      { id: ID(80), type: "link", version: 4, visible: true, config: { title: "Legacy", url: "https://legacy.example.com/", description: "Old link" } },
     ]);
 
     await save(alice, id, 1, [{ id: ID(80), type: "link", visible: true, config: { title: "Legacy, edited", url: "legacy.example.com/new", description: "Old link" } }]);
@@ -499,7 +499,7 @@ describe("authorization", () => {
     });
 
     const ok = await actions.saveDraftAction(id, { ...input, expectedRevision: 1 });
-    expect(ok).toMatchObject({ ok: true, data: { revision: 2, needsAttention: null, blocks: [{ id: ID(1), version: 3 }] } });
+    expect(ok).toMatchObject({ ok: true, data: { revision: 2, needsAttention: null, blocks: [{ id: ID(1), version: 4 }] } });
     expect((await row(id)).draft).not.toHaveProperty("incomplete");
   });
 });

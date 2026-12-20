@@ -44,7 +44,7 @@ export function BlockDetail({
   const label = itemLabel(item);
   const { message, fields } = list.errorsFor(item);
   const sub = POWER_UPS.find((p) => p.id === open.sub);
-  const props: PowerUpProps = { item, list, errors: fields };
+  const props: PowerUpProps = { item, list, errors: fields, countryKnown: profile.countryKnown };
   const typeLabel = BLOCK_DEFINITIONS[item.type].label;
   return (
     <section aria-label={`${typeLabel} settings`} data-testid="block-detail" className="grid min-w-0 grid-cols-1 gap-2.5 pb-8 ed-lg:pr-1 ed-lg:pl-3.5">
@@ -139,7 +139,7 @@ function PowerUpScreen({ id, ...props }: PowerUpProps & { id: PowerUp }) {
   return <Screen {...props} />;
 }
 
-function OtherDetails({ item, list, media, errors }: PowerUpProps & { media: BlockEditorProps["media"] }) {
+function OtherDetails({ item, list, media, errors }: Omit<PowerUpProps, "countryKnown"> & { media: BlockEditorProps["media"] }) {
   const Editor = BLOCK_EDITORS[item.type as keyof typeof BLOCK_EDITORS];
   return (
     <Editor

@@ -225,6 +225,34 @@ describe("footer branding flag", () => {
   });
 });
 
+describe("follower total", () => {
+  const followers = { count: 12_500, asOf: "2025-12-04" };
+  const draftTotal = async (id: string) => ((await row(id)).draft.settings as { followers?: unknown }).followers;
+
+  it("is saved, kept when a later save leaves it out, published, and removed by null", async () => {
+    const { id } = await createFor(alice, "alice");
+    await svc.saveDraft(alice, id, { expectedRevision: 0, patch: { ...patch("A"), followers } });
+    expect(await draftTotal(id)).toEqual(followers);
+    await svc.saveDraft(alice, id, { expectedRevision: 1, patch: patch("B") });
+    expect(await draftTotal(id)).toEqual(followers);
+    await svc.publishProfile(alice, id, { expectedRevision: 2 });
+    expect((await publicView("alice"))?.doc?.settings.followers).toEqual(followers);
+    await svc.publishProfile(alice, id, { expectedRevision: 2, patch: { ...patch("B"), followers: null } });
+    expect((await row(id)).draft.settings).not.toHaveProperty("followers");
+    expect((await publicView("alice"))?.doc?.settings.followers).toBeUndefined();
+  });
+
+  it("refuses an invalid total without changing anything", async () => {
+    const { id } = await createFor(alice, "alice");
+    for (const bad of [{ ...followers, count: 0 }, { ...followers, count: -1 }, { ...followers, count: 1.5 }, { ...followers, asOf: "2999-01-01" }, {}, 5]) {
+      const input = { expectedRevision: 0, patch: { ...patch("A"), followers: bad } };
+      expect(await code(svc.saveDraft(alice, id, input))).toBe("VALIDATION");
+      expect(await code(svc.publishProfile(alice, id, input))).toBe("VALIDATION");
+    }
+    expect((await row(id)).draft_revision).toBe(0);
+  });
+});
+
 describe("revisions, save and atomic publish", () => {
   it("rejects stale saves and stale publishes without changing anything", async () => {
     const { id } = await createFor(alice, "alice");

@@ -147,6 +147,44 @@ test("settings: validation, read-only security settings for administrators, and 
   await expect(page.getByTestId("setting-site.name").getByRole("textbox")).toHaveValue("Admin Console Links");
 });
 
+test("the feedback address is checked, adds a line to dashboard pages but not to administration, and is cleared again", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, ADMIN);
+  await page.goto("/admin/settings");
+  const setting = page.getByTestId("setting-site.feedbackUrl");
+  const input = setting.getByRole("textbox", { name: "Feedback address" });
+  const save = async (value: string) => {
+    await input.fill(value);
+    await setting.getByRole("button", { name: "Save" }).click();
+  };
+  for (const bad of ["http://example.com/ideas", "javascript:alert(1)", "mailto:ideas@example.com?subject=Hi"]) {
+    await save(bad);
+    await expect(input, bad).toBeFocused();
+    await expect(input, bad).toHaveAccessibleDescription(/Enter an https:\/\/ address, or mailto: and one email address\.$/);
+  }
+  await save("example.com/ideas");
+  await expect(setting.getByRole("status")).toHaveText("Feedback address saved.");
+  await expect(input).toHaveValue("https://example.com/ideas");
+  const link = page.getByRole("link", { name: "Share feedback" });
+  await expect(link).toHaveCount(0);
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/dashboard");
+  await expect(page.getByRole("contentinfo")).toContainText("Got ideas? Share feedback");
+  await expect(link).toHaveAttribute("href", "https://example.com/ideas");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  await page.goto("/admin/settings");
+  await save("");
+  await expect(setting.getByRole("status")).toHaveText("Feedback address saved.");
+  await page.goto("/admin/audit");
+  await expect(page.getByText("Not set").filter({ visible: true }).first()).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(link).toHaveCount(0);
+});
+
 test("invite-only: the super administrator must confirm, and registration closes at once", async ({ page, baseURL }) => {
   await signIn(page, baseURL!, OWNER);
   await page.goto("/admin/settings");

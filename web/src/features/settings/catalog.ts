@@ -1,3 +1,5 @@
+import { MAX_FEEDBACK_URL } from "@/lib/validation/url";
+
 /**
  * Client-safe descriptions of the installation settings for the admin forms.
  * The server schemas in `service.ts` remain the authority; a
@@ -28,6 +30,16 @@ export const SETTING_SPECS = [
     description: "Shown in page titles and the default profile description.",
     kind: "text",
     maxLength: 60,
+    security: false,
+  },
+  {
+    key: "site.feedbackUrl",
+    group: "site",
+    label: "Feedback address",
+    description:
+      "Adds “Got ideas? Share feedback” to the foot of dashboard pages, leading to this https:// address or to mailto: and one email address. Everyone with an account can see it. Leave it empty to hide the line.",
+    kind: "text",
+    maxLength: MAX_FEEDBACK_URL,
     security: false,
   },
   {

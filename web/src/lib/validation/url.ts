@@ -56,6 +56,21 @@ export const linkUrlSchema = z
     return url.toString();
   });
 
+export const MAX_FEEDBACK_URL = 200;
+
+/**
+ * Where "Share feedback" may lead: an https address, or `mailto:` with one
+ * email address and nothing after it (no subject, copies or second address).
+ * Returns the form to store, which parses to itself, or null.
+ */
+export function parseFeedbackUrl(raw: string): string | null {
+  const value = raw.trim();
+  const email = /^mailto:(.*)$/i.exec(value)?.[1];
+  const url = email === undefined ? parseLinkUrl(value) : null;
+  const result = email !== undefined && z.email().safeParse(email).success ? `mailto:${email}` : url?.protocol === "https:" ? url.toString() : null;
+  return result && result.length <= MAX_FEEDBACK_URL ? result : null;
+}
+
 export const webUrlSchema = z
   .string()
   .trim()

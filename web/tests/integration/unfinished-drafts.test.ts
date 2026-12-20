@@ -165,6 +165,28 @@ describe("the footer flag in an unfinished draft", () => {
   });
 });
 
+describe("the follower total in an unfinished draft", () => {
+  const followers = { count: 900, asOf: "2025-12-04" };
+  const total = (doc: Record<string, unknown> | null) => (doc?.settings as { followers?: unknown }).followers;
+
+  it("is kept through a later save that leaves it out, and published from the kept draft", async () => {
+    await save(alice, 0, patch("Alice", { followers, blocks: [L(1, "")] }));
+    expect(total((await stored()).draft)).toBeUndefined();
+    await save(alice, 1, patch("Alice Renamed"));
+    expect((await svc.getOwnedProfile(alice, id)).incomplete?.followers).toEqual(followers);
+    await publish(alice, 2, patch("Alice", { blocks: [L(1)] }));
+    expect(total((await stored()).published)).toEqual(followers);
+  });
+
+  it("stays removed when it was removed in the unfinished draft", async () => {
+    await save(alice, 0, patch("Alice", { followers }));
+    await save(alice, 1, patch("Alice", { followers: null, blocks: [L(1, "")] }));
+    expect((await svc.getOwnedProfile(alice, id)).incomplete?.followers).toBeNull();
+    await save(alice, 2, patch("Alice", { blocks: [L(1)] }));
+    expect(total((await stored()).draft)).toBeUndefined();
+  });
+});
+
 describe("publishing stays strict", () => {
   it("refuses an unfinished draft on the server, with or without a patch, and changes nothing", async () => {
     await publish(alice, 0, patch("Alice", { blocks: [L(1)] }));

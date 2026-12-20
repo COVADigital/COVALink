@@ -47,6 +47,7 @@ import type { BlockInput } from "@/features/blocks/input";
 import type { Visitor } from "@/features/blocks/visibility";
 import { publishAction, revertDraftAction, saveDraftAction, unpublishAction } from "@/features/profiles/actions";
 import type { ProfileDocument } from "@/features/profiles/document";
+import type { Followers } from "@/features/profiles/followers";
 import type { MediaLibrary } from "@/features/media/types";
 import type { DraftPatchInput, IncompleteDraft } from "@/features/profiles/draft-input";
 import type { PresetId, ThemeConfig, ThemeInput } from "@/features/themes/schema";
@@ -78,6 +79,8 @@ export interface EditorProfile {
   /** Clicks per block, and how many days they are kept. */
   clicks: Record<string, BlockClicks>;
   clickDays: number;
+  /** Whether the server is told visitors' countries, so link rules can use them. */
+  countryKnown: boolean;
 }
 
 // Mirrors the server contract (features/profiles/draft-input.ts) for inline errors.
@@ -93,11 +96,15 @@ const formSchema = z.object({
   seoDescription: z.string().trim().max(160, "Use at most 160 characters"),
   noindex: z.boolean(),
   showBranding: z.boolean(),
+  // The total and its date, or both empty. Set only by a dialog that has checked them.
+  followers: z.string(),
+  followersAsOf: z.string(),
 });
 type Values = z.infer<typeof formSchema>;
 
 /** Form values of a stored draft, or of an unfinished one exactly as it was typed. */
-function toValues({ header, seo, showBranding }: Pick<IncompleteDraft, "header" | "seo" | "showBranding">, fallbackBranding = true): Values {
+function toValues({ header, seo, showBranding, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "followers">, stored?: ProfileDocument["settings"]): Values {
+  const total = followers === undefined ? stored?.followers : followers;
   return {
     displayName: header.displayName,
     bio: header.bio,
@@ -105,21 +112,26 @@ function toValues({ header, seo, showBranding }: Pick<IncompleteDraft, "header" 
     seoTitle: seo.title ?? "",
     seoDescription: seo.description ?? "",
     noindex: seo.noindex,
-    showBranding: showBranding ?? fallbackBranding,
+    showBranding: showBranding ?? stored?.showBranding ?? true,
+    followers: total ? String(total.count) : "",
+    followersAsOf: total?.asOf ?? "",
   };
 }
 
-const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding });
+const followersOf = ({ followers, followersAsOf }: Partial<Values>): Followers | null => (followers && followersAsOf ? { count: Number(followers), asOf: followersAsOf } : null);
+
+const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, followers: doc.settings.followers });
 
 /**
  * `theme` is sent only when the appearance changed: an omitted theme keeps
  * the stored one exactly, so a content save never rewrites it.
  */
-function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean }): DraftPatchInput {
+function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; followers?: Followers | null }): DraftPatchInput {
   return {
     header: { displayName: v.displayName, bio: v.bio, avatarUrl: v.avatarUrl || undefined },
     seo: { title: v.seoTitle || undefined, description: v.seoDescription || undefined, noindex: v.noindex },
     ...(extra.showBranding !== undefined ? { showBranding: extra.showBranding } : {}),
+    ...(extra.followers !== undefined ? { followers: extra.followers } : {}),
     ...(extra.blocks ? { blocks: extra.blocks } : {}),
     ...(extra.theme ? { theme: extra.theme } : {}),
     ...(extra.replaceTheme ? { replaceTheme: extra.replaceTheme } : {}),
@@ -130,7 +142,7 @@ function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; 
 function previewDocument(base: ProfileDocument, v: Partial<Values>, blocks: ViewBlock[], theme: ThemeConfig): ViewDocument {
   return {
     ...base,
-    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding },
+    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding, followers: followersOf(v) ?? undefined },
     header: {
       displayName: v.displayName?.trim() || "Your name",
       bio: v.bio?.trim() ?? "",
@@ -221,12 +233,15 @@ export function ProfileEditor({
     setFocus,
     trigger,
     formState: { errors, isDirty, dirtyFields },
-  } = useForm<Values>({ resolver: zodResolver(formSchema), defaultValues: toValues(kept ?? headerOf(profile.draft), profile.draft.settings.showBranding), shouldFocusError: false });
+  } = useForm<Values>({ resolver: zodResolver(formSchema), defaultValues: toValues(kept ?? headerOf(profile.draft), profile.draft.settings), shouldFocusError: false });
   const live = useWatch({ control });
   const noindex = useWatch({ control, name: "noindex" });
   const showBranding = useWatch({ control, name: "showBranding" });
-  // The footer flag is sent only once it was changed; otherwise the stored (or kept) one stands.
-  const brandingPatch = dirtyFields.showBranding ? { showBranding } : {};
+  // The footer flag and the follower total are sent only once they were changed; otherwise the stored (or kept) ones stand.
+  const settingsPatch = {
+    ...(dirtyFields.showBranding ? { showBranding } : {}),
+    ...(dirtyFields.followers || dirtyFields.followersAsOf ? { followers: followersOf(live) } : {}),
+  };
   const blocks = useBlockList(
     profile.draft.blocks,
     // shortcut: a kept image block gets its preview size from the library, so it shows as unchosen if the library failed to load; store sizes with kept blocks if that matters.
@@ -471,7 +486,7 @@ export function ProfileEditor({
     }
     const sent = blocks.items;
     act("save", async () => {
-      const patch = toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput(), ...brandingPatch });
+      const patch = toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput(), ...settingsPatch });
       const result = await saveDraftAction(profile.id, { expectedRevision: state.revision, patch });
       if (!result.ok) return fail("save", result, sent);
       const { needsAttention: issues } = result.data;
@@ -509,7 +524,7 @@ export function ProfileEditor({
   const publishWith = (values?: Values) => {
     if (values && !ready("publish")) return;
     const sent = blocks.items;
-    const patch = values ? toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput(), ...brandingPatch }) : undefined;
+    const patch = values ? toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput(), ...settingsPatch }) : undefined;
     act("publish", async () => {
       const result = await publishAction(profile.id, { expectedRevision: state.revision, ...(patch ? { patch } : {}) });
       if (!result.ok) return fail("publish", result, sent);
@@ -581,7 +596,7 @@ export function ProfileEditor({
   const headerIssues = Object.keys(errors).length - settingsIssues;
   const blockIssues = blocks.items.filter((i) => blocks.errorsFor(i).attention).length;
   const notShown = blocks.viewBlocks.length - blocksFor(blocks.viewBlocks, { mode: "preview", now, visitor: visitor ?? undefined }).length;
-  const viewingAs = visitor && (["platform", "device", "language"] as const).flatMap((on) => (visitor[on] ? [visitorLabel(on, visitor[on])] : [])).join(", ");
+  const viewingAs = visitor && (["country", "platform", "device", "language"] as const).flatMap((on) => (visitor[on] ? [visitorLabel(on, visitor[on])] : [])).join(", ");
   const retry = outcome?.kind === "error" && (outcome.reason === "network" || outcome.reason === "other") ? outcome.op : null;
 
   return (
@@ -821,6 +836,11 @@ export function ProfileEditor({
                     avatarUrl: avatar,
                     errors: { displayName: errors.displayName?.message, bio: errors.bio?.message, avatarUrl: errors.avatarUrl?.message },
                     onChange: (field, value) => setValue(field, value, { shouldDirty: true, shouldValidate: true }),
+                    followers: followersOf(live),
+                    onFollowers: (next) => {
+                      setValue("followers", next ? String(next.count) : "", { shouldDirty: true });
+                      setValue("followersAsOf", next?.asOf ?? "", { shouldDirty: true });
+                    },
                   }}
                   branding={showBranding}
                   onBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
@@ -922,7 +942,7 @@ export function ProfileEditor({
                 </a>
               )}
             </div>
-            {viewAsOpen && <ViewAs visitor={visitor} onApply={setVisitor} onClose={() => setViewAsOpen(false)} />}
+            {viewAsOpen && <ViewAs visitor={visitor} countryKnown={profile.countryKnown} onApply={setVisitor} onClose={() => setViewAsOpen(false)} />}
           </div>
         </aside>
       </main>

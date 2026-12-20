@@ -4,6 +4,7 @@ import { MAX_BLOCKS } from "@/features/blocks/input";
 import { storedThemeSchema, type ThemeConfig } from "@/features/themes/schema";
 import { DEFAULT_THEME } from "@/features/themes/theme";
 import { optionalImageSrcSchema } from "@/lib/validation/media";
+import { followersSchema } from "./followers";
 
 export { MAX_BLOCKS };
 
@@ -21,6 +22,8 @@ const settingsSchema = z.object({
     description: z.string().trim().max(160).optional().transform((v) => v || undefined),
     noindex: z.boolean().default(false),
   }),
+  // An unreadable total is left out; failing here would reset every setting, `noindex` included.
+  followers: followersSchema.optional().catch(undefined),
 });
 
 export const profileDocumentSchema = z

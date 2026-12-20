@@ -4,7 +4,7 @@ import { isMediaUrl } from "@/lib/validation/media";
 import { linkUrlSchema, parseLinkUrl } from "@/lib/validation/url";
 import { canonicalPhone, EMAIL_MAX_LENGTH, hasControlChars, hasControlCharsExceptLf, SUBJECT_MAX_LENGTH } from "./contact-points";
 import { embedUrlProblem, parseEmbed, type EmbedKind } from "./embeds";
-import { LINK_OPTION_KEYS, linkOptionFields, linkOptionRules } from "./link-options";
+import { LINK_OPTION_KEYS, linkOptionFields, linkOptionRules, type LinkRule } from "./link-options";
 import { getSocialPlatform, SOCIAL_PLATFORM_IDS, socialDestination } from "./social-platforms";
 
 /**
@@ -122,11 +122,12 @@ const sameConfig = (config: unknown) => config;
  * which never had an editor or a reviewed renderer. v2 is the narrow
  * editable contract; `migrate` maps v1 onto it by keeping title, url and description
  * and dropping the three presentation fields. v3 adds the options in
- * link-options.ts; a link that uses none of them is still stored as v2.
+ * link-options.ts; a link that uses none of them is still stored as v2. v4 adds
+ * rules by country; a link without one is still stored as v3 or v2.
  */
 const linkBlock = define({
   type: "link",
-  version: 3,
+  version: 4,
   label: "Link",
   description: "A button that opens a web address.",
   category: "links",
@@ -157,7 +158,8 @@ const linkBlock = define({
     collection: "",
     rules: [],
   }),
-  storedVersion: (config) => (LINK_OPTION_KEYS.some((k) => config[k] !== undefined) ? 3 : 2),
+  storedVersion: (config) =>
+    (config.rules as LinkRule[] | undefined)?.some((r) => r.on === "country") ? 4 : LINK_OPTION_KEYS.some((k) => config[k] !== undefined) ? 3 : 2,
   retiredFields: ["icon", "thumbnailUrl", "featured"],
   migrate: (config, fromVersion) => {
     if (fromVersion !== 1 || !config || typeof config !== "object") return config;

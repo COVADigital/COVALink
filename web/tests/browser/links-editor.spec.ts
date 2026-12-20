@@ -403,6 +403,109 @@ test("schedule, rules and redirect decide what each visitor gets", async ({ page
   await publish(page);
 });
 
+test("a location rule is built by searching, checked in the preview and followed on the page", async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openEditor(page);
+  const details = await openBlock(page, row(page, "Shop"));
+  await details.getByRole("button", { name: "Power-ups" }).click();
+  await details.getByRole("button", { name: /^Rules/ }).click();
+  await details.getByRole("button", { name: "Add a rule" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add link rule" });
+  await dialog.getByLabel("What to look at").selectOption({ label: "Location" });
+  await expect(dialog).toContainText("When a visitor's country isn't known");
+  const search = dialog.getByLabel("Search countries");
+  await search.fill("atlantis");
+  await expect(dialog.getByRole("status")).toContainText("No country matches “atlantis”.");
+  // Keyboard only: search, Tab to the match, Space. Enter in the search box doesn't apply the rule.
+  await search.fill("canad");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("checkbox", { name: "Canada" })).toBeFocused();
+  await page.keyboard.press("Space");
+  await search.fill("kosovo");
+  await dialog.getByRole("checkbox", { name: "Kosovo" }).check();
+  await expect(dialog.getByRole("status")).toHaveText("Chosen: Canada, Kosovo.");
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(details.getByRole("listitem").last()).toContainText("Location is Canada, Kosovo");
+
+  await page.getByRole("button", { name: "View as a certain visitor" }).click();
+  const viewAs = page.getByRole("dialog", { name: "View as…" });
+  await viewAs.getByLabel("Location").selectOption({ label: "Canada" });
+  await viewAs.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByText("Viewing as Canada")).toBeVisible();
+  await expect(preview(page).getByRole("link", { name: "Shop" })).toHaveCount(0);
+  await publish(page);
+
+  for (const [country, count] of [["CA", 0], ["FR", 1], ["XX", 1]] as const) {
+    const visitor = await visit(browser, { extraHTTPHeaders: { "x-test-country": country } });
+    await expect(visitor.getByTestId("profile-name")).toBeVisible();
+    await expect(visitor.getByRole("link", { name: "Shop" }), country).toHaveCount(count);
+    await visitor.context().close();
+  }
+});
+
+test("Location is off, with the reason, on a server that names no country header", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(new URL(new URL(editorUrl).pathname, process.env.E2E_MAIL_BASE_URL!).toString());
+  await page.locator("[data-hydrated]").waitFor();
+  await page.getByRole("button", { name: "View as a certain visitor" }).click();
+  const viewAs = page.getByRole("dialog", { name: "View as…" });
+  await expect(viewAs.getByLabel("Location")).toBeDisabled();
+  await expect(viewAs.getByLabel("Location")).toHaveAccessibleDescription(/^Location isn't available/);
+  await page.keyboard.press("Escape");
+  const details = await openBlock(page, row(page, "Shop"));
+  await details.getByRole("button", { name: "Power-ups" }).click();
+  await details.getByRole("button", { name: /^Rules/ }).click();
+  // The rule made while countries were known stays, and says what it does now.
+  await expect(details).toContainText("Location is Canada, Kosovo");
+  await expect(details).toContainText("fits nobody");
+  await details.getByRole("button", { name: "Add a rule" }).click();
+  const on = page.getByRole("dialog", { name: "Add link rule" }).getByLabel("What to look at");
+  await expect(on.locator('option[value="country"]')).toBeDisabled();
+  await expect(on).toHaveAccessibleDescription(/^Location isn't available/);
+});
+
+test("the follower total is typed in, checked, shown with its month and removed", async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openEditor(page);
+  const open = page.getByRole("button", { name: "Show total followers" });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Show total followers" });
+  await expect(dialog).toContainText("COVALink doesn't check it");
+  const count = dialog.getByLabel("Total followers");
+  for (const bad of ["", "0", "-5", "12.5", "12,500", "many", "12345678901"]) {
+    await count.fill(bad);
+    await dialog.getByRole("button", { name: "Add to page" }).click();
+    await expect(count, bad).toHaveAttribute("aria-invalid", "true");
+    await expect(count, bad).toBeFocused();
+  }
+  await count.fill("12500");
+  await dialog.getByLabel("Counted on").fill("2999-01-01");
+  await dialog.getByRole("button", { name: "Add to page" }).click();
+  await expect(dialog.getByLabel("Counted on")).toBeFocused();
+  await expect(dialog).toContainText("Choose today or an earlier date");
+  await dialog.getByLabel("Counted on").fill("2025-12-04");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  const edit = page.getByRole("button", { name: "Edit total followers: 12.5K followers · Dec 2025" });
+  await expect(edit).toBeFocused();
+  await expect(preview(page).getByTestId("profile-followers")).toHaveText("12.5K followers · Dec 2025");
+  await publish(page);
+  const visitor = await visit(browser);
+  await expect(visitor.getByTestId("profile-followers")).toHaveText("12.5K followers · Dec 2025");
+
+  await openEditor(page);
+  await edit.click();
+  await dialog.getByRole("button", { name: "Remove from page" }).click();
+  await expect(preview(page).getByTestId("profile-followers")).toHaveCount(0);
+  await publish(page);
+  await visitor.reload();
+  await expect(visitor.getByTestId("profile-name")).toBeVisible();
+  await expect(visitor.getByTestId("profile-followers")).toHaveCount(0);
+  await visitor.context().close();
+});
+
 test.describe("phone viewport", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -437,6 +540,13 @@ test.describe("phone viewport", () => {
       for (const name of ["Schedule", "Animate", "Prioritize", "Rules", "Lock"]) {
         await details.getByRole("button", { name: new RegExp(`^${name}`) }).click();
         await check(`${name} at ${width}`);
+        if (name === "Rules") {
+          await details.getByRole("button", { name: "Add a rule" }).click();
+          await page.getByLabel("What to look at").selectOption({ label: "Location" });
+          await page.getByRole("checkbox", { name: "Canada" }).check();
+          await check(`location rule at ${width}`);
+          await page.keyboard.press("Escape");
+        }
         await details.getByRole("button", { name: "Back to power-ups" }).click();
       }
       await details.getByRole("button", { name: "Insights" }).click();
@@ -447,6 +557,9 @@ test.describe("phone viewport", () => {
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Edit social icons" }).click();
       await check(`social at ${width}`);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Show total followers" }).click();
+      await check(`followers at ${width}`);
       await page.keyboard.press("Escape");
     }
   });

@@ -3,11 +3,12 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronRight, ImageUp, Link2, Pencil, Plus, Search, Settings2, Trash } from "lucide-react";
+import { ChevronRight, ImageUp, Link2, Pencil, Plus, Search, Settings2, Trash, UsersRound } from "lucide-react";
 import { useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { MAX_SOCIAL_ITEMS } from "@/features/blocks/definitions";
 import { getSocialPlatform, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
+import { followersInputSchema, followersText, type Followers } from "@/features/profiles/followers";
 import { isMediaUrl, parseImageSrc } from "@/lib/validation/media";
 import { blockFieldId, type BlockEditorProps } from "../block-editors";
 import { rowLabel, type SocialRow } from "../block-items";
@@ -22,11 +23,13 @@ export interface HeaderFields {
   avatarUrl: string;
   errors: { displayName?: string; bio?: string; avatarUrl?: string };
   onChange: (field: "displayName" | "bio" | "avatarUrl", value: string) => void;
+  followers: Followers | null;
+  onFollowers: (next: Followers | null) => void;
 }
 
 /** Who the page is about, at the top of the list: each part opens a dialog to change it. */
 export function ProfileSummary({ header, list, media, disabled }: { header: HeaderFields; list: BlockListState; media: NonNullable<BlockEditorProps["media"]>; disabled: boolean }) {
-  const [dialog, setDialog] = useState<"image" | "text" | "social" | null>(null);
+  const [dialog, setDialog] = useState<"image" | "text" | "social" | "followers" | null>(null);
   const image = parseImageSrc(header.avatarUrl);
   const social = list.items.find((i) => i.type === "social" && !i.archived);
   const platforms = (social?.rows ?? []).flatMap((r) => (r.hidden ? [] : (getSocialPlatform(r.platform) ?? [])));
@@ -77,6 +80,22 @@ export function ProfileSummary({ header, list, media, disabled }: { header: Head
             <Plus className="size-3" />
           </span>
         </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setDialog("followers")}
+          className="-mx-1 flex min-h-6 max-w-full items-center gap-1.5 rounded-full px-1 text-xs text-cl-ink-2 outline-none hover:text-cl-ink focus-visible:ring-2 focus-visible:ring-cl-accent disabled:cursor-not-allowed max-ed-lg:min-h-11"
+        >
+          <UsersRound className="size-3.5 shrink-0" aria-hidden="true" />
+          {header.followers ? (
+            <span className="truncate">
+              <span className="sr-only">Edit total followers: </span>
+              {followersText(header.followers)}
+            </span>
+          ) : (
+            "Show total followers"
+          )}
+        </button>
       </div>
 
       {dialog === "image" && <ImageDialog header={header} media={media} disabled={disabled} onClose={close} />}
@@ -99,7 +118,56 @@ export function ProfileSummary({ header, list, media, disabled }: { header: Head
         </EditorDialog>
       )}
       {dialog === "social" && <SocialDialog list={list} onClose={close} />}
+      {dialog === "followers" && <FollowersDialog followers={header.followers} onChange={header.onFollowers} onClose={close} />}
     </div>
+  );
+}
+
+/** The total the owner types in, with the day it was true. */
+function FollowersDialog({ followers, onChange, onClose }: { followers: Followers | null; onChange: (next: Followers | null) => void; onClose: () => void }) {
+  const [today] = useState(() => new Date().toLocaleDateString("sv")); // YYYY-MM-DD, in the owner's own time zone
+  const [count, setCount] = useState(followers ? String(followers.count) : "");
+  const [asOf, setAsOf] = useState(followers?.asOf ?? today);
+  const [tried, setTried] = useState(false);
+  const result = followersInputSchema.safeParse({ count: /^\d+$/.test(count.trim()) ? Number(count) : 0.5, asOf });
+  const error = (field: "count" | "asOf") => {
+    if (!tried) return undefined;
+    if (field === "asOf" && asOf > today) return "Choose today or an earlier date";
+    return result.error?.issues.find((i) => i.path[0] === field)?.message;
+  };
+  const apply = (next: Followers | null) => {
+    onChange(next);
+    onClose();
+  };
+  return (
+    <EditorDialog open onClose={onClose} title="Show total followers">
+      <form
+        noValidate
+        className="grid gap-4 overflow-y-auto px-5 pt-1 pb-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setTried(true);
+          if (result.success && asOf <= today) return apply(result.data);
+          e.currentTarget.querySelector<HTMLInputElement>(result.error?.issues.some((i) => i.path[0] === "count") ? "#followers-count" : "#followers-date")?.focus();
+        }}
+      >
+        <div>
+          <h3 className="text-base font-semibold">Show your reach on your page</h3>
+          <p className="text-cl-ink-2">Add up your followers on every platform. You type the total yourself: COVALink doesn&apos;t check it or keep it up to date, so your page also shows its month.</p>
+        </div>
+        <Field filled id="followers-count" label="Total followers" inputMode="numeric" autoComplete="off" maxLength={12} value={count} error={error("count")} hint="A whole number, like 12500." onChange={(e) => setCount(e.target.value)} />
+        <Field filled id="followers-date" label="Counted on" type="date" min="2000-01-01" max={today} value={asOf} error={error("asOf")} onChange={(e) => setAsOf(e.target.value)} />
+        <div className="grid gap-2">
+          <button type="submit" className={PILL_INK}>
+            {followers ? "Done" : "Add to page"}
+          </button>
+          <button type="button" className={PILL_LINE} onClick={() => (followers ? apply(null) : onClose())}>
+            {followers ? "Remove from page" : "Cancel"}
+          </button>
+        </div>
+      </form>
+    </EditorDialog>
   );
 }
 

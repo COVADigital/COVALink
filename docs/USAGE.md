@@ -36,6 +36,7 @@ The editor has four sections, **Content**, **Header**, **Design** and **Settings
 
 The **Content** section lists the page's blocks in order. **Add** opens everything you can add; paste an address there and press Enter to add it as a link. Choose a block to change its settings.
 
+- **Show total followers,** under the social icons at the top of the list, adds a line such as "12.5K followers · Dec 2026" below your bio. You add up and type the total yourself, with the date you counted it. COVALink doesn't connect to your accounts, check the number or update it.
 - **Order:** drag a block, or use **Move** in its ⋯ menu, which does the same from the keyboard.
 - **Hide:** the eye on a block takes it off your page. It stays in the draft.
 - **Archive:** sets a block aside. Archived blocks aren't on your page; open the archive at the top of the list to restore one or delete it for good. They count towards the limit of 100 blocks.
@@ -68,7 +69,8 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 - **Schedule** shows the link only from, until or between times you choose.
 - **Animate** plays a short effect when the page opens, and never for visitors who ask for reduced motion. One link at a time.
 - **Prioritize** sends every visitor straight to one link instead of your page.
-- **Rules** hide or change a link by the site a visitor comes from, their device or their browser's language. **View as** beside the preview shows the result. Rules use what the browser reports, so they tailor the page; they don't keep a link private.
+- **Rules** hide or change a link by the visitor's country, the site they come from, their device or their browser's language. **View as** beside the preview shows the result. Rules use what the browser and the server's proxy report, so they tailor the page; they don't keep a link private, and a Location rule isn't a legal block for a country.
+  - **Location** is available only when the installation's operator has set it up; otherwise it's shown as unavailable, with the reason. A visitor's country isn't always known. Then a rule with "is" doesn't fit, and one with "is not" does.
 - **Lock** asks for something before the link opens: a code of 6 to 8 digits, a password of at least 8 characters, a date of birth or a confirmation that the content is sensitive. Until then, the page shows the link's title, description and thumbnail, but doesn't contain the address.
 
 **What a lock does and doesn't do:** it keeps the address from people who don't have the code. Once someone opens the link they can pass the address on, so protect the destination itself if it matters. The code or password is shared with your visitors and stored readably, because the editor shows it to you: never reuse a real password. The date of birth isn't verified and isn't stored. After 10 wrong answers from one visitor (when the installation can tell visitors apart), or 150 for one link from everyone together, a code or password lock refuses answers for up to 15 minutes.
@@ -132,7 +134,8 @@ Administrators see **Admin** in the dashboard (`/admin`).
 
 - **Overview:** the installation's status: the version, whether the database and image storage are working, the number of applied migrations, whether email is configured, and the analytics retention.
 - **Users:** search and filter accounts and open an account to see its profiles. Administrators can disable or re-enable ordinary users; disabling signs the user out everywhere and takes their profiles offline. Only the super administrator can make a user an administrator or remove administrator rights. Nobody can change their own account here.
-- **Settings:** the site name, profiles per account, image storage and upload limits, analytics retention, and whether Subscribe blocks are allowed. Registration settings (public sign-up and invite-only mode) can be changed only by the super administrator. Invite-only mode closes registration completely, because invitations aren't implemented.
+- **Settings:** the site name, a feedback address, profiles per account, image storage and upload limits, analytics retention, and whether Subscribe blocks are allowed. Registration settings (public sign-up and invite-only mode) can be changed only by the super administrator. Invite-only mode closes registration completely, because invitations aren't implemented.
+  - **Feedback address:** adds "Got ideas? Share feedback" to the foot of dashboard pages, but not to the profile editor or the admin pages. It leads to an `https://` address, or to an email address written as `mailto:feedback@example.com`, without a subject or other additions. Everyone with an account can see it. Leave it empty to hide the line.
 - **Audit log:** every administrative and sensitive account change, newest first, with who made it and when.
 
 Email delivery is configured by the installation's operator through environment variables, not in the admin pages ([EMAIL_DELIVERY.md](EMAIL_DELIVERY.md)).

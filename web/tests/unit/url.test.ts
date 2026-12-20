@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWebUrl, safeInternalPath, webUrlSchema } from "@/lib/validation/url";
+import { parseFeedbackUrl, parseWebUrl, safeInternalPath, webUrlSchema } from "@/lib/validation/url";
 
 describe("parseWebUrl", () => {
   it("accepts http and https URLs", () => {
@@ -35,6 +35,27 @@ describe("parseWebUrl", () => {
     expect(webUrlSchema.parse("example.com")).toBe("https://example.com/");
     expect(webUrlSchema.safeParse("javascript:alert(1)").success).toBe(false);
     expect(webUrlSchema.safeParse(`https://example.com/${"a".repeat(2050)}`).success).toBe(false);
+  });
+});
+
+describe("parseFeedbackUrl", () => {
+  it.each([
+    ["https://example.com/ideas?from=app", "https://example.com/ideas?from=app"],
+    [" example.com ", "https://example.com/"],
+    ["mailto:ideas@example.com", "mailto:ideas@example.com"],
+    ["MAILTO:ideas+app@example.com", "mailto:ideas+app@example.com"],
+  ])("accepts %j, in a form that parses to itself", (input, stored) => {
+    expect(parseFeedbackUrl(input)).toBe(stored);
+    expect(parseFeedbackUrl(stored)).toBe(stored);
+  });
+
+  it.each([
+    "", "http://example.com/", "javascript:alert(1)", "data:text/html,x", "tel:+15550100", "ftp://example.com/", "//example.com", "/dashboard",
+    "https://user:pass@example.com/", "https:example.com", "ideas@example.com", "mailto:", "mailto:ideas", "mailto:a@example.com,b@example.com",
+    "mailto:a@example.com?subject=Hi", "mailto:a@example.com?bcc=b@example.com", "mailto:a@example.com%0Abcc:b@example.com", "mailto:a@example.com\nbcc:b@example.com",
+    "mailto: a@example.com", "mailto://a@example.com", `https://example.com/${"a".repeat(200)}`,
+  ])("refuses %j", (input) => {
+    expect(parseFeedbackUrl(input)).toBeNull();
   });
 });
 

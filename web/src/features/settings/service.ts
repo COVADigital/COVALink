@@ -6,6 +6,7 @@ import { auditLogs, systemSettings, users } from "@/db/schema";
 import { can, isRole, type Capability } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
+import { parseFeedbackUrl } from "@/lib/validation/url";
 
 /**
  * Installation-wide settings stored in `system_settings`. Each key has a schema,
@@ -27,6 +28,17 @@ const SETTINGS = {
     capability: "settings.manage",
   },
   "site.name": { schema: z.string().min(1).max(60), default: () => "COVALink", capability: "settings.manage" },
+  // Where "Share feedback" on dashboard pages leads. Empty: the line isn't shown.
+  "site.feedbackUrl": {
+    schema: z.string().transform((v, ctx) => {
+      const url = v && parseFeedbackUrl(v);
+      if (url !== null) return url;
+      ctx.addIssue({ code: "custom", message: "Not an https or mailto address" });
+      return z.NEVER;
+    }),
+    default: () => "",
+    capability: "settings.manage",
+  },
   // Per-user media limits. The hard upload ceilings (5 MiB, 8192 px,
   // 40 MP, one frame) are code constants and can't be raised here.
   "media.quotaMb": {

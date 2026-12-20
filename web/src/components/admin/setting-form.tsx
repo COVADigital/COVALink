@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { updateSettingAction } from "@/features/admin/actions";
 import type { SettingSpec } from "@/features/settings/catalog";
+import { parseFeedbackUrl } from "@/lib/validation/url";
 
 type Value = boolean | number | string;
 
@@ -31,6 +32,10 @@ function validate(spec: SettingSpec, raw: Value): { value?: Value; error?: strin
     return { value: n };
   }
   const text = String(raw).trim();
+  if (spec.key === "site.feedbackUrl") {
+    const address = text && parseFeedbackUrl(text);
+    return address === null ? { error: "Enter an https:// address, or mailto: and one email address." } : { value: address };
+  }
   if (!text) return { error: "This can't be empty." };
   if (text.length > (spec.maxLength ?? 200)) return { error: `Use at most ${spec.maxLength} characters.` };
   return { value: text };
