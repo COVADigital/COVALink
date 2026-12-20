@@ -170,7 +170,7 @@ describe("published pages with uploaded images", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain(`src="${avatarUrl}"`);
-    expect(html).toContain(`url(&quot;${backgroundUrl}&quot;) center / cover no-repeat`);
+    expect(html).toContain(`url(&quot;${backgroundUrl}?still=1&quot;) center / cover no-repeat`);
     expect(res.headers.get("content-security-policy")).toContain("img-src 'self'");
   });
 });

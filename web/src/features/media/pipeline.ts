@@ -1,7 +1,11 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import {
+  MAX_ANIMATION_BYTES,
+  MAX_ANIMATION_MS,
+  MAX_ANIMATION_PIXELS,
+  MAX_FRAMES,
   MAX_INPUT_BYTES,
   MAX_INPUT_DIMENSION,
   MAX_INPUT_PIXELS,
@@ -17,7 +21,8 @@ import { sniffImage, type SniffResult } from "./sniff";
  * oriented, fitted inside the kind's box without enlargement, WebP quality
  * 82, every piece of metadata dropped. Only the re-encoded pixels are kept,
  * so nothing from the original file (EXIF/GPS, ICC, comments, appended data)
- * reaches storage. No global sharp setting is changed.
+ * reaches storage. An animation also keeps its frames, plays once, and comes
+ * with its first frame as a still image. No global sharp setting is changed.
  */
 
 export const PROCESS_TIMEOUT_SECONDS = 15;
@@ -38,12 +43,14 @@ export type ImageRejection =
   | "too_large"
   | "unsupported"
   | "svg"
-  | "gif"
   | "animated"
   | "trailing"
   | "malformed"
   | "dimensions"
   | "pixels"
+  | "frames"
+  | "too_long"
+  | "output_too_large"
   | "timeout";
 
 export class ImageRejectedError extends Error {
@@ -57,6 +64,8 @@ export interface ProcessedImage {
   data: Buffer;
   width: number;
   height: number;
+  /** An animation's first frame, in the same size. Absent for a still image. */
+  still?: Buffer;
 }
 
 const inputOptions = { failOn: "warning", limitInputPixels: MAX_INPUT_PIXELS, sequentialRead: true } as const;
@@ -83,8 +92,8 @@ function decodeFailure(err: unknown): never {
  * input of at most 5 MiB; a decode slot is still released only when it
  * really settles.
  */
-export function decoder(bytes: Buffer) {
-  return sharp(bytes, inputOptions).timeout({ seconds: PROCESS_TIMEOUT_SECONDS });
+export function decoder(bytes: Buffer, animated = false) {
+  return sharp(bytes, { ...inputOptions, animated }).timeout({ seconds: PROCESS_TIMEOUT_SECONDS });
 }
 
 export async function processImage(inputPath: string, kind: MediaKind, makeDecoder: typeof decoder = decoder): Promise<ProcessedImage> {
@@ -96,22 +105,51 @@ export async function processImage(inputPath: string, kind: MediaKind, makeDecod
 
   const meta = await makeDecoder(bytes).metadata().catch(decodeFailure);
   if (meta.format !== sniffed.format) throw new ImageRejectedError("malformed");
-  if ((meta.pages ?? 1) !== 1) throw new ImageRejectedError("animated");
+  const pages = meta.pages ?? 1;
+  if (pages !== 1 && meta.format !== "webp" && meta.format !== "gif") throw new ImageRejectedError("animated");
+  if (pages > MAX_FRAMES) throw new ImageRejectedError("frames");
   const { width, height } = meta;
   if (!width || !height) throw new ImageRejectedError("malformed");
   if (width > MAX_INPUT_DIMENSION || height > MAX_INPUT_DIMENSION) throw new ImageRejectedError("dimensions");
-  if (width * height > MAX_INPUT_PIXELS) throw new ImageRejectedError("pixels");
+  if (width * height * pages > (pages > 1 ? MAX_ANIMATION_PIXELS : MAX_INPUT_PIXELS)) throw new ImageRejectedError("pixels");
+  if (pages > 1) return processAnimation(bytes, kind, meta.delay, makeDecoder);
+  return encode(makeDecoder(bytes).autoOrient(), kind);
+}
 
+/** Fits the decoded image inside the kind's box and encodes it; `loop` applies to animations only. */
+async function encode(image: Sharp, kind: MediaKind, loop?: number): Promise<ProcessedImage> {
   const box = OUTPUT_BOX[kind];
-  const { data, info } = await makeDecoder(bytes)
-    .autoOrient()
+  const { data, info } = await image
     .resize({ width: box, height: box, fit: "inside", withoutEnlargement: true })
-    .webp({ quality: OUTPUT_QUALITY })
+    .webp({ quality: OUTPUT_QUALITY, loop })
     .toBuffer({ resolveWithObject: true })
     .catch(decodeFailure);
-
-  if (info.format !== "webp" || data.length === 0 || info.width < 1 || info.height < 1 || info.width > box || info.height > box) {
+  const height = info.pageHeight ?? info.height;
+  if (info.format !== "webp" || data.length === 0 || info.width < 1 || height < 1 || info.width > box || height > box) {
     throw new ImageRejectedError("malformed");
   }
-  return { data, width: info.width, height: info.height };
+  return { data, width: info.width, height };
+}
+
+const playingTime = (delays: number[] | undefined) => (delays ?? []).reduce((sum, ms) => sum + ms, 0);
+
+/**
+ * Every frame re-encoded, playing once, plus the first frame as a still of the
+ * same size. The playing time counts in the finished file: the encoder turns
+ * delays of 0 and 10 ms into 100 ms, so the input's own total can be far too
+ * low (never too high, so an input that is already too long stops here).
+ * Frames keep the file's orientation, as sharp can't rotate an animation.
+ */
+async function processAnimation(bytes: Buffer, kind: MediaKind, inputDelays: number[] | undefined, makeDecoder: typeof decoder): Promise<ProcessedImage> {
+  if (playingTime(inputDelays) > MAX_ANIMATION_MS) throw new ImageRejectedError("too_long");
+  const moving = await encode(makeDecoder(bytes, true), kind, 1);
+  if (moving.data.length > MAX_ANIMATION_BYTES) throw new ImageRejectedError("output_too_large");
+  const finished = await makeDecoder(moving.data).metadata().catch(decodeFailure);
+  // Frames that are all the same are merged into one: that is a still image, but the file may still say it's an animation.
+  if ((finished.pages ?? 1) === 1) return encode(makeDecoder(bytes), kind);
+  if (playingTime(finished.delay) > MAX_ANIMATION_MS) throw new ImageRejectedError("too_long");
+  if (finished.loop !== 1) throw new ImageRejectedError("malformed");
+  const still = await encode(makeDecoder(bytes), kind);
+  if (still.width !== moving.width || still.height !== moving.height) throw new ImageRejectedError("malformed");
+  return { ...moving, still: still.data };
 }

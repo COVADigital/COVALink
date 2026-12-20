@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { stillUrl } from "@/features/media/layout.mjs";
 import type { ProfileDocument } from "./document";
 
 function truncate(text: string, max: number): string {
@@ -26,7 +27,7 @@ export function buildProfileMetadata({
   const title = settings.seo.title ?? header.displayName;
   const description = settings.seo.description ?? (header.bio ? truncate(header.bio, 160) : `${header.displayName} on ${siteName}`);
   const canonical = new URL(`/${handle}`, appUrl).toString();
-  const images = header.avatarUrl ? [{ url: new URL(header.avatarUrl, appUrl).toString(), alt: header.displayName }] : undefined;
+  const images = header.avatarUrl ? [{ url: new URL(stillUrl(header.avatarUrl), appUrl).toString(), alt: header.displayName }] : undefined;
   return {
     title: { absolute: title },
     description,

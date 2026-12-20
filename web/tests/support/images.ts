@@ -25,11 +25,22 @@ export const orientedJpegWithExif = (w = 64, h = 32) =>
     .withExif({ IFD0: { Artist: "SECRET-ARTIST", Copyright: "SECRET-EXIF" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "51/1 30/1 0/1" } })
     .toBuffer();
 
-export async function animatedWebp() {
-  const f1 = await solid(16, 16, "#ff0000").png().toBuffer();
-  const f2 = await solid(16, 16, "#0000ff").png().toBuffer();
-  return sharp([f1, f2], { join: { animated: true } }).webp({ loop: 0, delay: [100, 100] }).toBuffer();
+/** An animation that loops forever, every frame in its own color (equal frames would be merged). `delay` is per frame, in ms. */
+export async function animation(format: "gif" | "webp", { width = 16, height = 16, frames = 2, delay = 100, sameColor = false } = {}) {
+  const color = (i: number) => (sameColor ? "#336699" : { r: (i * 37) % 256, g: (i * 91) % 256, b: 255 - ((i * 53) % 256) });
+  const pages = await Promise.all(
+    Array.from({ length: frames }, (_, i) => sharp({ create: { width, height, channels: 3, background: color(i) } }).png({ compressionLevel: 1 }).toBuffer()),
+  );
+  const joined = sharp(pages, { join: { animated: true } });
+  const options = { loop: 0, delay: pages.map(() => delay) };
+  return (format === "gif" ? joined.gif(options) : joined.webp(options)).toBuffer();
 }
+export const animatedWebp = () => animation("webp");
+export const animatedGif = () => animation("gif");
+
+/** How a public page draws an uploaded image: the `<img>` itself, and its still first frame for reduced motion. */
+export const picture = (src: string, imgTag: string) =>
+  `<picture class="pp-picture"><source media="(prefers-reduced-motion: reduce)" srcSet="${src}?still=1"/>${imgTag}</picture>`;
 
 function pngChunk(type: string, data: Buffer) {
   const len = Buffer.alloc(4);

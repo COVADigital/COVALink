@@ -170,9 +170,12 @@ describe("POST /api/media: order of checks", () => {
 
   it.each([
     ["an SVG sent as image/png named .png", () => Promise.resolve(img.svg()), 415, "IMAGE_SVG"],
-    ["a GIF", img.gif, 415, "IMAGE_GIF"],
     ["HTML", () => Promise.resolve(Buffer.from("<!doctype html><script>alert(1)</script>")), 415, "IMAGE_UNSUPPORTED"],
-    ["an animated WebP", img.animatedWebp, 422, "IMAGE_ANIMATED"],
+    ["an animated PNG", img.apng, 422, "IMAGE_ANIMATED"],
+    ["an animation with 151 frames", () => img.animation("gif", { width: 4, height: 4, frames: 151, delay: 20 }), 422, "IMAGE_FRAMES"],
+    ["an animation longer than five seconds", () => img.animation("gif", { frames: 3, delay: 1670 }), 422, "IMAGE_TOO_LONG"],
+    ["an animation of more than 25 megapixels in all", () => img.animation("webp", { width: 2500, height: 1001, frames: 10 }), 422, "IMAGE_PIXELS"],
+    ["a truncated animation", async () => img.truncated(await img.animatedGif()), 422, "IMAGE_MALFORMED"],
     ["a JPEG with an appended HTML/ZIP payload", async () => img.withTrailing(await img.jpeg()), 422, "IMAGE_TRAILING"],
     ["a truncated JPEG", async () => img.truncated(await img.jpeg()), 422, "IMAGE_MALFORMED"],
     ["an image wider than 8192 px", () => img.png(8200, 4), 422, "IMAGE_DIMENSIONS"],
@@ -350,7 +353,7 @@ describe("ownership and kinds on save and publish", () => {
     const r = await svc.publishProfile(alice, id, { expectedRevision: 0, patch: { ...header(), theme: imageTheme(bg.url) } });
     expect(r.theme.background).toMatchObject({ type: "image", imageUrl: bg.url, overlayOpacity: 0.7 });
     const html = (await publicHtml("alice"))!;
-    expect(html).toContain(`url(&quot;${bg.url}&quot;) center / cover no-repeat`);
+    expect(html).toContain(`url(&quot;${bg.url}?still=1&quot;) center / cover no-repeat`);
     expect(html).toContain("rgb(0 0 0 / 0.7)");
   });
 
@@ -515,6 +518,201 @@ describe("serving", () => {
       bodies.add(await res.text());
     }
     expect([...bodies]).toEqual(["Not found"]);
+  });
+});
+
+describe("animations", () => {
+  let animated: ProcessedImage;
+  async function processedAnimation() {
+    if (!animated) {
+      const dir = await mkdtemp(path.join(tmpdir(), "covalink-media-test-src-"));
+      await writeFile(path.join(dir, "in.gif"), await img.animation("gif", { width: 300, height: 300, frames: 4 }));
+      animated = await processImage(path.join(dir, "in.gif"), "avatar");
+      await rm(dir, { recursive: true, force: true });
+    }
+    return animated;
+  }
+  const store = async (owner: string, kind: MediaKind = "avatar") => (await media.storeAsset(owner, kind, await processedAnimation(), "wave.gif")).asset;
+  type Row = { id: string; storage_key: string; still_of: string | null; size_bytes: number; original_name: string };
+  const rows = async () => (await testSql()`select id, storage_key, still_of, size_bytes, original_name from media_assets order by still_of nulls first`) as unknown as Row[];
+  const served = async (url: string, still = false) => {
+    const res = await serveMedia(keyOf(url), undefined, still);
+    return { status: res.status, cache: res.headers.get("cache-control"), bytes: Buffer.from(await res.arrayBuffer()) };
+  };
+
+  it("one upload is one attempt and one library image, whose size and quota use include its hidden still", async () => {
+    const { res, body } = await upload("avatar", await img.animatedGif(), { headers: { "content-type": "image/gif", "x-upload-filename": "wave.gif" } });
+    expect(res.status).toBe(201);
+    const [moving, still] = await rows();
+    expect(still).toMatchObject({ still_of: moving.id, original_name: "wave.gif" });
+    const total = moving.size_bytes + still.size_bytes;
+    expect(body.asset).toMatchObject({ id: moving.id, url: mediaUrl(moving.storage_key), animated: true, sizeBytes: total, width: 16, height: 16 });
+    expect(body.usage!.usedBytes).toBe(total);
+    expect(await attempts(alice)).toBe(1);
+    expect(await tempFiles()).toEqual([]);
+    expect(await storedFiles()).toEqual([moving.storage_key, still.storage_key].sort());
+    const lib = await media.listMedia(alice);
+    expect(lib.assets).toEqual([{ ...body.asset, usedBy: [] }]);
+    expect(lib.usedBytes).toBe(total);
+    const plain = await upload("avatar", await img.gif());
+    expect(plain.body.asset).toMatchObject({ animated: false });
+    expect(await rows()).toHaveLength(3);
+  });
+
+  it("serves the animation, and its still at ?still=1; any other image is its own still", async () => {
+    const a = await store(alice);
+    const [moving, still] = await rows();
+    expect((await served(a.url)).bytes.equals(await readFile(keyFile(moving.storage_key)))).toBe(true);
+    const shown = await served(a.url, true);
+    expect([shown.status, shown.cache]).toEqual([200, "public, max-age=31536000, immutable"]);
+    expect(shown.bytes.equals(await readFile(keyFile(still.storage_key)))).toBe(true);
+    expect([(await sharp((await served(a.url)).bytes).metadata()).pages, (await sharp(shown.bytes).metadata()).pages]).toEqual([4, undefined]);
+    const plain = await asset(alice, "avatar");
+    expect((await served(plain.url, true)).bytes.equals((await served(plain.url)).bytes)).toBe(true);
+  });
+
+  it("answers 404 for a still that is gone, never the animation", async () => {
+    const a = await store(alice);
+    const [, still] = await rows();
+    await testSql()`delete from media_assets where id = ${still.id}`; // as an older release would allow
+    expect(await served(a.url, true)).toMatchObject({ status: 404, cache: "no-store" });
+    expect((await served(a.url)).status).toBe(200);
+    const b = await store(alice);
+    await rm(keyFile((await rows()).find((r) => r.still_of === b.id)!.storage_key)); // row without a file
+    expect((await served(b.url, true)).status).toBe(404);
+  });
+
+  it("a still can't be saved into a profile, published or deleted on its own: the answers for a missing image", async () => {
+    const a = await store(alice);
+    const still = (await rows())[1];
+    const id = await createFor(alice, "alice");
+    for (const save of [svc.saveDraft, svc.publishProfile]) {
+      const err = await failure(save(alice, id, { expectedRevision: 0, patch: header(mediaUrl(still.storage_key)) }));
+      expect(err?.fieldErrors?.avatarUrl?.[0]).toMatch(/isn't in your library/);
+    }
+    expect((await failure(media.deleteMedia(alice, still.id)))?.code).toBe("NOT_FOUND");
+    expect((await failure(media.deleteMedia(bob, a.id)))?.code).toBe("NOT_FOUND");
+    expect(await storedFiles()).toHaveLength(2);
+    // Nor can the still address be stored.
+    expect((await failure(svc.publishProfile(alice, id, { expectedRevision: 0, patch: header(`${a.url}?still=1`) })))?.code).toBe("VALIDATION");
+  });
+
+  it("deleting an animation removes both rows and files, unless a page uses either address", async () => {
+    const a = await store(alice);
+    const still = (await rows())[1];
+    const id = await createFor(alice, "alice");
+    for (const url of [a.url, mediaUrl(still.storage_key)]) {
+      await testSql()`update profiles set draft = jsonb_set(draft, '{header,avatarUrl}', ${testSql().json(url)}) where id = ${id}`;
+      expect((await failure(media.deleteMedia(alice, a.id)))?.message).toMatch(/still used by \/alice/);
+      expect((await media.listMedia(alice)).assets[0].usedBy).toEqual([{ profileId: id, handle: "alice", draft: true, published: false }]);
+    }
+    await testSql()`update profiles set draft = draft #- '{header,avatarUrl}' where id = ${id}`;
+    await media.deleteMedia(alice, a.id);
+    expect(await rows()).toEqual([]);
+    expect(await storedFiles()).toEqual([]);
+    expect([(await served(a.url)).status, (await served(a.url, true)).status]).toEqual([404, 404]);
+  });
+
+  it("a concurrent save and delete leave either the saved page with both files, or neither", async () => {
+    for (let round = 0; round < 6; round++) {
+      await testSql()`delete from profiles`;
+      const a = await store(alice);
+      const id = await createFor(alice, `moving${round}`);
+      const before = (await rows()).length;
+      const [saved, deleted] = await Promise.allSettled([svc.saveDraft(alice, id, { expectedRevision: 0, patch: header(a.url) }), media.deleteMedia(alice, a.id)]);
+      expect([saved.status, deleted.status].sort()).toEqual(["fulfilled", "rejected"]);
+      const left = saved.status === "fulfilled" ? before : before - 2;
+      expect(await rows()).toHaveLength(left);
+      expect(await storedFiles()).toHaveLength(left);
+    }
+  });
+
+  it("the quota counts both files together, to the byte", async () => {
+    await setSetting("media.quotaMb", 1);
+    const p = await processedAnimation();
+    const both = p.data.length + p.still!.length;
+    const filler = (bytes: number) => media.storeAsset(alice, "background", { data: Buffer.alloc(bytes, 1), width: 1, height: 1 }, null);
+    const first = await filler(1024 * 1024 - both + 1);
+    expect((await failure(store(alice)))?.code).toBe("LIMIT");
+    expect(await rows()).toHaveLength(1);
+    expect(await storedFiles()).toHaveLength(1);
+    expect(await tempFiles()).toEqual([]);
+    await media.deleteMedia(alice, first.asset.id);
+    await filler(1024 * 1024 - both);
+    expect((await media.storeAsset(alice, "avatar", p, null)).usage).toEqual({ usedBytes: 1024 * 1024, quotaBytes: 1024 * 1024 });
+  });
+
+  it.each([
+    ["writing the first file", "writeTemp", 1],
+    ["writing the still", "writeTemp", 2],
+    ["moving the first file into place", "publish", 1],
+    ["moving the still into place", "publish", 2],
+  ] as const)("a failure %s leaves no row and no file", async (_, step, failOn) => {
+    const storage = new LocalStorage(root);
+    const real = storage[step].bind(storage) as (...args: unknown[]) => Promise<never>;
+    let calls = 0;
+    (storage as unknown as Record<string, unknown>)[step] = async (...args: unknown[]) => {
+      if (++calls === failOn) throw new Error("disk full");
+      return real(...args);
+    };
+    await expect(media.storeAsset(alice, "avatar", await processedAnimation(), null, storage)).rejects.toThrow("disk full");
+    expect(calls).toBe(failOn);
+    expect(await rows()).toEqual([]);
+    expect(await storedFiles()).toEqual([]);
+    expect(await tempFiles()).toEqual([]);
+  });
+
+  it("a database failure on the still's row, or on commit after both files are in place, leaves no row and no file", async () => {
+    const sql = testSql();
+    const body = "create function pg_temp_fail() returns trigger language plpgsql as $$ begin if new.still_of is not null then raise exception 'still refused'; end if; return null; end $$";
+    for (const trigger of ["create trigger fail_still after insert", "create constraint trigger fail_still after insert"]) {
+      await sql.unsafe(body);
+      const deferred = trigger.includes("constraint") ? "deferrable initially deferred" : "";
+      await sql.unsafe(`${trigger} on media_assets ${deferred} for each row execute function pg_temp_fail()`);
+      try {
+        await expect(media.storeAsset(alice, "avatar", await processedAnimation(), null)).rejects.toThrow();
+      } finally {
+        await sql.unsafe("drop trigger fail_still on media_assets; drop function pg_temp_fail()");
+      }
+      expect(await rows()).toEqual([]);
+      expect(await storedFiles()).toEqual([]);
+      expect(await tempFiles()).toEqual([]);
+    }
+  });
+
+  it("the public page shows the animation with a reduced-motion still; wallpapers and the editor preview use the still only", async () => {
+    const a = await store(alice);
+    const bg = await store(alice, "background");
+    const id = await createFor(alice, "alice");
+    const patch = { ...header(a.url), theme: imageTheme(bg.url) };
+    await svc.publishProfile(alice, id, { expectedRevision: 0, patch });
+    const html = (await publicHtml("alice"))!;
+    expect(html).toContain(`<picture class="pp-picture"><source media="(prefers-reduced-motion: reduce)" srcSet="${a.url}?still=1"/><img class="pp-avatar" src="${a.url}"`);
+    expect(html).toContain(`url(&quot;${bg.url}?still=1&quot;)`);
+    expect(html).not.toContain(`${bg.url}&quot;`);
+    const live = await getLiveProfile("alice");
+    const doc = (await getPublishedDocument(live!))!;
+    const preview = renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "preview", now: Date.now() }));
+    expect(preview).toContain(`src="${a.url}?still=1"`);
+    expect(preview).not.toContain(`src="${a.url}"`);
+    expect(preview).not.toContain("<picture");
+  });
+
+  it("cleanup keeps live stills, and account deletion removes both files", async () => {
+    await store(alice);
+    const kept = await store(bob);
+    const files = await storedFiles();
+    const old = new Date(Date.now() - 48 * 3_600_000);
+    for (const key of files) await utimes(keyFile(key), old, old);
+    const run = spawnSync(process.execPath, ["scripts/media-gc.mjs", "--apply", "--min-age-hours=24"], {
+      env: { ...process.env, STORAGE_LOCAL_PATH: root, NODE_ENV: "test" },
+      encoding: "utf8",
+    });
+    expect([run.status, await storedFiles()]).toEqual([0, files]);
+    await deleteAccount(aliceCookie, PASSWORD);
+    const left = await rows();
+    expect(left.map((r) => r.still_of)).toEqual([null, kept.id]);
+    expect(await storedFiles()).toEqual(left.map((r) => r.storage_key).sort());
   });
 });
 

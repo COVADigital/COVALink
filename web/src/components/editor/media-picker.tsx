@@ -1,7 +1,7 @@
 "use client";
 
-import { ImageUp, Trash2 } from "lucide-react";
-import { useRef, useState, useTransition } from "react";
+import { ExternalLink, ImageUp, Trash2 } from "lucide-react";
+import { useRef, useState, useTransition, type SyntheticEvent } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,13 +16,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { deleteMediaAction, listMediaAction } from "@/features/media/actions";
 import { ACCEPT_TYPES, formatBytes, MAX_INPUT_BYTES, OUTPUT_BOX, type MediaKind } from "@/features/media/constants";
+import { stillUrl } from "@/features/media/layout.mjs";
 import type { MediaAssetView, MediaLibrary, MediaUsage } from "@/features/media/types";
 
 /**
  * Upload and choose uploaded images. One library per editor
  * (`useMediaLibrary`), shown per kind by `MediaPicker`. Uploads stream the
- * raw file to `POST /api/media`; the server decides whether it is an image
- * and re-encodes it. Deletion is confirmed, and an image that is in use
+ * raw file to `POST /api/media`, whether it was chosen, pasted or dropped; the
+ * server decides whether it is an image and re-encodes it. Only files count: a
+ * pasted or dropped web address is never fetched. Deletion is confirmed, and an image that is in use
  * (by a saved draft or a published page, or selected but not yet saved
  * here) explains why it can't be deleted instead. Image blocks use the
  * `background` library under their own wording and test id. Every
@@ -68,7 +70,7 @@ function uploadFile(file: File, kind: MediaKind, onProgress: (pct: number) => vo
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/media?kind=${kind}`);
-    xhr.setRequestHeader("x-upload-filename", encodeURIComponent(file.name.slice(0, 120)));
+    xhr.setRequestHeader("x-upload-filename", encodeURIComponent([...file.name].slice(0, 120).join("")));
     xhr.responseType = "json";
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
@@ -82,6 +84,9 @@ function uploadFile(file: File, kind: MediaKind, onProgress: (pct: number) => vo
     xhr.send(file);
   });
 }
+
+/** Opened in a new tab. Nothing of Canva's is loaded here and nothing is sent to it. */
+export const CANVA_URL = "https://www.canva.com/";
 
 export type MediaNouns = { noun: string; plural: string };
 
@@ -181,6 +186,8 @@ export function MediaPicker({
   error,
   nouns,
   testId = kind,
+  designing: startDesigning = false,
+  still = false,
 }: {
   kind: MediaKind;
   /** Id of the upload button (the field's focus target). */
@@ -200,16 +207,23 @@ export function MediaPicker({
   nouns?: MediaNouns;
   /** Suffix of the picker's test ids (`media-{testId}`, `media-file-{testId}`); defaults to the kind. */
   testId?: string;
+  /** Starts with the steps for bringing an image back from Canva. */
+  designing?: boolean;
+  /** The image is only ever shown still (a wallpaper). */
+  still?: boolean;
 }) {
+  const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const [deleting, startDelete] = useTransition();
+  const [designing, setDesigning] = useState(startDesigning);
+  const [over, setOver] = useState(false);
   const text = nouns ?? KIND_TEXT[kind];
   const items = (library.library?.assets ?? []).filter((a) => a.kind === kind);
   const uploading = progress !== null;
   const hintId = `${id}-hint`;
-  const shownError = error ?? (message?.kind === "error" ? message.text : undefined);
+  const shownError = message?.kind === "error" ? message.text : error;
 
   async function upload(file: File) {
     setMessage(null);
@@ -217,6 +231,7 @@ export function MediaPicker({
       setMessage({ kind: "error", text: "This file is larger than 5 MB. Choose a smaller image." });
       return;
     }
+    root.current?.focus({ preventScroll: true }); // the button is disabled meanwhile, which would drop the focus
     setProgress(0);
     const r = await uploadFile(file, kind, setProgress);
     setProgress(null);
@@ -229,6 +244,16 @@ export function MediaPicker({
     setMessage({ kind: "success", text: `Uploaded and selected. Save or publish to use it on your page.` });
   }
 
+  /** A pasted or dropped image. */
+  function receive(e: SyntheticEvent, files: FileList) {
+    if (!e.currentTarget.contains(e.target as Node)) return; // from the delete dialog, which React nests here
+    e.preventDefault();
+    setOver(false);
+    if (disabled || uploading) return;
+    if (files.length === 1) void upload(files[0]);
+    else setMessage({ kind: "error", text: files.length ? "Add one image at a time." : "That isn't an image file. Copy or save the image itself, not its address." });
+  }
+
   function remove(asset: MediaAssetView) {
     setMessage(null);
     startDelete(async () => {
@@ -238,7 +263,24 @@ export function MediaPicker({
   }
 
   return (
-    <div className="grid min-w-0 gap-2" role="group" aria-labelledby={`${id}-label`} data-testid={`media-${testId}`}>
+    // Focusable by a click, so an image can be pasted after clicking anywhere here; by keyboard, any button inside will do.
+    <div
+      ref={root}
+      className="grid min-w-0 gap-2 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      role="group"
+      tabIndex={-1}
+      aria-labelledby={`${id}-label`}
+      data-testid={`media-${testId}`}
+      onPaste={(e) => receive(e, e.clipboardData.files)}
+      onDrop={(e) => receive(e, e.dataTransfer.files)}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      }}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span id={`${id}-label`} className="text-sm font-medium">
           {label}
@@ -249,7 +291,10 @@ export function MediaPicker({
           </span>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        data-over={over && !disabled ? "" : undefined}
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-dashed border-input p-3 data-over:border-primary data-over:bg-muted"
+      >
         <input
           ref={input}
           type="file"
@@ -275,15 +320,33 @@ export function MediaPicker({
           <ImageUp aria-hidden="true" />
           {uploading ? `Uploading… ${progress}%` : `Upload ${text.noun}`}
         </Button>
+        <span className="text-sm text-muted-foreground">or paste or drop it here</span>
         {value && onClear && (
           <Button type="button" variant="ghost" size="sm" className="max-sm:min-h-11" disabled={disabled} onClick={onClear}>
             Remove {text.noun}
           </Button>
         )}
+        <Button asChild variant="link" size="sm" className="h-auto px-0 max-sm:min-h-11 sm:ml-auto">
+          <a href={CANVA_URL} target="_blank" rel="noopener noreferrer" onClick={() => setDesigning(true)}>
+            <ExternalLink aria-hidden="true" />
+            Design in Canva
+            <span className="sr-only">(opens a new tab)</span>
+          </a>
+        </Button>
       </div>
+      {designing && (
+        <ol className="grid list-decimal gap-1 pl-5 text-sm" aria-label="Bringing your design back from Canva" data-testid="canva-steps">
+          <li>Make your design in the Canva tab.</li>
+          <li>There, choose Share, then Download: PNG for a still image, GIF for a moving one.</li>
+          <li>Come back here and upload or drop the file.</li>
+        </ol>
+      )}
       <p id={hintId} className="text-xs text-muted-foreground">
-        JPEG, PNG or WebP, up to 5 MB. It&apos;s converted to WebP at most {OUTPUT_BOX[kind]} × {OUTPUT_BOX[kind]} px, and
-        camera details such as location are removed.
+        JPEG, PNG, WebP or GIF, up to 5 MB. It&apos;s converted to WebP at most {OUTPUT_BOX[kind]} × {OUTPUT_BOX[kind]} px, and
+        camera details such as location are removed.{" "}
+        {still
+          ? "An animation shows its first frame only."
+          : "An animation can last 5 seconds and plays once on your page; here you see its first frame."}
       </p>
       {uploading && (
         <div
@@ -327,13 +390,21 @@ export function MediaPicker({
                 <button
                   type="button"
                   aria-pressed={selected}
-                  aria-label={`Use ${name}, ${a.width} × ${a.height} px`}
+                  aria-label={`Use ${name}, ${a.width} × ${a.height} px${a.animated ? ", animated" : ""}`}
                   disabled={disabled}
-                  onClick={() => onSelect(a.url, a)}
+                  onClick={() => {
+                    setMessage(null);
+                    onSelect(a.url, a);
+                  }}
                   className="block aspect-square w-full overflow-hidden rounded-lg border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- same-origin uploaded media, already resized */}
-                  <img src={a.url} alt="" loading="lazy" decoding="async" width={a.width} height={a.height} className="size-full object-cover" />
+                  <img src={stillUrl(a.url)} alt="" loading="lazy" decoding="async" width={a.width} height={a.height} className="size-full object-cover" />
+                  {a.animated && (
+                    <span className="absolute bottom-1 left-1 rounded-md bg-black/75 px-1.5 text-xs text-white" aria-hidden="true">
+                      Animated
+                    </span>
+                  )}
                 </button>
                 <DeleteImage
                   asset={a}

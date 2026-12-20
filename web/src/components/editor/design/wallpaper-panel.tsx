@@ -259,6 +259,7 @@ export function WallpaperPanel({
           <>
             <MediaPicker
               kind="background"
+              still
               id={themeFieldId("background.imageUrl")}
               label="Background image"
               value={bg.imageUrl}

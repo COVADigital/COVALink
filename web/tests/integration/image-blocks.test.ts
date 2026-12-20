@@ -214,7 +214,7 @@ describe("save, publish and render", () => {
     ]);
     expect(reloaded.draft.blocks[1].config).toMatchObject({ src: b.url, width: b.width, height: b.height, alt: "", decorative: true, aspect: "wide" });
     const pub = (await publicHtml("ivy"))!;
-    expect(figures(pub)).toEqual([`<figure class="pp-figure" data-aspect="wide"><img class="pp-image" src="${b.url}" alt="" width="1200" height="700" loading="lazy" decoding="async"/></figure>`]);
+    expect(figures(pub)).toEqual([`<figure class="pp-figure" data-aspect="wide">${img.picture(b.url, `<img class="pp-image" src="${b.url}" alt="" width="1200" height="700" loading="lazy" decoding="async"/>`)}</figure>`]);
 
     // Delete the images.
     await save(alice, profileId, 2, [L(2)]);
@@ -222,7 +222,7 @@ describe("save, publish and render", () => {
     expect(figures((await publicHtml("ivy"))!)).toEqual([]);
   });
 
-  it("preview and public rendering agree apart from the link target", async () => {
+  it("preview and public rendering agree apart from the link target and the preview showing the still", async () => {
     const a = await asset(alice);
     await publish(alice, profileId, 0, [IMG(1, a.url, { caption: "Ride", href: "https://shop.example.com/bike", aspect: "square" })]);
     const owned = await svc.getOwnedProfile(alice, profileId);
@@ -231,10 +231,10 @@ describe("save, publish and render", () => {
     expect(pub[0]).toContain(`href="/go/${profileId}/${ID(1)}" rel="noopener nofollow ugc"`);
     expect(pre[0]).toContain(`href="https://shop.example.com/bike" target="_blank" rel="noopener noreferrer nofollow ugc"`);
     const strip = (s: string) => s.replace(/ href="[^"]*"( target="_blank")? rel="[^"]*"/, "");
-    expect(strip(pre[0])).toBe(strip(pub[0]));
-    expect(strip(pub[0])).toBe(
-      `<figure class="pp-figure" data-aspect="square"><a class="pp-image-link"><img class="pp-image" src="${a.url}" alt="A red bicycle" width="1200" height="700" loading="lazy" decoding="async"/></a><figcaption class="pp-caption">Ride</figcaption></figure>`,
-    );
+    const imgTag = (src: string) => `<img class="pp-image" src="${src}" alt="A red bicycle" width="1200" height="700" loading="lazy" decoding="async"/>`;
+    const figure = (image: string) => `<figure class="pp-figure" data-aspect="square"><a class="pp-image-link">${image}</a><figcaption class="pp-caption">Ride</figcaption></figure>`;
+    expect(strip(pre[0])).toBe(figure(imgTag(`${a.url}?still=1`)));
+    expect(strip(pub[0])).toBe(figure(img.picture(a.url, imgTag(a.url))));
   });
 });
 

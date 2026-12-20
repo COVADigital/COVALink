@@ -3,16 +3,17 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronRight, ImageUp, Link2, Pencil, Plus, Search, Settings2, Trash, UsersRound } from "lucide-react";
+import { ChevronRight, ExternalLink, ImageUp, Link2, Pencil, Plus, Search, Settings2, Trash, UsersRound } from "lucide-react";
 import { useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { MAX_SOCIAL_ITEMS } from "@/features/blocks/definitions";
 import { getSocialPlatform, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
+import { stillUrl } from "@/features/media/layout.mjs";
 import { followersInputSchema, followersText, type Followers } from "@/features/profiles/followers";
 import { isMediaUrl, parseImageSrc } from "@/lib/validation/media";
 import { blockFieldId, type BlockEditorProps } from "../block-editors";
 import { rowLabel, type SocialRow } from "../block-items";
-import { MediaPicker } from "../media-picker";
+import { CANVA_URL, MediaPicker } from "../media-picker";
 import type { BlockListState } from "../use-block-list";
 import { DragHandle, EditorDialog, Field, IconCircle, PILL_INK, PILL_LINE, ROW } from "./ui";
 
@@ -45,7 +46,7 @@ export function ProfileSummary({ header, list, media, disabled }: { header: Head
       >
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element -- the owner's chosen image, as the preview shows it
-          <img src={image} alt="" className="size-full object-cover" />
+          <img src={stillUrl(image)} alt="" className="size-full object-cover" />
         ) : (
           header.displayName.trim().charAt(0).toUpperCase() || "?"
         )}
@@ -174,12 +175,29 @@ function FollowersDialog({ followers, onChange, onClose }: { followers: Follower
 /** Where the profile image comes from: an upload, another site's address, or none. */
 function ImageDialog({ header, media, disabled, onClose }: { header: HeaderFields; media: NonNullable<BlockEditorProps["media"]>; disabled: boolean; onClose: () => void }) {
   const [step, setStep] = useState<"menu" | "uploads" | "address">("menu");
+  const [designing, setDesigning] = useState(false);
   const uploaded = isMediaUrl(header.avatarUrl);
   const back = () => setStep("menu");
   if (step === "menu") {
     const sources = [
-      { name: "Upload or choose an image", Icon: ImageUp, go: () => setStep("uploads") },
+      {
+        name: "Upload or choose an image or GIF",
+        Icon: ImageUp,
+        go: () => {
+          setDesigning(false);
+          setStep("uploads");
+        },
+      },
       { name: "Use an image address", Icon: Link2, go: () => setStep("address") },
+      {
+        name: "Design in Canva",
+        Icon: ExternalLink,
+        go: () => {
+          window.open(CANVA_URL, "_blank", "noopener,noreferrer");
+          setDesigning(true);
+          setStep("uploads");
+        },
+      },
       ...(header.avatarUrl
         ? [
             {
@@ -202,7 +220,10 @@ function ImageDialog({ header, media, disabled, onClose }: { header: HeaderField
                 <span className="grid size-10 place-items-center rounded-full bg-cl-inset" aria-hidden="true">
                   <Icon className="size-4.5" />
                 </span>
-                <span className="flex-1">{name}</span>
+                <span className="flex-1">
+                  {name}
+                  {Icon === ExternalLink && <span className="sr-only"> (opens a new tab)</span>}
+                </span>
                 <ChevronRight className="size-4 text-cl-ink-2" aria-hidden="true" />
               </button>
             </li>
@@ -234,6 +255,7 @@ function ImageDialog({ header, media, disabled, onClose }: { header: HeaderField
             selectedInEditor={media.selectedInEditor}
             disabled={disabled}
             error={header.errors.avatarUrl}
+            designing={designing}
           />
         ) : (
           <Field

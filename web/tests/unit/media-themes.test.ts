@@ -87,7 +87,7 @@ describe("stored image themes", () => {
 describe("shared renderer (preview and public page)", () => {
   it("draws the black overlay over the centered, covering, non-repeating image over the fallback color", () => {
     const style = themeToStyle(canonicalTheme(themeInputSchema.parse(imageInput(0.6)))) as Record<string, string>;
-    expect(style["--pp-bg"]).toBe(`linear-gradient(rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.6)), url("${URL_}") center / cover no-repeat ${getPreset("midnight").theme.background.color}`);
+    expect(style["--pp-bg"]).toBe(`linear-gradient(rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.6)), url("${URL_}?still=1") center / cover no-repeat ${getPreset("midnight").theme.background.color}`);
   });
 
   it("only ever puts the exact media key pattern inside url()", () => {

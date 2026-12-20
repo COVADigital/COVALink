@@ -313,6 +313,12 @@ const maxPng = await sharp({ create: { width: 8000, height: 5000, channels: 4, b
   .toBuffer();
 const smallPng = await sharp({ create: { width: 1200, height: 900, channels: 3, background: "#aa3366" } }).png({ compressionLevel: 0 }).toBuffer();
 
+// The largest allowed animation: 25 MP over ten frames with transparency, five seconds, in soft random colors.
+const maxFrames = await Promise.all(
+  Array.from({ length: 10 }, () => sharp(randomBytes(16 * 16 * 4), { raw: { width: 16, height: 16, channels: 4 } }).resize(2500, 1000, { fit: "fill" }).png({ compressionLevel: 1 }).toBuffer()),
+);
+const maxAnimation = await sharp(maxFrames, { join: { animated: true } }).webp({ delay: maxFrames.map(() => 500), loop: 0, quality: 50, effort: 2 }).toBuffer();
+
 console.log(`[deploy] project ${main.name} (app on 127.0.0.1:${main.port}), image ${IMAGE}:${TAG}`);
 try {
   console.log("\n# Image");
@@ -787,7 +793,7 @@ try {
       draft_revision = draft_revision + 1, published_revision = draft_revision + 1 where handle = '${state.handle}'`);
     const page = await request(`${main.base}/${state.handle}`);
     const html = page.body.toString();
-    const expected = `<a class="pp-image-link" href="/go/${analyticsProfile}/${imageId}" rel="noopener nofollow ugc"><img class="pp-image" src="${asset.url}" alt="Smoke image" width="1200" height="900" loading="lazy" decoding="async"/></a>`;
+    const expected = `<a class="pp-image-link" href="/go/${analyticsProfile}/${imageId}" rel="noopener nofollow ugc"><picture class="pp-picture"><source media="(prefers-reduced-motion: reduce)" srcSet="${asset.url}?still=1"/><img class="pp-image" src="${asset.url}" alt="Smoke image" width="1200" height="900" loading="lazy" decoding="async"/></picture></a>`;
     assert(page.status === 200 && html.includes(expected), "image block markup");
     assert(!html.includes("/_next/image"), "image optimizer used");
     assert(page.header("content-security-policy").length === 1 && page.header("set-cookie").length === 0, "public page headers");
@@ -959,6 +965,27 @@ try {
   }
 
   console.log("\n# Memory at the configured limit");
+  // First, because memory.peak only ever grows. The last animation stays for the backup and restore checks.
+  let animation = { url: "", sha: "", stillSha: "" };
+  await check("concurrent largest animations (25 MP over ten frames, transparent, 5 s) fit within the app memory limit, and play once", async () => {
+    const cookie = await session();
+    const started = Date.now();
+    const responses = await Promise.all([0, 1, 2, 3].map(() => upload(main, cookie, "background", maxAnimation, maxAnimation.length, "image/webp")));
+    const seconds = ((Date.now() - started) / 1000).toFixed(1);
+    const [limit, peak] = ["max", "peak"].map((f) => Number(must(docker("exec", appId, "cat", `/sys/fs/cgroup/memory.${f}`), f)));
+    assert(inspect(appId, "{{.State.OOMKilled}}") === "false" && inspect(appId, "{{.State.Running}}") === "true", "app was OOM-killed or stopped");
+    assert(responses.every((r) => r.status === 201), `statuses ${responses.map((r) => `${r.status} ${r.status === 201 ? "" : r.body}`).join(", ")}`);
+    assert(peak < limit * 0.9, `peak ${(peak / 2 ** 20).toFixed(0)} MiB is within 10% of the ${(limit / 2 ** 20).toFixed(0)} MiB limit`);
+    const asset = json(responses[3]).asset;
+    const [moving, still] = await Promise.all(["", "?still=1"].map((q) => request(`${main.base}${asset.url}${q}`)));
+    assert(moving.status === 200 && still.status === 200 && moving.body.length + still.body.length === asset.sizeBytes, `served ${moving.status}/${still.status}`);
+    const [m, s] = await Promise.all([moving, still].map((r) => sharp(r.body).metadata()));
+    const total = m.delay.reduce((a, b) => a + b, 0);
+    assert(m.pages === 10 && m.loop === 1 && total === 5000 && (s.pages ?? 1) === 1, `finished file: ${m.pages} frames, loop ${m.loop}, ${total} ms; still ${s.pages ?? 1}`);
+    animation = { url: asset.url, sha: sha256(moving.body), stillSha: sha256(still.body) };
+    return `4 concurrent 2500×1000×10 WebP (${(maxAnimation.length / 1e6).toFixed(2)} MB) uploads (2 decode, 2 queued): 201 ×4 in ${seconds} s; output ${(moving.body.length / 1e6).toFixed(2)} MB, plays once in ${total} ms; cgroup peak ${(peak / 2 ** 20).toFixed(0)} MiB of ${(limit / 2 ** 20).toFixed(0)} MiB (${((100 * peak) / limit).toFixed(0)}%)`;
+  });
+
   await check("concurrent maximum-bound (40 MP, 16-bit RGBA, rotated) image decodes fit within the app memory limit", async () => {
     const cookie = await session();
     const limit = Number(must(docker("exec", appId, "cat", "/sys/fs/cgroup/memory.max"), "memory.max"));
@@ -1316,9 +1343,13 @@ try {
     const media = await request(`${restore.base}${state.avatarUrl}`);
     assert(media.status === 200 && sha256(media.body) === avatarSha, `avatar ${media.status}`);
     await signIn(restore, state.email, state.password);
+    const moving = await request(`${restore.base}${animation.url}`);
+    const still = await request(`${restore.base}${animation.url}?still=1`);
+    assert(moving.status === 200 && sha256(moving.body) === animation.sha, `animation ${moving.status}`);
+    assert(still.status === 200 && sha256(still.body) === animation.stillSha, `still ${still.status}`);
     const rId = restore.container("app");
     assert(inspect(rId, "{{.Image}}") === imageId, "restore stack image differs");
-    return "public page 200, avatar bytes identical, sign-in 200";
+    return "public page 200, avatar, animation and still bytes identical, sign-in 200";
   });
 
   await check("analytics events and salts survive backup and restore unchanged", () => {

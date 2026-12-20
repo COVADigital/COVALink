@@ -33,6 +33,15 @@ export function mediaUrl(key) {
 }
 
 /**
+ * The address of an uploaded image's still first frame (the image itself when it isn't animated).
+ * Any other address is returned unchanged. For showing only: a stored reference is always the plain URL.
+ * @param {string} url
+ */
+export function stillUrl(url) {
+  return mediaKeyFromUrl(url) ? `${url}?still=1` : url;
+}
+
+/**
  * The key of an exact canonical media URL, or null. No trimming, decoding or
  * normalization: anything that isn't exactly `/media/{key}` is not a reference.
  * @param {unknown} value
