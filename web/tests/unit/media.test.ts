@@ -618,6 +618,22 @@ describe("structural media references", () => {
     expect(collectMediaReferences({ a: `see ${url}`, [url]: 1, b: ` ${url}`, c: url.toUpperCase(), d: `https://x.test${url}` })).toEqual([]);
   });
 
+  it("ignores an address typed into a plain text field, also in an unfinished draft, and nothing beside it", () => {
+    const header = { displayName: url, bio: url };
+    const seo = { title: url, description: url };
+    const incomplete = { header, seo };
+    expect(collectMediaReferences({ header, settings: { seo }, incomplete })).toEqual([]);
+    expect(collectMediaReferences(incomplete)).toEqual([]);
+    const beside = { header: { tagline: url }, settings: { title: url }, incomplete: { header: { avatarUrl: url } }, x: { header } };
+    expect(collectMediaReferences(beside).map((r) => r.path.join("."))).toEqual([
+      "header.tagline",
+      "settings.title",
+      "incomplete.header.avatarUrl",
+      "x.header.displayName",
+      "x.header.bio",
+    ]);
+  });
+
   it("scans arbitrarily deep JSON without recursion limits", () => {
     let deep: unknown = url;
     for (let i = 0; i < 20_000; i++) deep = { n: deep };

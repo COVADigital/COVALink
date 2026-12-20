@@ -466,6 +466,24 @@ describe("deletion", () => {
     expect(err?.message).not.toContain("bobspage");
   });
 
+  it("deletes an image whose address someone only typed into a name, bio or search text", async () => {
+    const a = await asset(alice, "avatar");
+    const typed = { header: { displayName: a.url, bio: a.url }, seo: { title: a.url, description: a.url, noindex: false } };
+    const { id } = await svc.createProfile(bob, { handle: "bobspage", label: "Bob", displayName: a.url });
+    await svc.saveDraft(bob, id, { expectedRevision: 0, patch: typed });
+    await svc.publishProfile(bob, id, { expectedRevision: 1 });
+    // An unfinished draft keeps the same text a second time.
+    const kept = await svc.saveDraft(bob, id, { expectedRevision: 1, patch: { ...typed, blocks: [{ id: "00000000-0000-4000-8000-000000000001", type: "link", visible: true, config: { title: "", url: "" } }] } });
+    expect(kept.needsAttention).not.toBeNull();
+    const mine = await createFor(alice, "alice");
+    await svc.saveDraft(alice, mine, { expectedRevision: 0, patch: typed });
+
+    expect((await media.listMedia(alice)).assets[0].usedBy).toEqual([]);
+    await media.deleteMedia(alice, a.id);
+    expect(await testSql()`select 1 from media_assets`).toHaveLength(0);
+    expect((await serveMedia(keyOf(a.url))).status).toBe(404);
+  });
+
   it("returns NOT_FOUND for another user's image and malformed ids", async () => {
     const a = await asset(alice, "avatar");
     expect((await failure(media.deleteMedia(bob, a.id)))?.code).toBe("NOT_FOUND");
