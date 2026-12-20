@@ -215,7 +215,15 @@ test("the header switcher changes the active profile", async ({ page }) => {
   await expect(page.getByTestId("editor-handle").filter({ visible: true })).toHaveText(`/${handle}`);
 
   await page.goto("/dashboard");
-  await expect(page.getByRole("region", { name: "Active profile" })).toContainText("Main");
+  await expect(page.getByRole("button", { name: "Account menu" })).toContainText("Main");
+  // The same from the account menu, which shows the chosen profile on Home.
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: /Second/ }).click();
+  await expect(page.getByRole("button", { name: "Account menu" })).toContainText("Second");
+  await expect(page.getByTestId("page-card").filter({ visible: true })).toContainText("Second Casey");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: /Main/ }).click();
+  await expect(page.getByRole("button", { name: "Account menu" })).toContainText("Main");
 });
 
 test("deleting requires typing the handle and removes the public page", async ({ page }) => {

@@ -11,7 +11,7 @@ const PAD = 8;
  * are in the table next to it (`DailyTable`), which is the accessible
  * equivalent.
  */
-export function DailyChart({ id, daily }: { id: string; daily: DailyRow[] }) {
+export function DailyChart({ id, daily, compact = false }: { id: string; daily: DailyRow[]; compact?: boolean }) {
   const max = Math.max(1, ...daily.map((d) => Math.max(d.views, d.clicks)));
   const slot = (WIDTH - PAD * 2) / Math.max(1, daily.length);
   const barWidth = Math.max(1, slot * 0.7);
@@ -31,7 +31,7 @@ export function DailyChart({ id, daily }: { id: string; daily: DailyRow[] }) {
     <figure className="grid gap-2">
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        className="h-48 w-full"
+        className={compact ? "h-26 w-full" : "h-48 w-full"}
         preserveAspectRatio="none"
         role="img"
         aria-labelledby={`${id}-title ${id}-desc`}
@@ -63,9 +63,11 @@ export function DailyChart({ id, daily }: { id: string; daily: DailyRow[] }) {
         <span className="inline-flex items-center gap-1.5">
           <span aria-hidden="true" className="inline-block h-0.5 w-4 bg-primary" /> Clicks (line)
         </span>
-        <span>
-          Scale: 0 to {max}. {first} to {last}, UTC.
-        </span>
+        {!compact && (
+          <span>
+            Scale: 0 to {max}. {first} to {last}, UTC.
+          </span>
+        )}
       </figcaption>
     </figure>
   );

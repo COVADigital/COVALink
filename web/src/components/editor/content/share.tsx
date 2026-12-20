@@ -2,7 +2,7 @@
 
 import { Check, ChevronLeft, Download, Mail, QrCode, Share, X, type LucideIcon } from "lucide-react";
 import { Popover as PopoverPrimitive } from "radix-ui";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { clickPath, SHARED_LINK, SOURCE_PARAM } from "@/features/analytics/paths";
 import { getSocialPlatform, socialDestination } from "@/features/blocks/social-platforms";
 import { itemLabel, type EditableItem } from "../block-items";
@@ -108,21 +108,28 @@ async function downloadPng(src: string, name: string) {
   a.click();
 }
 
-/** The Share button in the top bar: the page's address, its QR code and places to share it. */
-export function SharePage({ profile, items }: { profile: Pick<PanelProfile, "id" | "handle" | "origin" | "isPublished">; items: readonly EditableItem[] }) {
+/** A Share button (`trigger`, or the editor's own): the page's address, its QR code and places to share it. */
+export function SharePage({
+  profile,
+  socials,
+  trigger,
+  align = "end",
+}: {
+  profile: Pick<PanelProfile, "id" | "handle" | "origin" | "isPublished">;
+  /** The owner's own accounts, to add the page's address there. */
+  socials: readonly { platform: string; url: string }[];
+  trigger?: ReactElement;
+  align?: "start" | "end";
+}) {
   const [qr, setQr] = useState(false);
   const [failed, setFailed] = useState(false);
   const url = `${profile.origin}/${profile.handle}`;
   const code = `/dashboard/profiles/${profile.id}/qr`;
-  // The owner's own accounts, to add the page's address there.
-  const accounts = items
-    .filter((i) => !i.archived)
-    .flatMap((i) => i.rows ?? [])
-    .flatMap((r) => {
-      const platform = getSocialPlatform(r.platform);
-      const href = platform && socialDestination(r.platform, r.url)?.toString();
-      return platform && href ? [{ key: r.key, platform, href }] : [];
-    });
+  const accounts = socials.flatMap((r) => {
+    const platform = getSocialPlatform(r.platform);
+    const href = platform && socialDestination(r.platform, r.url)?.toString();
+    return platform && href ? [{ platform, href }] : [];
+  });
   return (
     <PopoverPrimitive.Root
       onOpenChange={() => {
@@ -131,17 +138,19 @@ export function SharePage({ profile, items }: { profile: Pick<PanelProfile, "id"
       }}
     >
       <PopoverPrimitive.Trigger asChild>
-        <button
-          type="button"
-          className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-medium outline-none hover:bg-cl-inset focus-visible:ring-2 focus-visible:ring-cl-accent data-open:bg-cl-inset ed-lg:h-10 ed-lg:w-auto ed-lg:bg-cl-inset ed-lg:px-4 ed-lg:hover:bg-cl-line ed-lg:data-open:bg-cl-line"
-        >
-          <Share className="size-4" aria-hidden="true" />
-          <span className="max-ed-lg:sr-only">Share</span>
-        </button>
+        {trigger ?? (
+          <button
+            type="button"
+            className="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-medium outline-none hover:bg-cl-inset focus-visible:ring-2 focus-visible:ring-cl-accent data-open:bg-cl-inset ed-lg:h-10 ed-lg:w-auto ed-lg:bg-cl-inset ed-lg:px-4 ed-lg:hover:bg-cl-line ed-lg:data-open:bg-cl-line"
+          >
+            <Share className="size-4" aria-hidden="true" />
+            <span className="max-ed-lg:sr-only">Share</span>
+          </button>
+        )}
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
-          align="end"
+          align={align}
           sideOffset={8}
           collisionPadding={8}
           aria-label="Share your page"
@@ -212,8 +221,8 @@ export function SharePage({ profile, items }: { profile: Pick<PanelProfile, "id"
                   <h3 className="pt-1.5 font-semibold">Your accounts</h3>
                   <p className="-mt-2.5 text-xs text-cl-ink-2">Copy the address, then add it to your profile there.</p>
                   <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-                    {accounts.map(({ key, platform, href }) => (
-                      <li key={key} className="shrink-0">
+                    {accounts.map(({ platform, href }, i) => (
+                      <li key={i} className="shrink-0">
                         <Circle href={href} label={`Open your ${platform.label}`} name={platform.label}>
                           {platform.mark}
                         </Circle>

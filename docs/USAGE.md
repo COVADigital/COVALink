@@ -11,13 +11,23 @@ This guide is for people who use a COVALink installation: profile owners, and th
 
 ## Dashboard theme
 
-Choose **System**, **Light** or **Dark** for the dashboard and administration pages in the account menu (the menu button in the rail or the top bar). The choice is stored in a cookie on that device, so it isn't shared between your devices. Public profiles and the sign-in pages are not affected. On a self-hosted installation served over plain HTTP the browser doesn't keep the cookie, so the choice falls back to System.
+Choose **System**, **Light** or **Dark** for the dashboard and administration pages in the account menu (your profile's name at the top of the page or the sidebar). The choice is stored in a cookie on that device, so it isn't shared between your devices. Public profiles and the sign-in pages are not affected. On a self-hosted installation served over plain HTTP the browser doesn't keep the cookie, so the choice falls back to System.
+
+## Home
+
+The dashboard opens on **Home**, which shows the profile you're working on:
+
+- **Your page:** a card with its image, its name and how many links it has. Choose the card to edit the page, or the share button for its address, its QR code and places to post it.
+- **In the last week:** where most of your views came from, views and clicks by day, and the links clicked most. **Last 7 days** opens the full analytics. If the administrator keeps analytics for less than a week, it covers the days that are kept.
+- **Your setup checklist:** what a new page still needs, from a bio to publishing. It follows your saved draft. **Skip** hides a step in this browser only, and the checklist goes away when nothing is left.
+
+The account menu, at the top, switches between your profiles. On a phone, the main pages are at the bottom of the screen and the rest are under **More**.
 
 ## Profiles
 
 Each account can have several profiles, up to the limit the administrator sets (five by default). Each profile has a **handle**, and its public page is `https://<domain>/<handle>`.
 
-Open **Profiles** in the dashboard to create a profile and to switch between your profiles.
+Open **Profiles** in the dashboard to create a profile and to see them all.
 
 ### Editing and publishing
 

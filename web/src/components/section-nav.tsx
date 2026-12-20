@@ -1,21 +1,10 @@
 "use client";
 
-import {
-  ChartLine,
-  ChevronLeft,
-  IdCard,
-  KeyRound,
-  LayoutGrid,
-  Shield,
-  SlidersHorizontal,
-  User,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronLeft, KeyRound, SlidersHorizontal, User, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { WorkspaceLink } from "@/components/editor/workspace-links";
-import { Mark, WorkspaceMenu } from "@/components/editor/workspace-nav";
+import { WORKSPACE_ICONS, WorkspaceMenu } from "@/components/editor/workspace-nav";
 
 /*
  * Sidebars from 75rem. `WorkspaceSidebar` is the expanded dashboard sidebar:
@@ -30,13 +19,7 @@ import { Mark, WorkspaceMenu } from "@/components/editor/workspace-nav";
 const ICONS = {
   personal: User,
   security: KeyRound,
-  profiles: LayoutGrid,
   management: SlidersHorizontal,
-  analytics: ChartLine,
-  audience: Users,
-  card: IdCard,
-  account: User,
-  admin: Shield,
 } satisfies Record<string, LucideIcon>;
 
 export type SectionIcon = keyof typeof ICONS;
@@ -90,41 +73,54 @@ function useCurrent(links: SectionLink[]) {
 }
 
 const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-cl-accent";
-const item = `flex min-h-9 min-w-0 items-center gap-2 rounded-cl-md px-2 text-sm ${focusRing}`;
-const idle = "text-cl-ink-2 hover:bg-cl-inset hover:text-cl-ink";
-const on = "bg-cl-inset font-medium text-cl-ink";
+const rail = "sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-1 bg-cl-inset p-2.5 text-cl-ink ed-lg:flex";
+const item = `flex min-h-9 min-w-0 items-center gap-2.5 rounded-cl-md px-2 text-sm ${focusRing}`;
+const idle = "text-cl-ink-2 hover:bg-cl-line/60 hover:text-cl-ink";
+const on = "bg-cl-line font-medium text-cl-accent";
 
 /**
  * The dashboard sidebar for `AppShell`. `current`: the section the page belongs to;
  * `sub`: that section's pages, listed under it (`empty` shows when there are none).
+ * `account` is the menu at the top; `children` sit above the last links.
  */
-export function WorkspaceSidebar({ links, current, sub = [], empty }: { links: WorkspaceLink[]; current?: WorkspaceLink["icon"]; sub?: SectionLink[]; empty?: string }) {
+export function WorkspaceSidebar({
+  links,
+  current,
+  sub = [],
+  empty,
+  account,
+  children,
+}: {
+  links: WorkspaceLink[];
+  current?: WorkspaceLink["icon"];
+  sub?: SectionLink[];
+  empty?: string;
+  account: ReactNode;
+  children?: ReactNode;
+}) {
   const { isCurrent, value } = useCurrent(sub);
   const subCurrent = sub.some(isCurrent);
-  return (
-    <nav aria-label="Main" className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-1 border-r border-cl-line bg-cl-canvas p-3 ed-lg:flex">
-      <Link href="/dashboard" aria-label="COVALink dashboard" className={`mb-3 flex w-fit items-center gap-2 rounded-cl-md pr-2 font-semibold tracking-tight text-cl-ink ${focusRing}`}>
-        <Mark />
-        COVALink
-      </Link>
-      <ul className="grid grid-cols-1 gap-0.5 overflow-y-auto">
-        {links.map((l) => {
-          const Icon = ICONS[l.icon];
+  const list = (group?: WorkspaceLink["group"]) => (
+    <ul className="grid grid-cols-1 gap-0.5">
+      {links
+        .filter((l) => l.group === group)
+        .map((l) => {
+          const Icon = WORKSPACE_ICONS[l.icon];
           const open = l.icon === current;
           return (
             <li key={l.href}>
-              <Link href={l.href} aria-current={open && !subCurrent ? "page" : undefined} className={`${item} ${open ? (subCurrent ? "font-medium text-cl-ink hover:bg-cl-inset" : on) : idle}`}>
+              <Link href={l.href} aria-current={open && !subCurrent ? "page" : undefined} className={`${item} ${open ? (subCurrent ? "font-medium text-cl-ink hover:bg-cl-line/60" : on) : idle}`}>
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{l.label}</span>
               </Link>
               {open && (sub.length > 0 || empty) && (
                 <ul className="mt-0.5 grid grid-cols-1 gap-0.5">
-                  {sub.length === 0 && <li className="py-1.5 pl-8 text-sm text-cl-ink-2">{empty}</li>}
+                  {sub.length === 0 && <li className="py-1.5 pl-8.5 text-sm text-cl-ink-2">{empty}</li>}
                   {sub.map((s) => {
                     const cur = isCurrent(s);
                     return (
                       <li key={s.href}>
-                        <Link href={s.href} aria-current={cur ? value : undefined} className={`${item} pl-8 ${cur ? on : idle}`}>
+                        <Link href={s.href} aria-current={cur ? value : undefined} className={`${item} pl-8.5 ${cur ? on : idle}`}>
                           <span className="truncate">{s.label}</span>
                         </Link>
                       </li>
@@ -135,9 +131,19 @@ export function WorkspaceSidebar({ links, current, sub = [], empty }: { links: W
             </li>
           );
         })}
-      </ul>
-      <div className="mt-auto pt-2">
-        <WorkspaceMenu links={[]} label="Account menu" />
+    </ul>
+  );
+  return (
+    <nav aria-label="Main" className={rail}>
+      <div className="mb-2">{account}</div>
+      <div className="-m-1 min-h-0 overflow-y-auto p-1 [scrollbar-width:thin]">
+        {list()}
+        <p className="mt-5 mb-1.5 px-2 text-xs text-cl-ink-2">Tools</p>
+        {list("tools")}
+      </div>
+      <div className="mt-auto grid gap-2 pt-2">
+        {children}
+        {list("foot")}
       </div>
     </nav>
   );
@@ -147,8 +153,8 @@ export function WorkspaceSidebar({ links, current, sub = [], empty }: { links: W
 export function SectionRail({ label, title, links, empty }: { label: string; title: string; links: SectionLink[]; empty?: string }) {
   const { isCurrent, value } = useCurrent(links);
   return (
-    <nav aria-label={label} className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-1 border-r border-cl-line bg-cl-canvas p-3 ed-lg:flex">
-      <Link href="/dashboard" className={`flex min-h-9 items-center gap-2 rounded-cl-md px-2 text-sm text-cl-ink-2 hover:bg-cl-inset hover:text-cl-ink ${focusRing}`}>
+    <nav aria-label={label} className={rail}>
+      <Link href="/dashboard" className={`flex min-h-9 items-center gap-2 rounded-cl-md px-2 text-sm ${idle} ${focusRing}`}>
         <ChevronLeft className="size-4" aria-hidden="true" />
         Back to dashboard
       </Link>
@@ -169,7 +175,7 @@ export function SectionRail({ label, title, links, empty }: { label: string; tit
         })}
       </ul>
       <div className="mt-auto pt-2">
-        <WorkspaceMenu links={[]} label="Account menu" />
+        <WorkspaceMenu label="Account menu" />
       </div>
     </nav>
   );

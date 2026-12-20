@@ -345,7 +345,7 @@ test("System follows the operating system, with the same colors as an explicit c
   for (const [name, value] of Object.entries({ ...systemDark.t, ...systemLight.t })) expect(value, name).not.toBe("");
 });
 
-test("menus, dialogs and the profile switcher popup follow the dark theme", async ({ page, baseURL, context }) => {
+test("menus, dialogs and the setup checklist follow the dark theme", async ({ page, baseURL, context }) => {
   await signIn(page, baseURL!);
   await setMode(context, baseURL!, "dark");
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -369,11 +369,11 @@ test("menus, dialogs and the profile switcher popup follow the dark theme", asyn
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
-  await page.goto("/dashboard"); // the editor shows its own switcher only with two or more profiles
-  await page.getByRole("combobox", { name: "Active profile" }).click();
-  const popup = page.getByRole("listbox");
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  const popup = page.getByRole("dialog", { name: "Your setup checklist" });
   await expect(popup).toBeVisible();
-  expect(isDark(await background(page, popup)), "profile switcher popup").toBe(true);
+  expect(isDark(await background(page, popup)), "setup checklist").toBe(true);
 });
 
 test("signing out leaves no dark theme on the sign-in page", async ({ page, baseURL, context, browser }) => {

@@ -162,7 +162,8 @@ const HEADER_INVALID = "Some profile details need attention. Fix the highlighted
 const BLOCKS_INVALID = "Some blocks need attention. Fix the highlighted fields, then try again.";
 const APPEARANCE_INVALID = "Some appearance settings need attention. Fix the highlighted fields, then try again.";
 
-type Tab = "content" | "header" | "design" | "settings";
+const TABS = ["content", "header", "design", "settings"] as const;
+type Tab = (typeof TABS)[number];
 /** Below 75rem the editor and the preview take turns. */
 type View = "edit" | "preview";
 
@@ -199,6 +200,7 @@ export function ProfileEditor({
   switcher,
   manage,
   audience,
+  start,
 }: {
   profile: EditorProfile;
   /** The owner's name for this profile (only they see it). */
@@ -210,6 +212,8 @@ export function ProfileEditor({
   manage: ReactNode;
   /** Whether the Subscribe block can work here (email, the operator setting) and who is asking. */
   audience: { emailReady: boolean; visitorsKnown: boolean; subscribeEnabled: boolean; admin: boolean; ownerVerified: boolean };
+  /** The section to open first, or "add" for the Add dialog. */
+  start?: string;
 }) {
   const [state, setState] = useState({
     revision: profile.revision,
@@ -277,7 +281,11 @@ export function ProfileEditor({
   const [protectedBlocks, setProtectedBlocks] = useState(profile.protectedBlocks);
   const locked = protectedBlocks > 0;
   const themeUnreadable = appearance.info.status === "invalid";
-  const [tab, setTab] = useState<Tab>("content");
+  const [tab, setTab] = useState<Tab>(TABS.find((t) => t === start) ?? "content");
+  // Once used, `start` leaves the address, so a reload doesn't bring the dialog back.
+  useEffect(() => {
+    if (start) window.history.replaceState(null, "", window.location.pathname);
+  }, [start]);
   const [view, setView] = useState<View>("edit");
   const [discardOpen, setDiscardOpen] = useState(false);
   const typing = useTyping();
@@ -661,7 +669,7 @@ export function ProfileEditor({
             <StatusLine st={st} />
           </div>
 
-          <SharePage profile={{ id: profile.id, handle: profile.handle, origin: profile.origin, isPublished: state.isPublished }} items={blocks.items} />
+          <SharePage profile={{ id: profile.id, handle: profile.handle, origin: profile.origin, isPublished: state.isPublished }} socials={blocks.items.flatMap((i) => (i.archived ? [] : (i.rows ?? []).filter((r) => !r.hidden)))} />
 
           {/* One set of controls: in the top bar from 45rem, a bottom action bar on phones. */}
           <div
@@ -830,6 +838,7 @@ export function ProfileEditor({
                   header={header}
                   branding={showBranding}
                   onBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
+                  startAdding={start === "add"}
                 />
               </AudienceContext>
             </TabsContent>

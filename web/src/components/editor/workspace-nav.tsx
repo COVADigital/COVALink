@@ -1,9 +1,9 @@
 "use client";
 
-import { ChartLine, IdCard, LayoutGrid, LogOut, Menu, Monitor, Moon, Shield, Sun, User, Users, X, type LucideIcon } from "lucide-react";
+import { ChartLine, House, IdCard, LayoutGrid, LogOut, Menu, Monitor, Moon, Shield, Sun, User, Users, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactElement, type ReactNode } from "react";
 import { useSignOut } from "@/components/auth/sign-out-button";
 import { useColorMode } from "@/components/color-mode";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ export type { WorkspaceLink };
  * sign-out.
  */
 
-const ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { profiles: LayoutGrid, analytics: ChartLine, audience: Users, card: IdCard, account: User, admin: Shield };
+export const WORKSPACE_ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { home: House, profiles: LayoutGrid, analytics: ChartLine, audience: Users, card: IdCard, account: User, admin: Shield };
 
 export function Mark() {
   return (
@@ -101,7 +101,7 @@ export function WorkspaceDrawer({ links, current }: { links: WorkspaceLink[]; cu
           </div>
           <nav aria-label="Main" className="grid gap-0.5">
             {links.map((l) => {
-              const Icon = ICONS[l.icon];
+              const Icon = WORKSPACE_ICONS[l.icon];
               const active = l.icon === current;
               return (
                 <Link
@@ -153,23 +153,38 @@ export function WorkspaceDrawer({ links, current }: { links: WorkspaceLink[]; cu
   );
 }
 
-/** Below 75rem: every destination plus sign-out. On the rail: sign-out only. */
-export function WorkspaceMenu({ links, label = "Workspace menu", className }: { links: WorkspaceLink[]; label?: string; className?: string }) {
+/** Every destination, the dashboard theme and sign-out. `children` go first; `trigger` replaces the ☰ button. */
+export function WorkspaceMenu({
+  links = [],
+  label = "Workspace menu",
+  className = "min-w-52",
+  trigger,
+  children,
+}: {
+  links?: WorkspaceLink[];
+  label?: string;
+  className?: string;
+  trigger?: ReactElement;
+  children?: ReactNode;
+}) {
   const { signOut, pending, failed } = useSignOut();
   const theme = useThemeChoice();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className={`size-11 ed-lg:size-10 ${className ?? ""}`} aria-label={label}>
-          <Menu aria-hidden="true" />
-        </Button>
+        {trigger ?? (
+          <Button type="button" variant="ghost" size="icon" className="size-11 ed-lg:size-10" aria-label={label}>
+            <Menu aria-hidden="true" />
+          </Button>
+        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-52">
+      <DropdownMenuContent align="start" collisionPadding={8} className={className}>
+        {children}
         {links.length > 0 && (
           <>
             <DropdownMenuLabel>COVALink</DropdownMenuLabel>
             {links.map((l) => {
-              const Icon = ICONS[l.icon];
+              const Icon = WORKSPACE_ICONS[l.icon];
               return (
                 <DropdownMenuItem key={l.href} asChild className="min-h-11 ed-lg:min-h-9">
                   <Link href={l.href}>
@@ -197,7 +212,7 @@ export function WorkspaceMenu({ links, label = "Workspace menu", className }: { 
           </p>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="min-h-11 ed-lg:min-h-9" disabled={pending}
+        <DropdownMenuItem variant="destructive" className="min-h-11 ed-lg:min-h-9" disabled={pending}
           onSelect={(e) => {
             e.preventDefault(); // stay open so a failure is shown here
             void signOut();

@@ -178,6 +178,12 @@
 :root[data-color-mode] ::selection {
   background: color-mix(in oklch, var(--cl-accent) 22%, transparent);
 }
+/* The tab bar stays over the bottom of the page, so a focused control scrolls clear of it. */
+@media (width < 75rem) {
+  :root:has([data-tab-bar]) {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
 /* Dark values for an explicit choice. */
 .cl-scope[data-color-mode="dark"],
 :root[data-color-mode="dark"] {

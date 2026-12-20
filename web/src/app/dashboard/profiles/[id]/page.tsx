@@ -24,10 +24,10 @@ import { ProfileSettingsForm } from "./profile-settings-form";
 
 export const metadata: Metadata = { title: "Edit profile", robots: { index: false, follow: false } };
 
-export default function EditProfilePage({ params }: PageProps<"/dashboard/profiles/[id]">) {
+export default function EditProfilePage({ params, searchParams }: PageProps<"/dashboard/profiles/[id]">) {
   return (
     <Suspense fallback={<Skeleton className="mx-auto mt-8 h-96 w-full max-w-5xl" />}>
-      <Editor params={params} />
+      <Editor params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -42,9 +42,10 @@ function ProfileAvatar({ name, url }: { name: string; url?: string }) {
   );
 }
 
-async function Editor({ params }: Pick<PageProps<"/dashboard/profiles/[id]">, "params">) {
+async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[id]">) {
   const user = await requireUser();
   const { id } = await params;
+  const { open } = await searchParams;
   let profile;
   try {
     profile = await getOwnedProfile(user.id, id);
@@ -76,6 +77,7 @@ async function Editor({ params }: Pick<PageProps<"/dashboard/profiles/[id]">, "p
         key={profile.id}
         links={links}
         label={profile.label}
+        start={typeof open === "string" ? open : undefined}
         profile={{
           id: profile.id,
           handle: profile.handle,

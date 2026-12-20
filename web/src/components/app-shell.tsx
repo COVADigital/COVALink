@@ -1,20 +1,23 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { AccountMenu } from "@/components/account-menu";
 import { ActiveProfileSync } from "@/components/active-profile-sync";
 import { workspaceLinks, type WorkspaceLink } from "@/components/editor/workspace-links";
-import { WorkspaceMenu } from "@/components/editor/workspace-nav";
-import { ProfileSwitcher } from "@/components/profile-switcher";
+import { SetupChecklist } from "@/components/dashboard-home/setup-checklist";
 import { WorkspaceSidebar, type SectionLink } from "@/components/section-nav";
-import { getActiveProfile } from "@/features/profiles/active";
+import { TabBar } from "@/components/tab-bar";
+import { ROLE_LABELS } from "@/features/admin/audit-format";
+import { getActiveProfile, readOwnedProfile } from "@/features/profiles/active";
+import { setupSteps } from "@/features/profiles/setup";
 import { getSetting } from "@/features/settings/service";
 import type { CurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
+import { logger } from "@/lib/logger";
 
 /**
  * Dashboard shell, shared by every dashboard and administration page: the
- * expanded workspace sidebar from 75rem and a top bar with the same
- * destinations in a menu below that. The editor builds the same shell itself.
+ * workspace sidebar from 75rem, and below that a top bar with the account
+ * menu and a tab bar with the same destinations. The editor builds the same shell itself.
  * The COVALink tokens and the light/dark choice come from the route layout
  * (`ColorModeLayout`), not from this component.
  * `profileId`: the owned profile the page is about (checked by the page); it is shown as active and remembered.
@@ -41,26 +44,37 @@ export async function AppShell({
 }) {
   const { active, all, sync } = await getActiveProfile(user.id, profileId);
   const links = workspaceLinks(can(user.role, "admin.access"), active?.id ?? null);
-  const feedbackUrl = current === "admin" ? "" : await getSetting("site.feedbackUrl");
+  const [feedbackUrl, profile] = await Promise.all([
+    current === "admin" ? "" : getSetting("site.feedbackUrl"),
+    // Only for the picture and the checklist: the page works without them.
+    active &&
+      readOwnedProfile(user.id, active.id).catch((err) => {
+        logger.error({ err, profileId: active.id }, "Loading the active profile failed");
+        return null;
+      }),
+  ]);
+  const steps = profile && current !== "admin" ? setupSteps(profile.draft, profile.isPublished) : [];
+  const account = (
+    <AccountMenu
+      user={{ name: user.name, email: user.email, emailVerified: user.emailVerified, role: user.role, roleLabel: ROLE_LABELS[user.role] }}
+      profiles={all.map(({ id, label, handle, isPublished }) => ({ id, label, handle, isPublished }))}
+      activeId={active?.id ?? null}
+      avatarUrl={profile?.draft.header.avatarUrl}
+    />
+  );
   return (
     <div className="flex min-h-dvh flex-1">
-      {nav ?? <WorkspaceSidebar links={links} current={current} sub={sub} empty={empty} />}
+      {nav ?? (
+        <WorkspaceSidebar links={links} current={current} sub={sub} empty={empty} account={account}>
+          {profile && <SetupChecklist profileId={profile.id} steps={steps} />}
+        </WorkspaceSidebar>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* From 75rem the sidebar carries navigation, so the bar only holds the switcher. */}
-        <header className={`border-b border-cl-line bg-cl-canvas ${all.length === 0 ? "ed-lg:hidden" : ""}`}>
-          <div className="mx-auto flex min-h-14 w-full max-w-5xl items-center gap-2 px-4 py-2 sm:px-6">
-            <WorkspaceMenu links={links} className="ed-lg:hidden" />
-            <Link href="/dashboard" className="rounded-cl-sm font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-cl-accent ed-lg:hidden">
-              COVALink
-            </Link>
-            {all.length > 0 && (
-              <div className="ml-auto">
-                <ProfileSwitcher profiles={all.map(({ id, label, handle }) => ({ id, label, handle }))} activeId={active?.id ?? null} />
-              </div>
-            )}
-          </div>
+        <header className="border-b border-cl-line bg-cl-canvas ed-lg:hidden">
+          <div className="mx-auto flex min-h-14 w-full max-w-5xl items-center px-2.5 py-1.5 sm:px-4">{account}</div>
         </header>
         {children}
+        {profile && current === "home" && <SetupChecklist profileId={profile.id} steps={steps} floating />}
         {feedbackUrl && (
           <footer className="mt-auto px-4 py-2 text-center text-sm text-cl-ink-2">
             Got ideas?{" "}
@@ -74,6 +88,7 @@ export async function AppShell({
             </a>
           </footer>
         )}
+        <TabBar links={links} current={current} />
       </div>
       {sync && active && <ActiveProfileSync profileId={active.id} render={randomUUID()} />}
     </div>

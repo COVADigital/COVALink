@@ -148,6 +148,7 @@ test("verification required: sign-in offers a resend, and the link verifies afte
   await verify.click();
   await expect(page.getByTestId("verify-verified")).toBeFocused();
   await page.getByRole("link", { name: "Go to your dashboard" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByTestId("user-email")).toContainText(VERIFIER.email);
 });
 

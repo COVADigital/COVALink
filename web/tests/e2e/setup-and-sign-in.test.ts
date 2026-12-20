@@ -153,7 +153,7 @@ describe("authentication over HTTP", () => {
     const { res: dash, html } = await page("/dashboard", cookies.alice);
     expect(dash.status).toBe(200);
     expect(html).toContain("alice@example.com");
-    expect(html).toContain('data-role="user"');
+    expect(html).toMatch(/\\"role\\":\\"user\\"/); // in the account menu's data: it opens in the browser
     expect(dash.headers.get("cache-control") ?? "").toMatch(/private|no-store|no-cache/);
     expect(dash.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   });
@@ -172,7 +172,7 @@ describe("authentication over HTTP", () => {
 
   it("shows the trusted server-side role and gates /admin by role", async () => {
     const owner = await page("/dashboard", cookies.owner);
-    expect(owner.html).toContain('data-role="super_admin"');
+    expect(owner.html).toMatch(/\\"role\\":\\"super_admin\\"/);
     const adminForOwner = await page("/admin", cookies.owner);
     expect(adminForOwner.html).toContain('data-testid="user-count"');
 
