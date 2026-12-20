@@ -39,6 +39,8 @@ export interface ContentPanelProps {
   header: HeaderFields;
   branding: boolean;
   onBranding: (on: boolean) => void;
+  /** Opens with the Add dialog showing. */
+  startAdding?: boolean;
 }
 
 /**
@@ -46,8 +48,9 @@ export interface ContentPanelProps {
  * the archive. Dragging is an extra: the Move menu does everything it does,
  * and every move is announced.
  */
-export function ContentPanel(props: ContentPanelProps) {
+export function ContentPanel({ startAdding, ...props }: ContentPanelProps) {
   const { list, disabled, media, profile } = props;
+  const [adding, setAdding] = useState<Adding>(startAdding && !disabled && list.items.length < MAX_BLOCKS ? {} : null);
   const [archive, setArchive] = useState(false);
   const item = list.open && list.items.find((i) => i.id === list.open?.id);
   return (
@@ -61,7 +64,7 @@ export function ContentPanel(props: ContentPanelProps) {
       ) : archive ? (
         <ArchiveView list={list} disabled={disabled} onBack={() => setArchive(false)} />
       ) : (
-        <ListView {...props} onArchive={() => setArchive(true)} />
+        <ListView {...props} adding={adding} setAdding={setAdding} onArchive={() => setArchive(true)} />
       )}
       {list.undo && <UndoToast key={list.undo.key} text={list.undo.text} disabled={disabled} onUndo={list.takeBack} onClose={list.dismissUndo} />}
       <p role="status" aria-live="polite" className="sr-only" data-testid="blocks-announcer">
@@ -77,8 +80,21 @@ const focusMenu = (item: EditableItem) => (e: Event) => {
   document.getElementById(ctrlId(item.id, "menu"))?.focus();
 };
 
-function ListView({ list, disabled, media, profile, header, branding, onBranding, onArchive }: ContentPanelProps & { onArchive: () => void }) {
-  const [adding, setAdding] = useState<{ before?: string } | null>(null);
+/** Where the block being chosen goes, or null when the Add dialog is closed. */
+type Adding = { before?: string } | null;
+
+function ListView({
+  list,
+  disabled,
+  media,
+  profile,
+  header,
+  branding,
+  onBranding,
+  onArchive,
+  adding,
+  setAdding,
+}: Omit<ContentPanelProps, "startAdding"> & { onArchive: () => void; adding: Adding; setAdding: (next: Adding) => void }) {
   const [ticked, setTicked] = useState<ReadonlySet<string> | null>(null);
   const [sharing, setSharing] = useState<EditableItem | null>(null);
   const [deleting, setDeleting] = useState<EditableItem | null>(null);

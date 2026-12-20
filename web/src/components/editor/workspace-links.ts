@@ -2,12 +2,15 @@
 export interface WorkspaceLink {
   href: string;
   label: string;
-  icon: "profiles" | "analytics" | "audience" | "card" | "account" | "admin";
+  icon: "home" | "profiles" | "analytics" | "audience" | "card" | "account" | "admin";
+  /** Where the sidebar lists it; without one it is in the first group. */
+  group?: "tools" | "foot";
 }
 
 /** Like the dashboard header, Analytics and Audience open the active profile's own page. */
 export function workspaceLinks(canAdmin: boolean, activeProfileId: string | null): WorkspaceLink[] {
   return [
+    { href: "/dashboard", label: "Home", icon: "home" },
     { href: "/dashboard/profiles", label: "Profiles", icon: "profiles" },
     {
       href: activeProfileId ? `/dashboard/profiles/${activeProfileId}/analytics` : "/dashboard/analytics",
@@ -23,8 +26,9 @@ export function workspaceLinks(canAdmin: boolean, activeProfileId: string | null
       href: activeProfileId ? `/dashboard/profiles/${activeProfileId}/card` : "/dashboard/card",
       label: "Business card",
       icon: "card",
+      group: "tools",
     },
-    { href: "/dashboard/account", label: "Account", icon: "account" },
-    ...(canAdmin ? [{ href: "/admin", label: "Administration", icon: "admin" } as const] : []),
+    { href: "/dashboard/account", label: "Account", icon: "account", group: "foot" },
+    ...(canAdmin ? [{ href: "/admin", label: "Administration", icon: "admin", group: "foot" } as const] : []),
   ];
 }

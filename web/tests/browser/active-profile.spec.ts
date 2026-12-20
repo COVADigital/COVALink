@@ -68,7 +68,8 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 const remembered = async (context: BrowserContext) => (await context.cookies()).find((c) => c.name === COOKIE)?.value ?? null;
-const switcher = (page: Page) => page.getByRole("combobox", { name: "Active profile" });
+/** What names the active profile: the editor's switcher, or the account menu everywhere else. */
+const switcher = (page: Page) => page.getByRole("combobox", { name: "Active profile" }).or(page.getByRole("button", { name: "Account menu" }));
 
 /** Counts Server Action calls (the sync and the switcher both use one). */
 function countActions(page: Page) {
@@ -87,7 +88,7 @@ async function settled(page: Page) {
 async function expectRemembered(page: Page, id: string, label: string) {
   await expect.poll(() => remembered(page.context())).toBe(id);
   await page.goto("/dashboard");
-  await expect(page.getByRole("region", { name: "Active profile" })).toContainText(label);
+  await expect(page.getByRole("button", { name: "Account menu" })).toContainText(label);
   await page.goto("/dashboard/analytics");
   await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${id}/analytics$`));
 }
@@ -96,8 +97,9 @@ test("opening a profile that isn't active from the list shows and remembers it",
   // Choose "Shop" with the switcher first.
   await page.goto("/dashboard/profiles");
   await switcher(page).click();
-  await page.getByRole("option", { name: /Shop/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${shopId}$`));
+  await page.getByRole("menuitem", { name: /Shop/ }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(switcher(page)).toContainText("Shop");
   await expect.poll(() => remembered(page.context())).toBe(shopId);
   await page.goto("/dashboard/profiles");
   const actions = countActions(page);
@@ -115,6 +117,30 @@ test("opening a profile that isn't active from the list shows and remembers it",
   await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${homeId}/analytics$`));
   await expect(page.getByText("/active-home", { exact: false }).filter({ visible: true }).first()).toBeVisible();
   await expectRemembered(page, homeId, "Home");
+});
+
+test("the account menu locks while a profile switch is pending", async ({ page }) => {
+  await page.goto("/dashboard");
+  const menu = page.getByRole("button", { name: "Account menu" });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let heldOnce = false;
+  await page.route("**/dashboard", async (route) => {
+    if (!heldOnce && route.request().method() === "POST" && route.request().headers()["next-action"]) {
+      heldOnce = true;
+      await held;
+    }
+    await route.continue();
+  });
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: /Shop/ }).click();
+  await expect.poll(() => heldOnce).toBe(true);
+  await expect(menu).toBeDisabled();
+  release();
+  await expect.poll(() => remembered(page.context())).toBe(shopId);
+  await expect(menu).toContainText("Shop");
+  await page.unroute("**/dashboard");
 });
 
 test("opening an owned profile's editor or analytics directly does the same", async ({ page }) => {
@@ -152,8 +178,8 @@ test("another user's profile is a 404 and doesn't change the active profile", as
     expect(await remembered(page.context())).toBe(homeId);
   }
   await page.goto("/dashboard");
-  await expect(page.getByRole("region", { name: "Active profile" })).toContainText("Home");
-  await expect(page.getByRole("region", { name: "Active profile" })).not.toContainText("Stranger");
+  await expect(page.getByRole("button", { name: "Account menu" })).toContainText("Home");
+  await expect(page.getByRole("button", { name: "Account menu" })).not.toContainText("Stranger");
 });
 
 test("a sync still in flight doesn't overwrite a newer switcher choice", async ({ page }) => {

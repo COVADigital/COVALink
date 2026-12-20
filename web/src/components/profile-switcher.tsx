@@ -13,7 +13,29 @@ export interface SwitcherProfile {
   handle: string;
 }
 
-/** Chooses the dashboard's active profile; the server re-checks ownership. */
+/** Makes another profile the active one and opens `href(id)`; the server re-checks ownership. */
+export function useSwitchProfile(href: (id: string) => string) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function switchTo(id: string) {
+    setError(null);
+    startTransition(async () => {
+      const result = await selectProfileAction(id);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      router.push(href(id));
+      router.refresh();
+    });
+  }
+
+  return { switchTo, pending, error };
+}
+
+/** Chooses the dashboard's active profile. */
 export function ProfileSwitcher({
   profiles,
   activeId,
@@ -27,22 +49,7 @@ export function ProfileSwitcher({
   /** Shown before the name in the editor's pill, which then leaves the address to the list. */
   leading?: ReactNode;
 }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-
-  function switchTo(id: string) {
-    setError(null);
-    startTransition(async () => {
-      const result = await selectProfileAction(id);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      router.push(`/dashboard/profiles/${id}`);
-      router.refresh();
-    });
-  }
+  const { switchTo, pending, error } = useSwitchProfile((id) => `/dashboard/profiles/${id}`);
 
   // Asked first when the page has unsaved changes; cancelling keeps the current selection and focus.
   const trigger = useRef<HTMLButtonElement>(null);

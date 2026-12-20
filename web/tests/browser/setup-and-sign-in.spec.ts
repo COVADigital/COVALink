@@ -83,15 +83,14 @@ test("invalid login shows an announced error and stays signed out", async ({ pag
 test("valid login shows the dashboard identity, survives reload, and logs out", async ({ page }) => {
   await signIn(page, OWNER.email, OWNER.password);
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByTestId("user-email")).toContainText(OWNER.email);
-  await expect(page.getByTestId("user-name")).toHaveText(OWNER.name);
-  await expect(page.getByTestId("user-role")).toHaveAttribute("data-role", "super_admin");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(OWNER.name);
   await expect(page.getByRole("link", { name: "Administration" })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByTestId("user-email")).toContainText(OWNER.email);
-
   await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByTestId("user-email")).toContainText(OWNER.email);
+  await expect(page.getByTestId("user-name")).toHaveText(OWNER.name);
+  await expect(page.getByTestId("user-role")).toHaveAttribute("data-role", "super_admin");
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/login/);
   await page.goto("/dashboard");
@@ -111,9 +110,10 @@ test("registration validates inline, then signs the new user in as an ordinary u
   await page.locator("#confirm").fill(MEMBER.password);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("link", { name: "Administration" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByTestId("user-email")).toContainText(MEMBER.email);
   await expect(page.getByTestId("user-role")).toHaveAttribute("data-role", "user");
-  await expect(page.getByRole("link", { name: "Administration" })).toHaveCount(0);
 
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/dashboard\?denied=1$/);
@@ -132,8 +132,11 @@ test.describe("mobile viewport", () => {
     await signIn(page, MEMBER.email, MEMBER.password);
     await expect(page).toHaveURL(/\/dashboard$/);
     expect(await noOverflow()).toBe(true);
-    // Below 75rem every destination and sign-out sit in the top-bar menu.
-    await expect(page.getByRole("button", { name: "Workspace menu" })).toBeInViewport();
-    await expect(page.getByTestId("user-email")).toBeVisible();
+    // Below 75rem the main pages are in a tab bar, with every destination and sign-out under More.
+    const tabs = page.getByRole("navigation", { name: "Main" });
+    await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("button", { name: "Workspace menu" })).toBeInViewport();
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByTestId("user-email")).toContainText(MEMBER.email);
   });
 });
