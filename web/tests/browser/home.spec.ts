@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import type { Browser, Page } from "@playwright/test";
 import postgres from "postgres";
-import { expect, test } from "./fixtures";
+import { expect, openWorkspaceMenu, test } from "./fixtures";
 
 /**
  * The dashboard's Home page: the page card, the share panel, the setup
@@ -123,6 +123,52 @@ test("the setup checklist leads to each step, follows the draft, and remembers a
   await expect(page.getByRole("dialog", { name: "Add", exact: true })).toHaveCount(0);
 });
 
+test("a step opens its place in the editor every time, not only on the first visit", async ({ page }) => {
+  const panel = page.getByRole("dialog", { name: "Add", exact: true });
+  const section = (name: RegExp) => page.getByRole("tab", { name });
+  /** Back to Home without loading the page again, so the editor is kept as it was left. */
+  const home = async () => {
+    await (await openWorkspaceMenu(page)).getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  };
+  const follow = async (step: string, link: string) => {
+    await page.getByRole("button", { name: "Finish setup" }).click();
+    await checklist(page).getByRole("button", { name: step }).click();
+    await checklist(page).getByRole("link", { name: link }).click();
+    await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${profileId}$`));
+  };
+  await page.goto("/dashboard");
+  for (const visit of ["first", "second"]) {
+    await follow("Customize your design", "Customize design");
+    await expect(section(/Design/), `${visit} visit`).toHaveAttribute("aria-selected", "true");
+    await section(/Header/).click();
+    await home();
+    await follow("Add 3 links", "Add a link");
+    await expect(panel, `${visit} visit`).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await home();
+  }
+
+  // Only `open` leaves the address.
+  await page.goto(`/dashboard/profiles/${profileId}?from=mail&open=design#top`);
+  await expect(section(/Design/)).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${profileId}\\?from=mail#top$`));
+});
+
+test("a step can be skipped when the browser stores nothing", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Blocked", "QuotaExceededError");
+    };
+  });
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  await checklist(page).getByRole("button", { name: "Add your socials" }).click();
+  await checklist(page).getByRole("button", { name: "Skip" }).click();
+  await expect(checklist(page).getByRole("listitem").filter({ hasText: "Add your socials" })).toContainText("Skipped");
+});
+
 test("the last week shows recorded numbers only", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(page.getByTestId("week-numbers")).toContainText("0 views and 0 clicks");
@@ -146,6 +192,8 @@ test("the last week shows recorded numbers only", async ({ page }) => {
   await expect(page.getByTestId("page-card")).toContainText("1 link");
   await expect(page.getByTestId("week-traffic")).toContainText("67% of your views came from instagram.com.");
   await expect(page.getByTestId("week-numbers")).toContainText("3 views and 1 click");
+  // The chart's numbers by day, for screen readers.
+  await expect(page.getByRole("table", { name: "Views and clicks by day (UTC)" }).getByRole("row").last()).toHaveText(/^\d{4}-\d\d-\d\d31$/);
   await page.getByTestId("week-numbers").getByRole("link", { name: /My shop/ }).click();
   await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${profileId}/analytics\\?range=7#links-heading$`));
 });

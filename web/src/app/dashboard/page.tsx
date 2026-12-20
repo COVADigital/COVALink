@@ -52,7 +52,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
   const origin = new URL(env().APP_URL).origin;
   const share = profile && {
     profile: { id: profile.id, handle: profile.handle, origin, isPublished: profile.isPublished },
-    socials: profile.draft.blocks.flatMap((b) => (b.type === "social" && !b.archived ? b.config.items.filter((i) => !i.hidden) : [])),
+    socials: profile.draft.blocks.flatMap((b) => (b.type === "social" && b.visible && !b.archived ? b.config.items.filter((i) => !i.hidden) : [])),
   };
   const address = profile && `${new URL(origin).host}/${profile.handle}`;
   return (

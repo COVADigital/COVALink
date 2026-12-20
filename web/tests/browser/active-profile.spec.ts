@@ -143,6 +143,21 @@ test("the account menu locks while a profile switch is pending", async ({ page }
   await page.unroute("**/dashboard");
 });
 
+test("a switch that can't reach the server says so and keeps the page", async ({ page }) => {
+  await page.goto("/dashboard");
+  const menu = page.getByRole("button", { name: "Account menu" });
+  await expect(menu).toContainText("Home");
+  const before = await remembered(page.context());
+  await page.route("**/dashboard", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+  await menu.click();
+  await page.getByRole("menuitem", { name: /Shop/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Couldn't reach the server." })).toBeVisible();
+  await expect(menu).toBeEnabled();
+  await expect(menu).toContainText("Home");
+  expect(await remembered(page.context())).toBe(before);
+  await page.unroute("**/dashboard");
+});
+
 test("opening an owned profile's editor or analytics directly does the same", async ({ page }) => {
   await page.goto(`/dashboard/profiles/${shopId}/analytics`);
   await expect(switcher(page)).toContainText("Shop");

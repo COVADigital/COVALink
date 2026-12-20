@@ -9,7 +9,8 @@ const PAD = 8;
  * no chart library. The two series differ in shape, not only color.
  * The SVG is one labelled image with a text description; the same numbers
  * are in the table next to it (`DailyTable`), which is the accessible
- * equivalent.
+ * equivalent. The compact chart has no table beside it, so it brings its own,
+ * for screen readers only.
  */
 export function DailyChart({ id, daily, compact = false }: { id: string; daily: DailyRow[]; compact?: boolean }) {
   const max = Math.max(1, ...daily.map((d) => Math.max(d.views, d.clicks)));
@@ -28,7 +29,7 @@ export function DailyChart({ id, daily, compact = false }: { id: string; daily: 
   const clickPoints = daily.map((d, i) => `${cx(i).toFixed(1)},${y(d.clicks).toFixed(1)}`).join(" ");
 
   return (
-    <figure className="grid gap-2">
+    <figure className="relative grid gap-2">
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className={compact ? "h-26 w-full" : "h-48 w-full"}
@@ -69,6 +70,29 @@ export function DailyChart({ id, daily, compact = false }: { id: string; daily: 
           </span>
         )}
       </figcaption>
+      {compact && (
+        <div className="sr-only">
+          <table>
+            <caption>Views and clicks by day (UTC)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Views</th>
+                <th scope="col">Clicks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {daily.map((d) => (
+                <tr key={d.day}>
+                  <th scope="row">{d.day}</th>
+                  <td>{d.views}</td>
+                  <td>{d.clicks}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </figure>
   );
 }

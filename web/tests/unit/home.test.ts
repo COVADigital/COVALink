@@ -37,6 +37,15 @@ describe("the setup checklist", () => {
     expect(done(doc, true)).toEqual(["name", "image", "socials", "links", "design", "publish"]);
   });
 
+  it("does not count blocks that are switched off", () => {
+    const doc = createDefaultDocument("Ada");
+    const social = { ...createBlock("social"), config: { items: [{ platform: "instagram", url: "ada" }] }, visible: false } as unknown as Block;
+    doc.blocks = [social, link(), link(), link({ visible: false })];
+    expect(done(doc)).toEqual([]);
+    for (const b of doc.blocks) b.visible = true;
+    expect(done(doc)).toEqual(["socials", "links"]);
+  });
+
   it("does not count social icons hidden from visitors", () => {
     const doc = createDefaultDocument("Ada");
     const items = [{ platform: "instagram", url: "ada", hidden: true }];
