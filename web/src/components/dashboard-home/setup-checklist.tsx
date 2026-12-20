@@ -11,6 +11,8 @@ import type { SetupStep } from "@/features/profiles/setup";
 const PILL_ACCENT = `${PILL} bg-cl-accent text-cl-accent-ink hover:bg-cl-accent/90`;
 const CHANGED = "covalink:setup-skipped";
 const storageKey = (profileId: string) => `covalink:setup-skipped:${profileId}`;
+/** Skips the browser wouldn't store: they last until the page is reloaded. */
+const unstored = new Map<string, string>();
 
 function subscribe(notify: () => void) {
   window.addEventListener("storage", notify);
@@ -27,7 +29,7 @@ function useSkipped(profileId: string) {
     subscribe,
     () => {
       try {
-        return localStorage.getItem(storageKey(profileId)) ?? "";
+        return unstored.get(profileId) ?? localStorage.getItem(storageKey(profileId)) ?? "";
       } catch {
         return "";
       }
@@ -35,10 +37,12 @@ function useSkipped(profileId: string) {
     () => null,
   );
   const skip = (id: string) => {
+    const next = [...(raw ?? "").split(","), id].filter(Boolean).join(",");
     try {
-      localStorage.setItem(storageKey(profileId), [...(raw ?? "").split(","), id].filter(Boolean).join(","));
+      localStorage.setItem(storageKey(profileId), next);
+      unstored.delete(profileId);
     } catch {
-      // Storage is blocked: the step stays.
+      unstored.set(profileId, next);
     }
     window.dispatchEvent(new Event(CHANGED));
   };
@@ -146,9 +150,12 @@ export function SetupChecklist({ profileId, steps, floating = false }: { profile
                     <div className="grid gap-3 pb-4 pl-8">
                       <p className="text-cl-ink-2">{s.text}</p>
                       <div className="flex flex-wrap gap-2">
-                        <Link href={`/dashboard/profiles/${profileId}?open=${s.open}`} className={PILL_ACCENT}>
-                          {s.action}
-                        </Link>
+                        {/* Closes too: Home is kept while the editor shows, and would come back with the list open. */}
+                        <PopoverPrimitive.Close asChild>
+                          <Link href={`/dashboard/profiles/${profileId}?open=${s.open}`} className={PILL_ACCENT}>
+                            {s.action}
+                          </Link>
+                        </PopoverPrimitive.Close>
                         <button
                           type="button"
                           className={PILL_QUIET}

@@ -22,9 +22,9 @@ export function useSwitchProfile(href: (id: string) => string) {
   function switchTo(id: string) {
     setError(null);
     startTransition(async () => {
-      const result = await selectProfileAction(id);
-      if (!result.ok) {
-        setError(result.error);
+      const result = await selectProfileAction(id).catch(() => null);
+      if (!result?.ok) {
+        setError(result?.error ?? "Couldn't reach the server. Check your connection and try again.");
         return;
       }
       router.push(href(id));

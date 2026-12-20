@@ -5,7 +5,7 @@ import { ChartLine, CircleAlert, CircleCheck, Dot, Eye, LayoutList, LoaderCircle
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { createContext, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { createContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { z } from "zod";
 import { FormField } from "@/components/auth/form-field";
@@ -212,7 +212,7 @@ export function ProfileEditor({
   manage: ReactNode;
   /** Whether the Subscribe block can work here (email, the operator setting) and who is asking. */
   audience: { emailReady: boolean; visitorsKnown: boolean; subscribeEnabled: boolean; admin: boolean; ownerVerified: boolean };
-  /** The section to open first, or "add" for the Add dialog. */
+  /** The section to open first. */
   start?: string;
 }) {
   const [state, setState] = useState({
@@ -282,10 +282,6 @@ export function ProfileEditor({
   const locked = protectedBlocks > 0;
   const themeUnreadable = appearance.info.status === "invalid";
   const [tab, setTab] = useState<Tab>(TABS.find((t) => t === start) ?? "content");
-  // Once used, `start` leaves the address, so a reload doesn't bring the dialog back.
-  useEffect(() => {
-    if (start) window.history.replaceState(null, "", window.location.pathname);
-  }, [start]);
   const [view, setView] = useState<View>("edit");
   const [discardOpen, setDiscardOpen] = useState(false);
   const typing = useTyping();
@@ -403,6 +399,27 @@ export function ProfileEditor({
     setTab(next);
     setView("edit");
   }
+
+  // Each request for the Add dialog starts the Content section afresh with it open.
+  const [addRequests, setAddRequests] = useState(0);
+  /** Follows `?open=` once, then takes it out of the address, so a reload doesn't repeat it. */
+  const followOpen = useEffectEvent(() => {
+    const url = new URL(window.location.href);
+    const open = url.searchParams.get("open");
+    if (open === null) return;
+    const section = open === "add" ? "content" : TABS.find((t) => t === open);
+    if (section) show(section);
+    if (open === "add") {
+      blocks.close();
+      setAddRequests((n) => n + 1);
+    }
+    url.searchParams.delete("open");
+    window.history.replaceState(null, "", url);
+  });
+  // The editor is kept while another page is shown, so a later visit comes with its old state:
+  // this runs each time the page is shown again, and reads the address instead of `start`.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is browser-only state
+  useEffect(() => followOpen(), [start]);
 
   /**
    * Clears the last outcome synchronously, then runs the async work in a
@@ -669,7 +686,7 @@ export function ProfileEditor({
             <StatusLine st={st} />
           </div>
 
-          <SharePage profile={{ id: profile.id, handle: profile.handle, origin: profile.origin, isPublished: state.isPublished }} socials={blocks.items.flatMap((i) => (i.archived ? [] : (i.rows ?? []).filter((r) => !r.hidden)))} />
+          <SharePage profile={{ id: profile.id, handle: profile.handle, origin: profile.origin, isPublished: state.isPublished }} socials={blocks.items.flatMap((i) => (i.archived || !i.visible ? [] : (i.rows ?? []).filter((r) => !r.hidden)))} />
 
           {/* One set of controls: in the top bar from 45rem, a bottom action bar on phones. */}
           <div
@@ -831,6 +848,7 @@ export function ProfileEditor({
             <TabsContent value="content" forceMount className={sectionContent}>
               <AudienceContext value={audience}>
                 <ContentPanel
+                  key={addRequests}
                   list={blocks}
                   disabled={controlsOff}
                   media={{ library: media, selectedInEditor }}
@@ -838,7 +856,7 @@ export function ProfileEditor({
                   header={header}
                   branding={showBranding}
                   onBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
-                  startAdding={start === "add"}
+                  startAdding={addRequests > 0}
                 />
               </AudienceContext>
             </TabsContent>
