@@ -14,9 +14,9 @@ import {
   referrerHost,
   userAgentClass,
 } from "@/features/analytics/classify";
-import { clickThroughRate, fillDaily, formatRate, totals, visitorAvailability } from "@/features/analytics/metrics";
+import { axis, change, chartPoints, clickThroughRate, fillDaily, formatRate, totals, visitorAvailability } from "@/features/analytics/metrics";
 import { qrFileName, qrSvg, qrTargetUrl } from "@/features/analytics/qr";
-import { parseDay, presetRange, rangeDays, resolveRange } from "@/features/analytics/range";
+import { MAX_RANGE_DAYS, parseDay, presetRange, previousRange, rangeDays, rangeLabel, rangeQuery, resolveRange } from "@/features/analytics/range";
 import { newSalt, visitorHash } from "@/features/analytics/visitor";
 import { createDefaultDocument } from "@/features/profiles/document";
 import { ipv6Site, TRUSTED_IP_HEADERS, trustedClientAddress } from "@/lib/security/client-address";
@@ -197,11 +197,11 @@ describe("metrics", () => {
   it("fills every day and sums daily visitors", () => {
     const days = ["2026-11-01", "2026-11-02", "2026-11-03"];
     const daily = fillDaily(days, [
-      { day: "2026-11-01", views: 4, clicks: 1, visitors: 2, viewsWithoutHash: 0 },
-      { day: "2026-11-03", views: 2, clicks: 3, visitors: 2, viewsWithoutHash: 1 },
+      { day: "2026-11-01", views: 4, clicks: 1, visitors: 2, viewsWithoutHash: 0, clickers: 1 },
+      { day: "2026-11-03", views: 2, clicks: 3, visitors: 2, viewsWithoutHash: 1, clickers: 2 },
     ]);
     expect(daily.map((d) => d.day)).toEqual(days);
-    expect(daily[1]).toEqual({ day: "2026-11-02", views: 0, clicks: 0, visitors: 0, viewsWithoutHash: 0 });
+    expect(daily[1]).toEqual({ day: "2026-11-02", views: 0, clicks: 0, visitors: 0, viewsWithoutHash: 0, clickers: 0 });
     expect(totals(daily)).toEqual({ views: 6, clicks: 4, ctr: 4 / 6, visitors: 4, viewsWithoutHash: 1, visitorAvailability: "partial" });
   });
 });
@@ -216,19 +216,65 @@ describe("ranges (C8)", () => {
     expect(r.start.toISOString()).toBe("2026-10-27T00:00:00.000Z");
     expect(r.end.toISOString()).toBe("2026-11-03T00:00:00.000Z");
     expect(rangeDays(r)).toHaveLength(7);
-    expect(resolveRange({}, ctx)).toMatchObject({ ok: true, range: { days: 30, preset: 30 } });
+    expect(resolveRange({}, ctx)).toMatchObject({ ok: true, range: { days: 7, preset: 7 } });
+    expect(resolveRange({ range: "28" }, ctx)).toMatchObject({ ok: true, range: { days: 28, preset: 28 } });
     expect(resolveRange({ range: "90" }, ctx)).toMatchObject({ ok: true, range: { days: 90, from: "2026-08-05" } });
+    expect(resolveRange({ range: "365" }, ctx)).toMatchObject({ ok: true, range: { days: 365, capped: false } });
+  });
+
+  it("all kept covers the retention period, at most one page's worth of days", () => {
+    expect(resolveRange({ range: "all" }, ctx)).toMatchObject({ ok: true, range: { days: 395, preset: "all", capped: false } });
+    expect(rangeLabel(resolveRange({ range: "all" }, ctx).range)).toBe("All kept");
+    expect(resolveRange({ range: "all" }, { now, retentionDays: 10 })).toMatchObject({ ok: true, range: { days: 10, from: "2026-10-24" } });
+    const long = resolveRange({ range: "all" }, { now, retentionDays: 3650 }).range;
+    expect(long.days).toBe(MAX_RANGE_DAYS);
+    expect(rangeLabel(long)).toBe(`Last ${MAX_RANGE_DAYS} days`);
+  });
+
+  it("labels presets and custom dates, and carries them in the address", () => {
+    const week = presetRange(7, ctx);
+    expect(rangeLabel(week)).toBe("Last 7 days");
+    expect(rangeQuery(week)).toBe("?range=7");
+    const custom = resolveRange({ from: "2025-12-30", to: "2026-01-02" }, ctx).range;
+    expect(rangeLabel(custom)).toBe("Dec 30, 2025 – Jan 2, 2026");
+    expect(rangeQuery(custom)).toBe("?from=2025-12-30&to=2026-01-02");
+  });
+
+  it("draws up to three months by day and longer ranges by week, ending on the last day", () => {
+    const days = (n: number) => Array.from({ length: n }, (_, i) => `d${i}`);
+    expect(chartPoints(days(92))).toHaveLength(92);
+    const weeks = chartPoints(days(100));
+    expect(weeks).toHaveLength(15);
+    expect(weeks[0]).toEqual({ from: "d0", to: "d1", indexes: [0, 1] });
+    expect(weeks.at(-1)).toMatchObject({ from: "d93", to: "d99" });
+    expect(axis(0)).toEqual({ top: 1, ticks: [0, 1] });
+    expect(axis(8)).toEqual({ top: 8, ticks: [0, 2, 4, 6, 8] });
+    expect(axis(130)).toEqual({ top: 150, ticks: [0, 50, 100, 150] });
+  });
+
+  it("compares with the same number of days just before, only while they are all kept", () => {
+    const week = presetRange(7, ctx);
+    const before = previousRange(week, ctx)!;
+    expect([before.start.toISOString(), before.end.toISOString()]).toEqual(["2026-10-20T00:00:00.000Z", "2026-10-27T00:00:00.000Z"]);
+    expect(previousRange(week, { now, retentionDays: 13 })).toBeNull();
+    expect(previousRange(week, { now, retentionDays: 14 })).not.toBeNull();
+    expect(change(15, 10)).toBe(50);
+    expect(change(5, 10)).toBe(-50);
+    expect(change(3, 0)).toBeNull();
+    expect(change(3, null)).toBeNull();
   });
 
   it("caps presets at the retention period", () => {
     expect(resolveRange({ range: "90" }, { now, retentionDays: 30 })).toMatchObject({ ok: true, range: { days: 30, capped: true, preset: 90 } });
   });
 
-  it("validates custom ranges and falls back to 30 days with a message", () => {
+  it("validates custom ranges and falls back to 7 days with a message", () => {
     expect(resolveRange({ from: "2026-10-01", to: "2026-10-01" }, ctx)).toMatchObject({ ok: true, range: { days: 1, preset: null } });
     for (const input of [
       { range: "14" },
+      { range: "30" },
       { range: "7.0" },
+      { range: "All" },
       { from: "2026-10-01" },
       { from: "2026-02-30", to: "2026-03-01" },
       { from: "2026-10-05", to: "2026-10-01" },
@@ -238,7 +284,7 @@ describe("ranges (C8)", () => {
     ]) {
       const r = resolveRange(input, ctx);
       expect(r.ok, JSON.stringify(input)).toBe(false);
-      expect(r.range.days).toBe(30);
+      expect(r.range.days).toBe(7);
     }
     // The oldest retained day (today − 394 for 395 days) is allowed; the day before isn't.
     expect(resolveRange({ from: "2025-10-04", to: "2025-10-05" }, ctx).ok).toBe(true);

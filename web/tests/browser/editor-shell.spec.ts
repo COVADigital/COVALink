@@ -299,7 +299,7 @@ test("leaving through a link in a menu asks first, then still navigates", async 
   await page.locator("#header-form #bio").fill("Unsaved before the menu link");
   // The link sits in a menu that closes before the person answers, so it's no longer in the page.
   await page.getByRole("button", { name: "More profile actions" }).click();
-  await page.getByRole("menuitem", { name: "Analytics and QR code" }).click();
+  await page.getByRole("menuitem", { name: "Insights and QR code" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave without saving?" });
   await expect(dialog).toBeVisible();
   await page.getByRole("button", { name: "Leave without saving" }).click();

@@ -7,14 +7,14 @@ export interface WorkspaceLink {
   group?: "tools" | "foot";
 }
 
-/** Like the dashboard header, Analytics and Audience open the active profile's own page. */
+/** Like the dashboard header, Insights and Audience open the active profile's own page. */
 export function workspaceLinks(canAdmin: boolean, activeProfileId: string | null): WorkspaceLink[] {
   return [
     { href: "/dashboard", label: "Home", icon: "home" },
     { href: "/dashboard/profiles", label: "Profiles", icon: "profiles" },
     {
       href: activeProfileId ? `/dashboard/profiles/${activeProfileId}/analytics` : "/dashboard/analytics",
-      label: "Analytics",
+      label: "Insights",
       icon: "analytics",
     },
     {

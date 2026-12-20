@@ -1,105 +1,127 @@
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { formatRate, type DailyRow, type Totals, type VisitorAvailability } from "@/features/analytics/metrics";
-import { PRESET_DAYS, type AnalyticsRange } from "@/features/analytics/range";
+import { Globe, Link2 } from "lucide-react";
+import { LINK_ICON_COMPONENTS } from "@/components/profile/link-icons";
+import type { DailyRow, VisitorAvailability } from "@/features/analytics/metrics";
 import type { BreakdownRow, LinkStat } from "@/features/analytics/service";
+import { RULE_PLATFORMS, type LinkIcon } from "@/features/blocks/link-options";
+import { getSocialPlatform, hostMatches } from "@/features/blocks/social-platforms";
+import { stillUrl } from "@/features/media/layout.mjs";
+import { isMediaUrl } from "@/lib/validation/media";
 
-/** Server-rendered dashboard pieces for the analytics page. No client code. */
+/** Pieces shared by the analytics pages, usable in server and client components. */
 
-const number = new Intl.NumberFormat("en-US");
+export const card = "grid min-w-0 content-start rounded-3xl border border-cl-line bg-cl-surface p-5";
+export const number = new Intl.NumberFormat("en-US");
 
-export function RangePicker({ basePath, range, error, retentionDays }: { basePath: string; range: AnalyticsRange; error: string | null; retentionDays: number }) {
-  return (
-    <section aria-labelledby="range-heading" className="grid gap-3 rounded-xl border bg-card p-4">
-      <h2 id="range-heading" className="text-sm font-medium">
-        Period
-      </h2>
-      <nav aria-label="Preset periods" className="flex flex-wrap gap-2">
-        {PRESET_DAYS.map((days) => (
-          <Button key={days} asChild size="sm" variant={range.preset === days ? "default" : "outline"}>
-            <Link href={`${basePath}?range=${days}`} aria-current={range.preset === days ? "page" : undefined}>
-              Last {days} days
-            </Link>
-          </Button>
-        ))}
-      </nav>
-      <form method="get" action={basePath} className="flex flex-wrap items-end gap-3" aria-describedby="range-help">
-        <label className="grid gap-1 text-sm">
-          <span>From (UTC)</span>
-          <input type="date" name="from" defaultValue={range.from} required className="h-9 rounded-md border bg-background px-2 text-sm" />
-        </label>
-        <label className="grid gap-1 text-sm">
-          <span>To (UTC)</span>
-          <input type="date" name="to" defaultValue={range.to} required className="h-9 rounded-md border bg-background px-2 text-sm" />
-        </label>
-        <Button type="submit" size="sm" variant="secondary">
-          Show
-        </Button>
-      </form>
-      <p id="range-help" className="text-xs text-muted-foreground">
-        Days are UTC calendar days, both dates included. Analytics are kept for {retentionDays} days.
-      </p>
-      <p className="text-sm" data-testid="range-summary">
-        Showing {range.from} to {range.to} ({range.days} {range.days === 1 ? "day" : "days"}).
-        {range.capped && <> Shortened to the {retentionDays}-day retention period.</>}
-      </p>
-      {error && (
-        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="range-error">
-          {error} Showing the last {range.days} days instead.
-        </p>
-      )}
-    </section>
-  );
-}
-
-const VISITOR_NOTES: Record<VisitorAvailability, string> = {
+export const VISITOR_NOTES: Record<VisitorAvailability, string> = {
   none: "No views in this period.",
-  approximate: "Approximate: distinct visitors per UTC day, added up.",
+  approximate: "Approximate: the different visitors of each day (UTC), added up.",
   partial: "Partial: some views had no trusted visitor address, so this undercounts.",
-  unavailable: "Unavailable: no trusted visitor addresses (TRUST_PROXY is off or unverified).",
+  unavailable: "Unavailable: this server can't tell visitors apart (TRUST_PROXY is off or unverified).",
 };
 
-export function StatCards({ totals }: { totals: Totals }) {
-  const visitors = totals.visitorAvailability === "unavailable" ? "—" : number.format(totals.visitors);
-  const items = [
-    { label: "Views", value: number.format(totals.views), note: "Page views counted after filtering.", testId: "stat-views" },
-    { label: "Clicks", value: number.format(totals.clicks), note: "Link clicks through COVALink.", testId: "stat-clicks" },
-    { label: "Click-through rate", value: formatRate(totals.ctr), note: "Clicks ÷ views for the same period.", testId: "stat-ctr" },
-    {
-      label: totals.visitorAvailability === "partial" ? "Visitors (partial)" : "Visitors (approximate)",
-      value: visitors,
-      note: VISITOR_NOTES[totals.visitorAvailability],
-      testId: "stat-visitors",
-    },
-  ];
+/** How a number moved since the period before. Nothing when there is nothing to compare with. */
+export function Change({ value, days }: { value: number | null; days: number }) {
+  if (value === null) return null;
+  const before = days === 1 ? "the day before" : `the ${days} days before`;
   return (
-    <section aria-labelledby="totals-heading">
-      <h2 id="totals-heading" className="sr-only">
-        Totals
-      </h2>
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {items.map((item) => (
-          <div key={item.label} className="grid content-start gap-1 rounded-xl border bg-card p-4">
-            <dt className="text-sm text-muted-foreground">{item.label}</dt>
-            <dd className="text-2xl font-semibold tabular-nums" data-testid={item.testId} data-availability={item.testId === "stat-visitors" ? totals.visitorAvailability : undefined}>
-              {item.value}
-            </dd>
-            <dd className="text-xs text-muted-foreground">{item.note}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+    <span className={`text-sm font-medium whitespace-nowrap ${value > 0 ? "text-cl-ok" : value < 0 ? "text-cl-danger" : "text-cl-ink-2"}`}>
+      <span aria-hidden="true">
+        {number.format(Math.abs(value))}%{value > 0 ? " ↑" : value < 0 ? " ↓" : ""}
+      </span>
+      <span className="sr-only">{value === 0 ? `, the same as ${before}` : `, ${number.format(Math.abs(value))}% ${value > 0 ? "more" : "less"} than ${before}`}</span>
+    </span>
   );
 }
 
-export function DailyTable({ daily, showVisitors }: { daily: DailyRow[]; showVisitors: boolean }) {
+export const sourceLabel = (host: string | null) => host ?? "Direct or unknown";
+
+/** A known platform's letters, or a globe. */
+export function SourceIcon({ host }: { host: string | null }) {
+  const platform = host && Object.entries(RULE_PLATFORMS).find(([, p]) => hostMatches(host, p.hosts))?.[0];
   return (
-    <div role="region" aria-labelledby="daily-table-caption" tabIndex={0} className="max-h-72 overflow-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-ring">
+    <span className="grid size-5 shrink-0 place-items-center rounded-full bg-cl-inset text-[0.5625rem] font-semibold" aria-hidden="true">
+      {(platform && getSocialPlatform(platform)?.mark) || <Globe className="size-3.5" />}
+    </span>
+  );
+}
+
+export const linkLabel = (l: LinkStat) => (l.title === null ? "Deleted link" : l.hidden ? `${l.title} (hidden)` : l.title);
+
+/** A link's own picture or icon. */
+export function LinkTile({ link, className = "size-6 rounded-md" }: { link: LinkStat; className?: string }) {
+  const Icon = LINK_ICON_COMPONENTS[link.icon as LinkIcon] ?? Link2;
+  return (
+    <span className={`grid shrink-0 place-items-center overflow-hidden bg-cl-inset ${className}`} aria-hidden="true">
+      {isMediaUrl(link.thumbnail) ? (
+        // eslint-disable-next-line @next/next/no-img-element -- same-origin uploaded media, already resized
+        <img src={stillUrl(link.thumbnail)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+      ) : (
+        <Icon className="size-1/2" />
+      )}
+    </span>
+  );
+}
+
+const DEVICE_LABELS: Record<string, string> = { mobile: "Phone", tablet: "Tablet", desktop: "Computer", unknown: "Unknown" };
+const DEVICE_COLORS: Record<string, string> = { mobile: "var(--cl-viz-1)", desktop: "var(--cl-viz-2)", tablet: "var(--cl-viz-3)", unknown: "var(--cl-line-strong)" };
+
+/** One bar split by device, with the shares written out beside their colors. */
+export function DeviceBar({ devices }: { devices: BreakdownRow[] }) {
+  const rows = devices.map((d) => ({ key: d.key ?? "unknown", views: d.views })).sort((a, b) => b.views - a.views);
+  const total = rows.reduce((n, r) => n + r.views, 0);
+  if (total === 0) return <p className="text-sm text-cl-ink-2">No views in this period.</p>;
+  return (
+    <div className="grid gap-3">
+      <div className="flex h-10 gap-0.5 overflow-hidden rounded-lg" aria-hidden="true">
+        {rows.map((r) => (
+          <span key={r.key} style={{ flexGrow: r.views, background: DEVICE_COLORS[r.key] }} />
+        ))}
+      </div>
+      <table className="w-full text-sm" data-testid="devices-table">
+        <caption className="sr-only">Devices</caption>
+        <thead className="sr-only">
+          <tr>
+            <th scope="col">Device</th>
+            <th scope="col">Share</th>
+            <th scope="col">Views</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <th scope="row" className="py-0.5 text-left font-normal">
+                <span className="flex items-center gap-2">
+                  <span className="size-2 shrink-0 rounded-full" style={{ background: DEVICE_COLORS[r.key] }} aria-hidden="true" />
+                  {DEVICE_LABELS[r.key]}
+                </span>
+              </th>
+              <td className="w-14 py-0.5 text-right font-medium tabular-nums">{Math.round((r.views / total) * 100)}%</td>
+              <td className="w-14 py-0.5 text-right text-cl-ink-2 tabular-nums">{number.format(r.views)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export const topDevice = (devices: BreakdownRow[]) => {
+  const top = devices.reduce<BreakdownRow | null>((best, d) => (d.key !== "unknown" && d.views > (best?.views ?? 0) ? d : best), null);
+  return top && { label: DEVICE_LABELS[top.key!].toLowerCase(), views: top.views };
+};
+
+/** How people opened the page: the codes and links that name themselves. */
+export const openedWith = (key: string | null) => (key === "qr" ? "QR code" : key === "card" ? "Business card" : (key ?? "A link, or the address typed in"));
+
+export function DailyTable({ daily, showVisitors }: { daily: DailyRow[]; showVisitors: boolean }) {
+  const cell = "px-3 py-2 text-right tabular-nums";
+  return (
+    <div role="region" aria-labelledby="daily-table-caption" tabIndex={0} className="max-h-72 overflow-auto rounded-2xl border border-cl-line bg-cl-surface outline-none focus-visible:ring-2 focus-visible:ring-cl-accent">
       <table className="w-full text-sm" data-testid="daily-table">
         <caption id="daily-table-caption" className="sr-only">
           Views, clicks{showVisitors ? " and approximate visitors" : ""} per UTC day
         </caption>
-        <thead className="sticky top-0 bg-muted text-left">
+        <thead className="sticky top-0 bg-cl-inset text-left">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">Day (UTC)</th>
             <th scope="col" className="px-3 py-2 text-right font-medium">Views</th>
@@ -109,11 +131,11 @@ export function DailyTable({ daily, showVisitors }: { daily: DailyRow[]; showVis
         </thead>
         <tbody>
           {[...daily].reverse().map((d) => (
-            <tr key={d.day} className="border-t">
-              <th scope="row" className="px-3 py-1.5 text-left font-normal tabular-nums">{d.day}</th>
-              <td className="px-3 py-1.5 text-right tabular-nums">{d.views}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{d.clicks}</td>
-              {showVisitors && <td className="px-3 py-1.5 text-right tabular-nums">{d.visitors}</td>}
+            <tr key={d.day} className="border-t border-cl-line">
+              <th scope="row" className="px-3 py-2 text-left font-normal tabular-nums">{d.day}</th>
+              <td className={cell}>{number.format(d.views)}</td>
+              <td className={cell}>{number.format(d.clicks)}</td>
+              {showVisitors && <td className={cell}>{number.format(d.visitors)}</td>}
             </tr>
           ))}
         </tbody>
@@ -121,73 +143,3 @@ export function DailyTable({ daily, showVisitors }: { daily: DailyRow[]; showVis
     </div>
   );
 }
-
-/**
- * A ranked list as a semantic table; the bar in each row is decoration
- * (aria-hidden), so the table is the chart's accessible equivalent.
- */
-export function BreakdownTable({
-  id,
-  title,
-  description,
-  rows,
-  unit,
-  empty,
-}: {
-  id: string;
-  title: string;
-  description: string;
-  rows: { label: string; value: number; muted?: boolean }[];
-  unit: string;
-  empty: string;
-}) {
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  return (
-    <section aria-labelledby={`${id}-heading`} className="grid content-start gap-2 rounded-xl border bg-card p-4">
-      <h2 id={`${id}-heading`} className="text-sm font-medium">
-        {title}
-      </h2>
-      <p className="text-xs text-muted-foreground">{description}</p>
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-testid={`${id}-empty`}>
-          {empty}
-        </p>
-      ) : (
-        <table className="w-full text-sm" data-testid={`${id}-table`}>
-          <caption className="sr-only">{title}</caption>
-          <thead className="text-left text-xs text-muted-foreground">
-            <tr>
-              <th scope="col" className="py-1 font-medium">Name</th>
-              <th scope="col" className="w-20 py-1 text-right font-medium">{unit}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={`${r.label}-${i}`} className="border-t">
-                <th scope="row" className="py-1.5 pr-2 text-left font-normal">
-                  <span className={r.muted ? "text-muted-foreground italic" : undefined}>{r.label}</span>
-                  <span aria-hidden="true" className="mt-1 block h-1.5 rounded-full bg-chart-2" style={{ width: `${Math.max(2, (r.value / max) * 100)}%` }} />
-                </th>
-                <td className="py-1.5 text-right align-top tabular-nums">{number.format(r.value)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
-  );
-}
-
-export const linkRows = (links: LinkStat[]) =>
-  links.map((l) => ({
-    label: l.title === null ? "Deleted link" : l.hidden ? `${l.title} (hidden)` : l.title,
-    value: l.clicks,
-    muted: l.title === null,
-  }));
-
-const DEVICE_LABELS: Record<string, string> = { mobile: "Mobile", tablet: "Tablet", desktop: "Desktop", unknown: "Unknown" };
-
-export const referrerRows = (rows: BreakdownRow[]) => rows.map((r) => ({ label: r.key ?? "Direct or unknown", value: r.views, muted: r.key === null }));
-export const deviceRows = (rows: BreakdownRow[]) => rows.map((r) => ({ label: DEVICE_LABELS[r.key ?? "unknown"] ?? "Unknown", value: r.views }));
-export const sourceRows = (rows: BreakdownRow[]) =>
-  rows.map((r) => ({ label: r.key === "qr" ? "QR code" : r.key === "card" ? "Business card" : r.key === null ? "No source (link or direct)" : r.key, value: r.views, muted: r.key === null }));

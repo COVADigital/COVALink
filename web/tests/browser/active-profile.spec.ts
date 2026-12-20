@@ -111,7 +111,7 @@ test("opening a profile that isn't active from the list shows and remembers it",
   expect(actions.n).toBe(1); // synced once, no loop
   await expect(switcher(page)).toContainText("Home");
 
-  const analytics = (await openWorkspaceMenu(page)).getByRole("link", { name: "Analytics" });
+  const analytics = (await openWorkspaceMenu(page)).getByRole("link", { name: "Insights" });
   await expect(analytics).toHaveAttribute("href", `/dashboard/profiles/${homeId}/analytics`);
   await analytics.click();
   await expect(page).toHaveURL(new RegExp(`/dashboard/profiles/${homeId}/analytics$`));
@@ -239,7 +239,7 @@ test.describe("phone viewport", () => {
     await page.goto(`/dashboard/profiles/${shopId}`);
     // Phones: the editor names the opened profile, and its workspace menu links to that profile's analytics.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Shop");
-    await expect((await openWorkspaceMenu(page)).getByRole("link", { name: "Analytics" })).toHaveAttribute("href", `/dashboard/profiles/${shopId}/analytics`);
+    await expect((await openWorkspaceMenu(page)).getByRole("link", { name: "Insights" })).toHaveAttribute("href", `/dashboard/profiles/${shopId}/analytics`);
     await page.keyboard.press("Escape");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expectRemembered(page, shopId, "Shop");

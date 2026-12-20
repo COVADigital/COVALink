@@ -178,45 +178,55 @@ test("the signed-in owner's own views and clicks are not counted", async ({ page
   expect(await counts()).toEqual(before);
 });
 
-test("the owner's dashboard shows the metrics, an accessible chart and tables, ranges and an empty state", async ({ page }) => {
+test("the owner's Insights show the metrics, accessible charts and tables, periods and an empty state", async ({ page }) => {
   const url = `/dashboard/profiles/${profileId}/analytics`;
   // The streamed page starts with its loading skeleton.
   expect(await (await page.request.get(url)).text()).toContain('data-testid="analytics-loading"');
   await page.goto("/dashboard");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Analytics" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Insights" }).click();
   await page.waitForURL(new RegExp(`${url}$`));
   await expect(page.getByTestId("stat-views")).toHaveText("2");
   await expect(page.getByTestId("stat-clicks")).toHaveText("1");
+  await expect(page.getByRole("group", { name: /^Daily views and clicks/ })).toBeVisible();
+  await expect(page.getByTestId("lifetime")).toContainText("50.0%");
+
+  // Each detail page keeps the period.
+  await page.getByRole("link", { name: /^Page activity/ }).click();
+  await page.waitForURL(new RegExp(`${url}/activity\\?range=7$`));
   await expect(page.getByTestId("stat-ctr")).toHaveText("50.0%");
-  await expect(page.getByTestId("stat-visitors")).toHaveText("2");
-  await expect(page.getByTestId("stat-visitors")).toHaveAttribute("data-availability", "approximate");
-  await expect(page.getByRole("img", { name: "Daily views and clicks" })).toBeVisible();
+  await page.getByText("The numbers by day").click();
   const daily = page.getByRole("table", { name: /per UTC day/ });
-  await expect(daily).toBeVisible();
   const today = new Date().toISOString().slice(0, 10);
   await expect(daily.getByRole("row", { name: new RegExp(`^${today} 2 1 2$`) })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Top links" }).getByRole("row", { name: /Health check 1/ })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Sources" }).getByRole("row", { name: /QR code 1/ })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Devices" }).getByRole("row", { name: /Desktop 2/ })).toBeVisible();
+  await page.goto(`${url}/links`);
+  await expect(page.getByTestId("links-table").getByRole("row", { name: /Health check.* 1$/ })).toBeVisible();
+  await page.goto(`${url}/visitors`);
+  await expect(page.getByTestId("stat-visitors")).toHaveText("2");
+  await expect(page.getByTestId("stat-visitors")).toHaveAttribute("data-availability", "approximate");
+  await expect(page.getByTestId("opened-table").getByRole("row", { name: /QR code 1/ })).toBeVisible();
+  await expect(page.getByTestId("devices-table").getByRole("row", { name: /Computer 100% 2/ })).toBeVisible();
 
-  // Presets: keyboard-reachable links with the current one marked.
-  const seven = page.getByRole("link", { name: "Last 7 days" });
-  await seven.focus();
+  // Periods: a keyboard-reachable menu with the current one marked.
+  await page.goto(url);
+  await page.getByRole("button", { name: /^Period:/ }).click();
+  await page.getByRole("link", { name: "Last 28 days" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("link", { name: "Last 7 days" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("range-summary")).toContainText("(7 days)");
+  await expect(page.getByTestId("range-summary")).toContainText("(28 days)");
+  await page.getByRole("button", { name: /^Period: Last 28 days/ }).click();
+  await expect(page.getByRole("link", { name: "Last 28 days" })).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Escape");
 
-  // Custom range: invalid input explains itself; a past day with nothing shows the empty state.
-  await page.getByLabel("From (UTC)").fill(today);
-  await page.getByLabel("To (UTC)").fill("2026-01-01");
-  await page.getByRole("button", { name: "Show" }).click();
+  // A wrong period explains itself; a past day with nothing shows the empty state.
+  await page.goto(`${url}?from=${today}&to=2026-01-01`);
   // (Next's route announcer is a second, empty role=alert.)
   await expect(page.getByTestId("range-error")).toHaveAttribute("role", "alert");
   await expect(page.getByTestId("range-error")).toContainText("start date must be on or before the end date");
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   await page.goto(`${url}?from=${yesterday}&to=${yesterday}`);
   await expect(page.getByTestId("analytics-empty")).toBeVisible();
+  await page.goto(`${url}/activity?from=${yesterday}&to=${yesterday}`);
   await expect(page.getByTestId("stat-ctr")).toHaveText("—");
+  await page.goto(`${url}/links?from=${yesterday}&to=${yesterday}`);
   await expect(page.getByTestId("links-empty")).toBeVisible();
 });
 
@@ -232,7 +242,7 @@ test("the QR code downloads as an SVG that decodes to the profile URL with ?src=
 
 test("phone width: the dashboard and the public page fit without horizontal scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of [`/dashboard/profiles/${profileId}/analytics?range=90`, `/${HANDLE}`]) {
+  for (const path of [`/dashboard/profiles/${profileId}/analytics?range=90`, `/dashboard/profiles/${profileId}/analytics/activity?range=90`, `/${HANDLE}`]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

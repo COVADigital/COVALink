@@ -386,7 +386,7 @@ function ArchiveView({ list, disabled, onBack }: { list: BlockListState; disable
       {deleting && (
         <ConfirmDialog
           title="Delete for good"
-          text={`“${itemLabel(deleting)}” leaves your draft once you save. Its past clicks stay in Analytics.`}
+          text={`“${itemLabel(deleting)}” leaves your draft once you save. Its past clicks stay in Insights.`}
           action="Delete"
           cancel="Keep it"
           onConfirm={() => list.remove(deleting.id)}

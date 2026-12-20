@@ -166,7 +166,7 @@ export function SharePage({
           {!profile.isPublished && <p className="rounded-xl bg-cl-warn-wash p-3 text-cl-warn">Your page isn&apos;t published, so this address doesn&apos;t work for visitors yet.</p>}
           {qr ? (
             <>
-              <p className="text-cl-ink-2">People who scan this code open your page. Scans are counted as a source in Analytics.</p>
+              <p className="text-cl-ink-2">People who scan this code open your page. Scans are counted under Visitors in Insights.</p>
               {/* eslint-disable-next-line @next/next/no-img-element -- the owner's QR code, an SVG from this site */}
               <img src={code} alt={`QR code for ${url}`} width={200} height={200} className="mx-auto size-50 rounded-2xl bg-white p-3" />
               <div className="grid">
