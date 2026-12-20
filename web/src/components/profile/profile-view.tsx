@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Visitor } from "@/features/blocks/visibility";
 import { ProfileBlocks, type ViewBlock } from "@/components/profile/blocks";
 import type { ProfileDocument } from "@/features/profiles/document";
+import { followersText, type Followers } from "@/features/profiles/followers";
 import { themeToStyle } from "@/features/themes/css";
 import { isMediaUrl } from "@/lib/validation/media";
 import "./theme-fonts";
@@ -20,10 +21,12 @@ export type ViewDocument = Omit<ProfileDocument, "blocks"> & { blocks: readonly 
  */
 export function ProfileHeader({
   header,
+  followers,
   verified,
   nameAs: NameTag = "h1",
 }: {
   header: HeaderContent;
+  followers?: Followers;
   verified: boolean;
   nameAs?: "h1" | "p";
 }) {
@@ -50,6 +53,11 @@ export function ProfileHeader({
       {header.bio && (
         <p className="pp-bio" data-testid="profile-bio">
           {header.bio}
+        </p>
+      )}
+      {followers && (
+        <p className="pp-followers" data-testid="profile-followers">
+          {followersText(followers)}
         </p>
       )}
     </header>
@@ -94,7 +102,7 @@ export function ProfileView({
     <div className="pp-root" data-mode={mode} data-blur={blurImage ? "" : undefined}
       data-animate={animate ? "" : undefined} style={themeToStyle(document.theme, { blurImage })}>
       <Root className="pp-container">
-        <ProfileHeader header={document.header} verified={verified} nameAs={mode === "public" ? "h1" : "p"} />
+        <ProfileHeader header={document.header} followers={document.settings.followers} verified={verified} nameAs={mode === "public" ? "h1" : "p"} />
         {intro}
         <ProfileBlocks
           blocks={document.blocks}

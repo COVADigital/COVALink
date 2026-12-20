@@ -30,6 +30,8 @@ export interface PanelProfile {
   /** Clicks per block, and how many days they are kept. */
   clicks: Record<string, BlockClicks>;
   clickDays: number;
+  /** Whether the server is told visitors' countries, so rules can use them. */
+  countryKnown: boolean;
 }
 
 export const TYPE_ICONS: Record<EditableBlockType, LucideIcon> = {

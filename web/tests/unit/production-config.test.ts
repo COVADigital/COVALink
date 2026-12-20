@@ -98,6 +98,15 @@ describe("production start-up configuration", () => {
     }
   });
 
+  it("accepts a country header of the operator's own, and refuses names that mean something else or can't be one", () => {
+    for (const ok of [undefined, "", "cf-ipcountry", "X-Visitor-Country", "x-geo.country", "a".repeat(64)]) {
+      expect(settings({ ...SAFE, COUNTRY_HEADER: ok }), ok).toEqual([]);
+    }
+    const taken = ["cookie", "Cookie", "set-cookie", "authorization", "host", "origin", "referer", "user-agent", "accept-language", "x-forwarded-for", "X-Forwarded-Host", "x-forwarded", "forwarded", "x-real-ip", "sec-fetch-site", "proxy-authorization", "content-type", "x-middleware-subrequest", "x-nextjs-data", "next-action", "rsc", "transfer-encoding", "x-purpose", "x-upload-filename"];
+    const malformed = ["x country", " x-country", "x-country:", "x-country\r\nset-cookie: a=b", "x-pays-é", "x,y", "a".repeat(65), " "];
+    for (const bad of [...taken, ...malformed]) expect(settings({ ...SAFE, COUNTRY_HEADER: bad }), bad).toEqual(["COUNTRY_HEADER"]);
+  });
+
   it("never includes a setting's value in the reported problems", () => {
     const sentinel = "SENTINEL-9f2c";
     const hostile = {
@@ -110,10 +119,11 @@ describe("production start-up configuration", () => {
       STORAGE_LOCAL_PATH: `./${sentinel}`,
       MEDIA_QUOTA_MB: sentinel,
       TRUST_PROXY: sentinel,
+      COUNTRY_HEADER: `${sentinel} `,
       LOG_LEVEL: sentinel,
     };
     const issues = productionConfigIssues(hostile);
-    expect(issues.length).toBeGreaterThanOrEqual(10);
+    expect(issues.length).toBeGreaterThanOrEqual(11);
     expect(JSON.stringify(issues)).not.toContain(sentinel);
     expect(formatConfigIssues(issues)).not.toContain(sentinel);
     // A valid but secret connection string and secret never appear either.

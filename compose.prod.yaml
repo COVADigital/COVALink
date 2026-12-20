@@ -119,6 +119,10 @@ services:
       # any other proxy, true lets clients spoof their address and evade
       # per-client rate limits.
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      # Empty by default: no header is read as a visitor's country. Name one
+      # ONLY if the proxy in front overwrites it on every request
+      # (docs/DEPLOYMENT.md "COUNTRY_HEADER").
+      COUNTRY_HEADER: ${COUNTRY_HEADER:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     expose: ["3000"]
     volumes:

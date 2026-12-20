@@ -109,6 +109,25 @@ describe("global settings write boundary", () => {
     expect(await settingRows()).toHaveLength(0);
   });
 
+  it("takes an https or single-address mailto feedback address from administrators, audited, and refuses every other kind", async () => {
+    expect(await getSetting("site.feedbackUrl")).toBe("");
+    await forbidden(setSetting("site.feedbackUrl", "https://example.com/ideas", userId));
+    for (const bad of ["http://example.com/", "javascript:alert(1)", "mailto:a@example.com?subject=x", "mailto:a@example.com,b@example.com", "//example.com"]) {
+      await expect(setSetting("site.feedbackUrl", bad, adminId), bad).rejects.toMatchObject({ code: "VALIDATION" });
+    }
+    expect(await settingRows()).toHaveLength(0);
+    await setSetting("site.feedbackUrl", "https://example.com/ideas", adminId);
+    await setSetting("site.feedbackUrl", "mailto:ideas@example.com", adminId);
+    expect(await getSetting("site.feedbackUrl")).toBe("mailto:ideas@example.com");
+    await setSetting("site.feedbackUrl", "", adminId);
+    expect(await getSetting("site.feedbackUrl")).toBe("");
+    expect((await auditRows()).map((r) => r.metadata)).toEqual([
+      { from: null, to: "https://example.com/ideas" },
+      { from: "https://example.com/ideas", to: "mailto:ideas@example.com" },
+      { from: "mailto:ideas@example.com", to: "" },
+    ]);
+  });
+
   it("rolls back the setting if the audit write fails", async () => {
     // Temporary constraint on the guarded test database only; removed in `finally`.
     await testSql()`alter table audit_logs drop constraint if exists tmp_block_settings_audit`;

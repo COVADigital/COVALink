@@ -109,14 +109,14 @@ describe("link v1 migration", () => {
     const r = parseBlock(v1);
     expect(r).toEqual({
       success: true,
-      block: { id: ID(1), type: "link", version: 3, visible: true, config: { title: "Old", url: "https://example.com/", description: "Kept" } },
+      block: { id: ID(1), type: "link", version: 4, visible: true, config: { title: "Old", url: "https://example.com/", description: "Kept" } },
     });
   });
 
   it("migrates inside stored documents instead of dropping the block", () => {
     const { doc, dropped } = readDocument({ ...createDefaultDocument("X"), blocks: [v1] });
     expect(dropped).toBe(0);
-    expect(doc.blocks[0]).toMatchObject({ version: 3, config: { title: "Old" } });
+    expect(doc.blocks[0]).toMatchObject({ version: 4, config: { title: "Old" } });
   });
 
   it("drops an unusable v1 link (as any invalid stored block) and rejects newer versions", () => {

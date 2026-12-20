@@ -91,6 +91,7 @@ async function Editor({ params }: Pick<PageProps<"/dashboard/profiles/[id]">, "p
           origin: new URL(env().APP_URL).origin,
           clicks,
           clickDays,
+          countryKnown: Boolean(env().COUNTRY_HEADER),
         }}
         switcher={
           all.length > 1 ? (

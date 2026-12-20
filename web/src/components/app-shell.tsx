@@ -7,6 +7,7 @@ import { WorkspaceMenu } from "@/components/editor/workspace-nav";
 import { ProfileSwitcher } from "@/components/profile-switcher";
 import { WorkspaceSidebar, type SectionLink } from "@/components/section-nav";
 import { getActiveProfile } from "@/features/profiles/active";
+import { getSetting } from "@/features/settings/service";
 import type { CurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 
@@ -18,6 +19,7 @@ import { can } from "@/lib/auth/permissions";
  * (`ColorModeLayout`), not from this component.
  * `profileId`: the owned profile the page is about (checked by the page); it is shown as active and remembered.
  * `current`: the sidebar section the page belongs to; `sub` its pages, listed under it (`empty` when there are none).
+ * An administrator's feedback address adds a line at the foot of dashboard pages, not administration ones.
  * `nav`: replaces the sidebar from 75rem (account settings shows its own sections there).
  */
 export async function AppShell({
@@ -39,6 +41,7 @@ export async function AppShell({
 }) {
   const { active, all, sync } = await getActiveProfile(user.id, profileId);
   const links = workspaceLinks(can(user.role, "admin.access"), active?.id ?? null);
+  const feedbackUrl = current === "admin" ? "" : await getSetting("site.feedbackUrl");
   return (
     <div className="flex min-h-dvh flex-1">
       {nav ?? <WorkspaceSidebar links={links} current={current} sub={sub} empty={empty} />}
@@ -58,6 +61,19 @@ export async function AppShell({
           </div>
         </header>
         {children}
+        {feedbackUrl && (
+          <footer className="mt-auto px-4 py-2 text-center text-sm text-cl-ink-2">
+            Got ideas?{" "}
+            <a
+              href={feedbackUrl}
+              target={feedbackUrl.startsWith("https:") ? "_blank" : undefined}
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center rounded-cl-sm px-1 font-medium text-cl-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-cl-accent"
+            >
+              Share feedback
+            </a>
+          </footer>
+        )}
       </div>
       {sync && active && <ActiveProfileSync profileId={active.id} render={randomUUID()} />}
     </div>

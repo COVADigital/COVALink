@@ -56,7 +56,7 @@ Every response, including API routes and the app's own redirects, carries these 
 ### Profiles and content
 
 - **Ownership:** every profile read and write is scoped to its owner on the server. Another user's profile, or a malformed identifier, yields "not found", with no data and no change.
-- **Narrow, strict contracts:** a profile save accepts exactly the header and SEO fields, the block list and the theme, each with a strict schema; any other field is refused. The whole merged document is validated again before every write. Writes carry the expected revision, so a stale write is refused, and save-and-publish is one locked transaction.
+- **Narrow, strict contracts:** a profile save accepts exactly the header and SEO fields, the footer setting, the follower total, the block list and the theme, each with a strict schema; any other field is refused. The whole merged document is validated again before every write. Writes carry the expected revision, so a stale write is refused, and save-and-publish is one locked transaction.
 - **Stored data is never silently lost:** a draft holding blocks or a theme the editor can't reproduce exactly is protected. Every write to it is refused, with nothing changed, until the owner explicitly replaces it.
 - **Links** accept only `http:` and `https:` destinations (plus `mailto:` in Markdown), and refuse other schemes, protocol-relative and root-relative forms, credentials, control characters, single-label hosts and URLs over 2048 characters. Links are rendered with `rel="noopener nofollow ugc"`.
 - **No server-side fetching:** the server never fetches link destinations, avatars, previews or embed metadata, so content creates no server-side request forgery surface.
@@ -65,6 +65,8 @@ Every response, including API routes and the app's own redirects, carries these 
   - **Limits:** 10 wrong answers per link from one trusted client address, 20 from one IPv6 /48 site and 150 from everyone together, in 15 minutes. A sender over its own limit doesn't count toward the shared one. Their records key senders by an HMAC, hold only a count and a time, and are deleted by a later attempt.
   - **Accepted:** codes and passwords are shared by all visitors and stored readably in the profile, so anyone who can read the database or a backup can read them. With `TRUST_PROXY=true`, about 15 IPv4 addresses, or 8 IPv6 /48 sites, together can close one link's lock for the rest of the 15 minutes. With `false`, the limits per address don't apply, so one client can close it alone with 150 wrong answers. The date of birth isn't verified. Someone who opens a link can pass its address on.
 - **Prioritized links** send visitors of a profile straight to the address its owner chose. The address comes only from the published profile, never from the request; unpublishing or banning stops it at once.
+- **Rules by location** read the visitor's country from one request header, named by the operator in `COUNTRY_HEADER`. While that is empty, the default, no header is read. Only one exact, known country code counts; anything else is an unknown country. The country is used to answer the request and is never stored, logged or added to analytics. Whoever can set the header chooses their country, so the proxy must overwrite it ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#country_header)). Rules personalize a page and protect nothing: they aren't access control or a legal geographic block.
+- **Follower totals** are typed in by the owner and not checked; the page shows the month of the count beside it.
 - **Contact cards** escape text and fold lines so stored text can't add a property, and email and phone links are built from re-checked values so no header can be added.
 - **Video and music players** accept only exact provider link forms. Nothing contacts a provider until the visitor presses Load. The player then runs in a sandboxed iframe that never gets autoplay or top-level navigation. After Load, the provider sees the visitor's IP address and user agent and may set its own cookies; the operator is responsible for any notices that requires.
 
@@ -113,6 +115,7 @@ Every response, including API routes and the app's own redirects, carries these 
 - Every administrative read and write re-reads the actor's role and ban state from the database. Hidden controls are a convenience, never the control.
 - A management request checks the actor before revealing anything about the target, so an unauthorized user can't use the response to tell whether an account exists.
 - Every successful change writes exactly one audit entry, atomically with it, and refused or no-op requests write none. The audit display shows only allowlisted fields.
+- The feedback address shown on dashboard pages accepts only an `https:` address, or `mailto:` with one email address and nothing after it. Its link sends no referrer.
 - The status page shows a fixed vocabulary and validated numbers: no URLs, paths, hosts, credentials or error text.
 
 ### Secrets and configuration

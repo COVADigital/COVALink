@@ -6,6 +6,7 @@ import { ProfileView, type ViewDocument } from "@/components/profile/profile-vie
 import { parseBlock, type Block } from "@/features/blocks/block";
 import { BLOCK_INPUT_SCHEMAS } from "@/features/blocks/definitions";
 import { assessStoredBlocks, resolveBlockList } from "@/features/blocks/input";
+import { RULE_VALUES } from "@/features/blocks/link-options";
 import { isPublicNow, matchingRule, platformOfHost, preferredLanguage, redirectFor } from "@/features/blocks/visibility";
 import { createDefaultDocument } from "@/features/profiles/document";
 
@@ -35,6 +36,22 @@ describe("link options", () => {
     expect(stored(input(1, { ...base, animation: "pulse" }))[0]).toMatchObject({ version: 3, config: { animation: "pulse" } });
   });
 
+  it("stores a newer version only for a link with a rule by country, so an older release still shows the others", () => {
+    const version = (...rules: object[]) => stored(input(1, { ...base, rules }))[0].version;
+    expect(version(rule())).toBe(3);
+    expect(version(rule(), rule({ on: "country", values: "CA" }))).toBe(4);
+    const [block] = stored(input(1, { ...base, rules: [rule({ on: "country", op: "is_not", values: "CA,FR" })] }));
+    expect(assessStoredBlocks([JSON.parse(JSON.stringify(block))], []).protectedCount).toBe(0);
+    expect(stored(...toBlockInput(toEditorItems([block])))[0]).toEqual(block);
+  });
+
+  it("takes every country in one rule, each once", () => {
+    const all = RULE_VALUES.country;
+    expect(new Set(all).size).toBe(250);
+    expect(all.filter((c) => !/^[A-Z]{2}$/.test(c))).toEqual([]);
+    expect(problems({ rules: [rule({ on: "country", values: all.join(",") })] })).toEqual([]);
+  });
+
   it("reads stored options back losslessly, and the editor sends the same ones", () => {
     const options = {
       icon: "globe", layout: "featured", showAt: "2026-06-01T00:00:00.000Z", hideAt: "2026-07-01T00:00:00.000Z", lock: "code", lockSecret: "123456", lockNote: "Ask me",
@@ -58,6 +75,8 @@ describe("link options", () => {
     ["an outside thumbnail", { thumbnail: "https://evil.example.com/x.png" }, "thumbnail"],
     ["a rule without values", { rules: [rule({ values: "" })] }, "rules.0.values"],
     ["a rule with an unknown value", { rules: [rule({ values: "instagram,nowhere" })] }, "rules.0.values"],
+    ["a country that isn't one", { rules: [rule({ on: "country", values: "CA,XX" })] }, "rules.0.values"],
+    ["a country code in small letters", { rules: [rule({ on: "country", values: "ca" })] }, "rules.0.values"],
     ["a rule that changes nothing", { rules: [rule({ then: "change" })] }, "rules.0.title"],
     ["a script address in a rule", { rules: [rule({ then: "change", url: "javascript:alert(1)" })] }, "rules.0.url"],
     ["too many rules", { rules: Array.from({ length: 11 }, () => rule()) }, "rules"],
@@ -111,6 +130,14 @@ describe("what is on the page now", () => {
     expect(matchingRule(rules, { platform: "tiktok", device: "mobile" })?.index).toBe(0);
     expect(matchingRule(rules, { device: "desktop" })?.index).toBe(1);
     expect(matchingRule(rules, { device: "mobile" })).toBeNull();
+    expect(matchingRule(rules, {})?.index).toBe(1);
+  });
+
+  it("treats an unknown country like any other unknown part", () => {
+    const rules = [rule({ on: "country", values: "CA,FR" }), rule({ on: "country", op: "is_not", values: "DE" })] as Parameters<typeof matchingRule>[0];
+    expect(matchingRule(rules, { country: "FR" })?.index).toBe(0);
+    expect(matchingRule(rules, { country: "US" })?.index).toBe(1);
+    expect(matchingRule(rules, { country: "DE" })).toBeNull();
     expect(matchingRule(rules, {})?.index).toBe(1);
   });
 

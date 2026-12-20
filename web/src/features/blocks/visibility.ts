@@ -22,6 +22,8 @@ export function isPublicNow(block: Block, blocks: readonly Block[], now: number)
 
 /** What rules can look at. A missing part never matches, so `is` is false and `is not` is true for it. */
 export interface Visitor {
+  /** Two-letter code, when the operator's proxy reports it. */
+  country?: string;
   device?: string;
   /** Primary language subtag, like `en`. */
   language?: string;

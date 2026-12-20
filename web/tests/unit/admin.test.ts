@@ -109,6 +109,7 @@ describe("audit display (allowlisted formatters)", () => {
   it("formats setting values by kind and rejects mismatched types", () => {
     expect(formatSettingValue("site.name", "x".repeat(100))).toHaveLength(80);
     expect(formatSettingValue("site.name", 5)).toBe("—");
+    expect(formatSettingValue("site.feedbackUrl", "")).toBe("Not set");
     expect(formatSettingValue("analytics.retentionDays", 395)).toBe("395 days");
     expect(formatSettingValue("registration.inviteOnly", true)).toBe("On");
     expect(formatSettingValue("registration.inviteOnly", "true")).toBe("—");
@@ -141,9 +142,10 @@ describe("system status vocabulary", () => {
 });
 
 describe("settings catalog", () => {
-  it("covers exactly the eight installation settings, with security flags on registration only", () => {
+  it("covers exactly the nine installation settings, with security flags on registration only", () => {
     expect(SETTING_SPECS.map((s) => s.key)).toEqual([
       "site.name",
+      "site.feedbackUrl",
       "registration.enabled",
       "registration.inviteOnly",
       "profiles.maxPerUser",

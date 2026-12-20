@@ -6,6 +6,10 @@ const boolish = z
   .optional()
   .transform((v) => v === "true" || v === "1");
 
+/** Headers that already mean something to browsers, proxies, Next.js or COVALink. */
+const TAKEN_HEADER =
+  /^(?:(?:accept|access-control|content|if|next|proxy|sec|x-forwarded|x-middleware|x-nextjs|x-invoke)(?:-.*)?|age|allow|authorization|cache-control|connection|cookie2?|date|dnt|etag|expect|expires|forwarded|from|host|keep-alive|last-event-id|link|location|max-forwards|origin|pragma|priority|purpose|range|referer|rsc|server|set-cookie2?|te|trailer|transfer-encoding|true-client-ip|cf-connecting-ip|upgrade(?:-insecure-requests)?|user-agent|vary|via|warning|x-client-ip|x-http-method-override|x-moz|x-original-.*|x-purpose|x-real-ip|x-requested-with|x-rewrite-.*|x-upload-filename)$/i;
+
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   APP_URL: z.url(),
@@ -46,6 +50,16 @@ export const envSchema = z.object({
   // Default for the `analytics.retentionDays` setting; same bounds.
   ANALYTICS_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(395),
   TRUST_PROXY: boolish,
+  // The header in which the reverse proxy puts the visitor's country. Blank
+  // means unset: no request header is ever read as a country.
+  COUNTRY_HEADER: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined)
+    .refine(
+      (name) => !name || (/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/.test(name) && !TAKEN_HEADER.test(name)),
+      "must be one header name of at most 64 characters that has no other meaning (not cookie, host or x-forwarded-for, for example)",
+    ),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 

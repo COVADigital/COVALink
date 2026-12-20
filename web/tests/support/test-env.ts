@@ -31,6 +31,7 @@ export function configureTestEnvironment(urlVar: "TEST_DATABASE_URL" | "E2E_DATA
     REQUIRE_EMAIL_VERIFICATION: "false",
     SMTP_HOST: "",
     TRUST_PROXY: "false",
+    COUNTRY_HEADER: "x-test-country",
     LOG_LEVEL: "silent",
   });
   return { url, name, storageRoot };

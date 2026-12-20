@@ -68,6 +68,27 @@ it("looks only at the start of an over-long user agent", () => {
   expect(visitorOf(new Headers({ "user-agent": "Mozilla/5.0 (iPhone) Mobi" })).device).toBe("mobile");
 });
 
+describe("the visitor's country", () => {
+  const at = (value?: string) => new Headers(value === undefined ? {} : { "x-test-country": value });
+
+  it("is one exact, known code; anything else is unknown", () => {
+    expect(visitorOf(at("CA")).country).toBe("CA");
+    for (const value of [undefined, "", "XX", "T1", "ca", "CAN", "C", "CA, US", "CA,CA", "CA;q=1", "ß", "../CA"]) expect(visitorOf(at(value)).country, value).toBeUndefined();
+    const repeated = at("CA");
+    repeated.append("x-test-country", "CA");
+    expect(visitorOf(repeated).country).toBeUndefined();
+  });
+
+  it("is never read while no header is named", async () => {
+    vi.resetModules();
+    vi.stubEnv("COUNTRY_HEADER", "");
+    const fresh = await import("@/features/blocks/visitor");
+    expect(fresh.visitorOf(at("CA"))).toEqual(fresh.visitorOf(at()));
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+});
+
 describe("locked links", () => {
   it("never open through /go, and open with the right code only, counting the click once", async () => {
     await publish(link(1, { lock: "code", lockSecret: "246810" }));

@@ -99,6 +99,37 @@ Repeat the check after changing the proxy configuration, for example after addin
 - **With `true` behind a verified proxy:** visitors are counted approximately, repeat views within 30 minutes are dropped, and each visitor is limited separately.
 - **With `true` without a verified proxy:** clients choose their own visitor identity, the same risk as for rate limits.
 
+### COUNTRY_HEADER
+
+**Default: empty.** No request header is read as a country, and the editor shows Location rules as unavailable.
+
+**What it does:** link rules can hide or change a link by the visitor's country. COVALink doesn't look countries up itself. It reads the header you name here, for example `cf-ipcountry` or `x-visitor-country`, which a proxy or CDN in front has to set. It works with any value of `TRUST_PROXY`.
+
+**Name a header only when both of these hold:**
+- the proxy in front **overwrites** that header on every request, also when it doesn't know the country, so a visitor can't send their own;
+- port 3000 can't be reached except through that proxy, as for `TRUST_PROXY`.
+
+**The value** must be exactly one two-letter country code in capitals, such as `CA`. Anything else counts as an unknown country: a missing or repeated header, lowercase letters, or placeholders such as `XX` and `T1`. For an unknown country, a rule with "is" doesn't fit and one with "is not" does.
+
+**Location rules aren't a geographic block.** Countries are guessed from addresses, and a VPN changes them. Don't rely on these rules where the law requires a block.
+
+**Check, after deploying with `COUNTRY_HEADER` set:**
+
+1. On a published profile, add a link titled `Country test` with two rules, in this order, and publish:
+   - Location is Antarctica: change the title to `Spoofed`;
+   - Location is *the country you're in*: change the title to `Country works`.
+2. From a machine outside the server, ask for the page with a spoofed header:
+
+   ```sh
+   curl -s https://<domain>/<handle> -H '<your COUNTRY_HEADER>: AQ' | grep -oE 'Spoofed|Country works|Country test' | sort -u
+   ```
+
+- **Pass:** `Country works`. Delete the test link.
+- **Fail, `Spoofed`:** the proxy passes the visitor's own header through. Clear `COUNTRY_HEADER` and redeploy.
+- **Fail, `Country test`:** the country arrived missing, repeated or in another form. Check what the proxy sends.
+
+Repeat the check after changing the proxy configuration.
+
 ## 4. Plain Docker Compose host
 
 Run these commands from a checkout of this repository on the server.
@@ -129,6 +160,7 @@ Run these commands from a checkout of this repository on the server.
 
 4. Put a TLS-terminating reverse proxy in front of `app:3000`; it should send HSTS. Then do the first-time setup (section 6).
 5. Optional: if the proxy overwrites `X-Forwarded-For` and `X-Real-IP`, set `TRUST_PROXY=true`, run `up -d` again, and run the check in [TRUST_PROXY](#trust_proxy).
+6. Optional: if the proxy sets a header with the visitor's country, name it in `COUNTRY_HEADER`, run `up -d` again, and run the check in [COUNTRY_HEADER](#country_header).
 
 ## 5. Coolify
 

@@ -45,7 +45,19 @@ export const RULE_LANGUAGES = {
   pt: "Portuguese", ro: "Romanian", ru: "Russian", es: "Spanish", sv: "Swedish", th: "Thai", tr: "Turkish", uk: "Ukrainian", vi: "Vietnamese",
 } as const;
 
-export const RULE_VALUES: Record<"platform" | "device" | "language", readonly string[]> = {
+/** ISO 3166-1 alpha-2 codes, and XK (Kosovo), which proxies report too. Their names come from `Intl.DisplayNames`. */
+const RULE_COUNTRIES = (
+  "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+  "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR " +
+  "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP " +
+  "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT " +
+  "MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW " +
+  "SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ " +
+  "UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW"
+).split(" ");
+
+export const RULE_VALUES: Record<"country" | "platform" | "device" | "language", readonly string[]> = {
+  country: RULE_COUNTRIES,
   platform: Object.keys(RULE_PLATFORMS),
   device: Object.keys(RULE_DEVICES),
   language: Object.keys(RULE_LANGUAGES),
@@ -58,9 +70,10 @@ const blank = (v: string) => (v ? v : undefined);
 
 export const linkRuleSchema = z
   .object({
-    on: z.enum(["platform", "device", "language"]),
+    on: z.enum(["country", "platform", "device", "language"]),
     op: z.enum(["is", "is_not"]),
-    values: z.string().max(400),
+    // Every country at once takes 749 characters.
+    values: z.string().max(1000),
     then: z.enum(["hide", "change"]),
     title: z.string().trim().max(100, "Use at most 100 characters"),
     url: z.string().trim().max(2048, "URL is too long"),

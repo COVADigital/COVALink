@@ -67,7 +67,7 @@ export function formatSettingValue(key: string, value: unknown): string {
   if (!spec) return "—";
   if (spec.kind === "boolean") return typeof value === "boolean" ? (value ? "On" : "Off") : "—";
   if (spec.kind === "integer") return typeof value === "number" && Number.isInteger(value) ? `${value}${spec.unit ? ` ${spec.unit}` : ""}` : "—";
-  return typeof value === "string" ? clip(value) : "—";
+  return typeof value === "string" ? clip(value) || "Not set" : "—";
 }
 
 export function formatAuditEntry(action: string, targetId: string | null, metadata: unknown): AuditDisplay {
