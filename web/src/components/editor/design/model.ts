@@ -1,5 +1,6 @@
 import type { ContrastIssue } from "@/features/themes/contrast";
 import { themeToStyle } from "@/features/themes/css";
+import { getPreset } from "@/features/themes/presets";
 import { canonicalTheme } from "@/features/themes/theme";
 import type { PresetId, ThemeInput } from "@/features/themes/schema";
 
@@ -69,6 +70,9 @@ export function switchBackground(bg: Background, type: Background["type"], last:
   }
 }
 
+/** Whether the look differs from its preset; the header isn't part of one. */
+export const isEdited = (theme: ThemeInput) => JSON.stringify({ ...theme, header: undefined }) !== JSON.stringify(getPreset(theme.preset).theme);
+
 /** Theme custom properties of `theme` as an inline style, for a preview tile (`.pp-tile`). */
 export const tileStyle = (theme: ThemeInput) => themeToStyle(canonicalTheme(theme));
 
@@ -76,6 +80,8 @@ export const tileStyle = (theme: ThemeInput) => themeToStyle(canonicalTheme(them
 export interface DesignList {
   issues: ContrastIssue[];
   serverErrors: Record<string, string[]>;
+  /** The colors the page uses, offered in every color picker. */
+  colors: readonly string[];
   missingImage: boolean;
   /** Changes when a stored theme replaced unfinished text. */
   resets: number;

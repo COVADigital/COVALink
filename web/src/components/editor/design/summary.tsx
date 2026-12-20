@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { FONT_LABELS, FONT_STACKS } from "@/features/themes/css";
 import { getPreset } from "@/features/themes/presets";
 import type { ThemeInput } from "@/features/themes/schema";
-import { ALIGN_LABELS, BACKGROUND_LABELS, VARIANT_LABELS, WIDTH_LABELS, tileStyle, type PanelId } from "./model";
+import { ALIGN_LABELS, BACKGROUND_LABELS, VARIANT_LABELS, WIDTH_LABELS, isEdited, tileStyle, type PanelId } from "./model";
 
 export const rowId = (panel: PanelId) => `design-row-${panel}`;
 
@@ -92,7 +92,7 @@ export function Summary({
     );
   }
   const preset = getPreset(theme.preset);
-  const edited = JSON.stringify(theme) !== JSON.stringify(preset.theme);
+  const edited = isEdited(theme);
   const variant = theme.button.variant === "soft" ? "fill" : theme.button.variant;
   const style = tileStyle(theme);
   return (

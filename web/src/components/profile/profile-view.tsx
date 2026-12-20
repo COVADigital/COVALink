@@ -1,10 +1,11 @@
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck, ImageIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Visitor } from "@/features/blocks/visibility";
 import { ProfileBlocks, type ViewBlock } from "@/components/profile/blocks";
 import type { ProfileDocument } from "@/features/profiles/document";
 import { followersText, type Followers } from "@/features/profiles/followers";
 import { themeToStyle } from "@/features/themes/css";
+import { headerOf, shownLayout, type ThemeHeader } from "@/features/themes/header";
 import { isMediaUrl } from "@/lib/validation/media";
 import { Picture } from "./picture";
 import "./theme-fonts";
@@ -22,18 +23,34 @@ export type ViewDocument = Omit<ProfileDocument, "blocks"> & { blocks: readonly 
  */
 export function ProfileHeader({
   header,
+  look,
   followers,
   verified,
   mode,
 }: {
   header: HeaderContent;
+  look: ThemeHeader;
   followers?: Followers;
   verified: boolean;
   mode: "public" | "preview";
 }) {
   const NameTag = mode === "public" ? "h1" : "p";
+  const banner = isMediaUrl(look.bannerUrl) ? look.bannerUrl : undefined;
+  const logo = isMediaUrl(look.logoUrl) ? look.logoUrl : undefined;
+  const layout = shownLayout(look.layout, Boolean(header.avatarUrl));
   return (
-    <header className="pp-header">
+    // A banner that is still to be chosen has a placeholder in the editor; visitors see the classic header.
+    <header className="pp-header" data-layout={layout === "banner" && !banner && mode === "public" ? "classic" : layout}>
+      {layout === "banner" &&
+        (banner ? (
+          <Picture className="pp-banner" src={banner} mode={mode} alt="" decoding="async" />
+        ) : (
+          mode === "preview" && (
+            <span className="pp-banner pp-banner-empty" data-testid="banner-placeholder">
+              <ImageIcon aria-hidden="true" />
+            </span>
+          )
+        ))}
       {header.avatarUrl && (
         <Picture
           className="pp-avatar"
@@ -47,7 +64,7 @@ export function ProfileHeader({
         />
       )}
       <NameTag className="pp-name" data-testid="profile-name">
-        {header.displayName}
+        {logo ? <Picture className="pp-logo" src={logo} mode={mode} alt={header.displayName} decoding="async" /> : header.displayName}
         {verified && (
           <BadgeCheck className="pp-verified" role="img" aria-label="Verified" />
         )}
@@ -104,7 +121,7 @@ export function ProfileView({
     <div className="pp-root" data-mode={mode} data-blur={blurImage ? "" : undefined}
       data-animate={animate ? "" : undefined} style={themeToStyle(document.theme, { blurImage })}>
       <Root className="pp-container">
-        <ProfileHeader header={document.header} followers={document.settings.followers} verified={verified} mode={mode} />
+        <ProfileHeader header={document.header} look={headerOf(document.theme)} followers={document.settings.followers} verified={verified} mode={mode} />
         {intro}
         <ProfileBlocks
           blocks={document.blocks}

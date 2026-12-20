@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as svc from "@/features/profiles/service";
 import { bootstrapSuperAdmin } from "@/features/setup/service";
 import { getPreset } from "@/features/themes/presets";
+import type { ThemeInput } from "@/features/themes/schema";
 import { presetTheme } from "@/features/themes/theme";
 import { resetDatabase, testSql } from "../support/db";
 
@@ -95,6 +96,26 @@ describe("published themes over HTTP", () => {
     expect(after.html).toContain("--pp-accent:#f472b6");
     expect(after.html).toContain("linear-gradient(200deg, #2e1065, #831843)");
     expect(after.html).not.toContain("#a3e635");
+  });
+
+  it("draws each header layout, and the classic one while a layout has no image", async () => {
+    const publish = async (h: object, avatarUrl?: string) => {
+      const theme = { ...getPreset("neon").theme, header: h } as ThemeInput;
+      ({ revision } = await svc.publishProfile(ownerId, profileId, {
+        expectedRevision: revision,
+        patch: { ...header, header: { ...header.header, ...(avatarUrl ? { avatarUrl } : {}) }, theme },
+      }));
+      return (await get("/themes")).html;
+    };
+    const me = "https://images.example.com/me.png";
+    for (const layout of ["hero", "cutout"]) expect(await publish({ layout }, me)).toContain(`data-layout="${layout}"`);
+    const burst = await publish({ layout: "shape", shape: "burst" }, me);
+    expect(burst).toContain('data-layout="shape"');
+    expect(burst).toContain("--pp-shape:url(");
+    expect(await publish({ layout: "hero" })).toContain('data-layout="classic"');
+    const banner = await publish({ layout: "banner" }, me);
+    expect(banner).toContain('data-layout="classic"');
+    expect(banner).not.toContain("banner-placeholder");
   });
 
   it("falls back to the default theme when the published theme can't be read", async () => {

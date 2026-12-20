@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { MAX_SOCIAL_ITEMS } from "@/features/blocks/definitions";
 import { getSocialPlatform, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
+import type { MediaKind } from "@/features/media/constants";
 import { stillUrl } from "@/features/media/layout.mjs";
 import { followersInputSchema, followersText, type Followers } from "@/features/profiles/followers";
 import { isMediaUrl, parseImageSrc } from "@/lib/validation/media";
@@ -26,6 +27,8 @@ export interface HeaderFields {
   onChange: (field: "displayName" | "bio" | "avatarUrl", value: string) => void;
   followers: Followers | null;
   onFollowers: (next: Followers | null) => void;
+  /** The upload size of the profile image: the larger one while the header draws it across the page. */
+  imageKind: MediaKind;
 }
 
 /** Who the page is about, at the top of the list: each part opens a dialog to change it. */
@@ -46,7 +49,7 @@ export function ProfileSummary({ header, list, media, disabled }: { header: Head
       >
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element -- the owner's chosen image, as the preview shows it
-          <img src={stillUrl(image)} alt="" className="size-full object-cover" />
+          <img src={stillUrl(image)} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
         ) : (
           header.displayName.trim().charAt(0).toUpperCase() || "?"
         )}
@@ -99,7 +102,20 @@ export function ProfileSummary({ header, list, media, disabled }: { header: Head
         </button>
       </div>
 
-      {dialog === "image" && <ImageDialog header={header} media={media} disabled={disabled} onClose={close} />}
+      {dialog === "image" && (
+        <ImageDialog
+          title="Profile image"
+          id="profile-image"
+          kind={header.imageKind}
+          value={header.avatarUrl}
+          error={header.errors.avatarUrl}
+          onChange={(v) => header.onChange("avatarUrl", v)}
+          address
+          media={media}
+          disabled={disabled}
+          onClose={close}
+        />
+      )}
       {dialog === "text" && (
         <EditorDialog open onClose={close} title="Title and bio">
           <form
@@ -172,11 +188,38 @@ function FollowersDialog({ followers, onChange, onClose }: { followers: Follower
   );
 }
 
-/** Where the profile image comes from: an upload, another site's address, or none. */
-function ImageDialog({ header, media, disabled, onClose }: { header: HeaderFields; media: NonNullable<BlockEditorProps["media"]>; disabled: boolean; onClose: () => void }) {
-  const [step, setStep] = useState<"menu" | "uploads" | "address">("menu");
+/** Where an image of the header comes from: an upload, another site's address (where `address` allows it), or none. */
+export function ImageDialog({
+  title,
+  id,
+  kind,
+  value,
+  error,
+  onChange,
+  address = false,
+  direct = false,
+  media,
+  disabled,
+  onClose,
+}: {
+  title: string;
+  /** Prefix of the picker's ids and test ids. */
+  id: string;
+  kind: MediaKind;
+  value: string;
+  error?: string;
+  /** The new address, or "" for none. */
+  onChange: (value: string) => void;
+  address?: boolean;
+  /** Starts with the uploads, without the list of sources. */
+  direct?: boolean;
+  media: NonNullable<BlockEditorProps["media"]>;
+  disabled: boolean;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState<"menu" | "uploads" | "address">(direct ? "uploads" : "menu");
   const [designing, setDesigning] = useState(false);
-  const uploaded = isMediaUrl(header.avatarUrl);
+  const uploaded = isMediaUrl(value);
   const back = () => setStep("menu");
   if (step === "menu") {
     const sources = [
@@ -188,7 +231,7 @@ function ImageDialog({ header, media, disabled, onClose }: { header: HeaderField
           setStep("uploads");
         },
       },
-      { name: "Use an image address", Icon: Link2, go: () => setStep("address") },
+      ...(address ? [{ name: "Use an image address", Icon: Link2, go: () => setStep("address") }] : []),
       {
         name: "Design in Canva",
         Icon: ExternalLink,
@@ -198,13 +241,13 @@ function ImageDialog({ header, media, disabled, onClose }: { header: HeaderField
           setStep("uploads");
         },
       },
-      ...(header.avatarUrl
+      ...(value
         ? [
             {
               name: "Remove the current image",
               Icon: Trash,
               go: () => {
-                header.onChange("avatarUrl", "");
+                onChange("");
                 onClose();
               },
             },
@@ -212,7 +255,7 @@ function ImageDialog({ header, media, disabled, onClose }: { header: HeaderField
         : []),
     ];
     return (
-      <EditorDialog open onClose={onClose} title="Profile image" width="max-w-120" divider>
+      <EditorDialog open onClose={onClose} title={title} width="max-w-120" divider>
         <ul className="grid overflow-y-auto px-6 py-5">
           {sources.map(({ name, Icon, go }) => (
             <li key={name}>
@@ -233,7 +276,7 @@ function ImageDialog({ header, media, disabled, onClose }: { header: HeaderField
     );
   }
   return (
-    <EditorDialog open onClose={onClose} title={step === "uploads" ? "Your images" : "Image address"} width="max-w-120" divider back={back}>
+    <EditorDialog open onClose={onClose} title={direct ? title : step === "uploads" ? "Your images" : "Image address"} width="max-w-120" divider back={direct ? undefined : back}>
       <form
         className="grid gap-4 overflow-y-auto p-5"
         onSubmit={(e) => {
@@ -244,17 +287,18 @@ function ImageDialog({ header, media, disabled, onClose }: { header: HeaderField
       >
         {step === "uploads" ? (
           <MediaPicker
-            kind="avatar"
-            testId="profile-image"
-            id="profile-image-upload"
+            kind={kind}
+            nouns={{ noun: "image", plural: "images" }}
+            testId={id}
+            id={`${id}-upload`}
             label="Your images"
-            value={uploaded ? header.avatarUrl : undefined}
-            onSelect={(url) => header.onChange("avatarUrl", url)}
-            onClear={() => header.onChange("avatarUrl", "")}
+            value={uploaded ? value : undefined}
+            onSelect={(url) => onChange(url)}
+            onClear={() => onChange("")}
             library={media.library}
             selectedInEditor={media.selectedInEditor}
             disabled={disabled}
-            error={header.errors.avatarUrl}
+            error={error}
             designing={designing}
           />
         ) : (
@@ -264,10 +308,10 @@ function ImageDialog({ header, media, disabled, onClose }: { header: HeaderField
             type="url"
             inputMode="url"
             placeholder="https://example.com/photo.jpg"
-            value={uploaded ? "" : header.avatarUrl}
-            error={header.errors.avatarUrl}
+            value={uploaded ? "" : value}
+            error={error}
             hint="An https:// address of a square image."
-            onChange={(e) => header.onChange("avatarUrl", e.target.value)}
+            onChange={(e) => onChange(e.target.value)}
           />
         )}
         <button type="submit" className={PILL_INK}>

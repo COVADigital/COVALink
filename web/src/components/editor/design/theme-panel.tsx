@@ -5,13 +5,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getPreset, THEME_PRESETS } from "@/features/themes/presets";
 import { ChoiceGroup } from "./choice-tiles";
-import { tileStyle, type PanelProps } from "./model";
+import { isEdited, tileStyle, type PanelProps } from "./model";
 import { PanelCard, PanelShell } from "./panel-shell";
 
 /** Starting points: the blank Custom canvas first, then the designed themes. Editing afterwards keeps the name, marked "edited". */
 export function ThemePanel({ list, theme, onBack }: PanelProps) {
   const preset = getPreset(theme.preset);
-  const edited = JSON.stringify(theme) !== JSON.stringify(preset.theme);
+  const edited = isEdited(theme);
   // Spoken (polite) so a keyboard or screen reader user hears that something changed in the preview.
   const [message, setMessage] = useState("");
   return (

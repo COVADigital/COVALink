@@ -30,7 +30,25 @@ The editor has four sections, **Content**, **Header**, **Design** and **Settings
 - **Unpublish** takes the public page offline without deleting anything.
 - If the same profile is open in two places, saving an older copy is refused rather than overwriting newer changes. Reload to get the current version.
 
-**Header** holds the profile's name, bio and avatar. **Settings** holds the page address, an optional page title and description for search engines and link previews, an option asking search engines not to index the page, and deleting the profile.
+**Header** and **Design** have **Undo** and **Redo** for the look of your page. **Cancel** puts both sections back to how you last saved them; it doesn't touch your links or settings. **Settings** holds the page address, an optional page title and description for search engines and link previews, an option asking search engines not to index the page, and deleting the profile.
+
+### Header
+
+**Header** holds your profile image, title and bio, and how they're arranged:
+
+| Layout | What visitors see |
+|---|---|
+| Classic | Your image in a circle, a rounded square or a square (set it under **Design**, **Layout**), with the title below |
+| Hero | Your image across the top of the page, fading into the background |
+| Banner | A wide image at the top, with your profile image over its lower edge |
+| Cutout | Your title at the top with your image below it, best with a picture on a transparent background |
+| Shape | Your image cut to one of five shapes |
+
+- Hero, Cutout and Shape are made from your profile image, so they ask for one first. Until there is one, and until a Banner has its image, visitors see the Classic layout.
+- These three draw the image large. An image you upload while one of them is chosen is kept at a larger size than usual. If yours is too small, the panel says so.
+- **Match the page to this photo** suggests a background in a color from your photo, with text and buttons that stay readable. Nothing changes until you accept, and **Undo** takes it back.
+- **Title style** shows the title as text, or an uploaded logo in its place. Screen readers and search engines still get the title.
+- **Alternative title font** gives the title a font of its own. **Title color** has a color picker, also by keyboard, with the colors your page already uses.
 
 ### Blocks
 

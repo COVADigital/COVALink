@@ -68,14 +68,22 @@ async function createProfile(page: Page, handle: string) {
 }
 
 const status = (page: Page) => page.getByTestId("editor-status").filter({ visible: true });
-const picker = (page: Page, kind: "avatar" | "background") => page.getByTestId(`media-${kind}`).filter({ visible: true });
-const items = (page: Page, kind: "avatar" | "background") => picker(page, kind).getByTestId("media-item");
+const picker = (page: Page, kind: "header-image" | "background") => page.getByTestId(`media-${kind}`).filter({ visible: true });
+const items = (page: Page, kind: "header-image" | "background") => picker(page, kind).getByTestId("media-item");
 const previewRoot = (page: Page) => page.getByTestId("profile-preview").filter({ visible: true }).locator(".pp-root");
 const field = (page: Page, label: string) => page.getByLabel(label, { exact: true }).filter({ visible: true });
 
-async function uploadInto(page: Page, kind: "avatar" | "background", file: { name: string; mimeType: string; buffer: Buffer }) {
+async function uploadInto(page: Page, kind: "header-image" | "background", file: { name: string; mimeType: string; buffer: Buffer }) {
   await page.getByTestId(`media-file-${kind}`).setInputFiles(file);
 }
+
+/** The profile image's uploads, from the Header section. */
+async function openImages(page: Page) {
+  await page.getByRole("tab", { name: "Header" }).click();
+  await page.locator("#avatar-button").click();
+  await page.getByRole("dialog", { name: "Profile image" }).getByRole("button", { name: "Upload or choose an image or GIF" }).click();
+}
+const closeImages = (page: Page) => page.getByRole("dialog", { name: "Your images" }).getByRole("button", { name: "Done" }).click();
 
 async function publish(page: Page) {
   await page.getByRole("button", { name: /^Publish/ }).click();
@@ -102,19 +110,18 @@ const loaded = (el: Locator) => el.evaluate((i: HTMLImageElement) => i.complete 
 
 test("uploads an avatar through the file picker, selects it, publishes it and shows it on the public page", async ({ page }) => {
   editorUrl = await createProfile(page, "mediapage");
-  await page.getByRole("tab", { name: "Header" }).click();
-  await expect(picker(page, "avatar").getByTestId("media-empty")).toBeVisible();
-  await expect(picker(page, "avatar").getByTestId("media-quota")).toHaveText("0 B of 50.0 MB used");
+  await openImages(page);
+  await expect(picker(page, "header-image").getByTestId("media-empty")).toBeVisible();
+  await expect(picker(page, "header-image").getByTestId("media-quota")).toHaveText("0 B of 50.0 MB used");
 
-  await uploadInto(page, "avatar", { name: "portrait.png", mimeType: "image/png", buffer: await img.png(900, 700, "#cc3366") });
-  await expect(picker(page, "avatar").getByTestId("media-status")).toContainText("Uploaded and selected");
-  await expect(items(page, "avatar")).toHaveCount(1);
-  const selected = items(page, "avatar").first().getByRole("button", { name: /^Use portrait\.png, 512 × 398 px/ });
+  await uploadInto(page, "header-image", { name: "portrait.png", mimeType: "image/png", buffer: await img.png(900, 700, "#cc3366") });
+  await expect(picker(page, "header-image").getByTestId("media-status")).toContainText("Uploaded and selected");
+  await expect(items(page, "header-image")).toHaveCount(1);
+  const selected = items(page, "header-image").first().getByRole("button", { name: /^Use portrait\.png, 512 × 398 px/ });
   await expect(selected).toHaveAttribute("aria-pressed", "true");
-  const url = (await items(page, "avatar").first().getAttribute("data-url"))!;
+  const url = (await items(page, "header-image").first().getAttribute("data-url"))!;
   expect(url).toMatch(/^\/media\/[0-9a-f-]{36}\.webp$/);
-  // The external-address field gives way to the uploaded avatar; the preview shows it.
-  await expect(page.locator("#avatarUrl")).toHaveCount(0);
+  await closeImages(page);
   const previewAvatar = previewRoot(page).locator(".pp-avatar");
   await expect(previewAvatar).toHaveAttribute("src", `${url}?still=1`);
   await expect.poll(() => loaded(previewAvatar)).toBe(true);
@@ -129,10 +136,10 @@ test("uploads an avatar through the file picker, selects it, publishes it and sh
 
 test("shows upload errors from the server: an SVG disguised as a PNG is refused", async ({ page }) => {
   await openEditor(page);
-  await page.getByRole("tab", { name: "Header" }).click();
-  await uploadInto(page, "avatar", { name: "logo.png", mimeType: "image/png", buffer: img.svg() });
-  await expect(picker(page, "avatar").getByTestId("media-error")).toHaveText("SVG images aren't supported. Use a JPEG, PNG, WebP or GIF image.");
-  await expect(items(page, "avatar")).toHaveCount(1);
+  await openImages(page);
+  await uploadInto(page, "header-image", { name: "logo.png", mimeType: "image/png", buffer: img.svg() });
+  await expect(picker(page, "header-image").getByTestId("media-error")).toHaveText("SVG images aren't supported. Use a JPEG, PNG, WebP or GIF image.");
+  await expect(items(page, "header-image")).toHaveCount(1);
 });
 
 test("background image: required before saving, contrast checked over the image, preview and public page agree", async ({ page }) => {
@@ -202,8 +209,8 @@ test("server-side contrast enforcement over an image matches the editor's warnin
 
 test("deletion: in-use images explain why they can't be deleted; unused ones are deleted after confirmation", async ({ page }) => {
   await openEditor(page);
-  await page.getByRole("tab", { name: "Header" }).click();
-  const first = items(page, "avatar").first();
+  await openImages(page);
+  const first = items(page, "header-image").first();
   const firstUrl = (await first.getAttribute("data-url"))!;
 
   // Used by the saved draft and the published page.
@@ -216,21 +223,21 @@ test("deletion: in-use images explain why they can't be deleted; unused ones are
   await expect(first.getByTestId("media-delete")).toBeFocused();
 
   // A new upload is selected here but not saved yet: also protected.
-  await uploadInto(page, "avatar", { name: "second.webp", mimeType: "image/webp", buffer: await img.webp(300, 300, "#22aa66") });
-  await expect(items(page, "avatar")).toHaveCount(2);
-  const second = items(page, "avatar").first();
+  await uploadInto(page, "header-image", { name: "second.webp", mimeType: "image/webp", buffer: await img.webp(300, 300, "#22aa66") });
+  await expect(items(page, "header-image")).toHaveCount(2);
+  const second = items(page, "header-image").first();
   await second.getByTestId("media-delete").click();
   await expect(dialog.getByTestId("media-in-use")).toContainText("this editor (selected, not saved yet)");
   await dialog.getByRole("button", { name: "Close" }).click();
 
   // Choose the first again: the second is unused, so it can be deleted (keyboard: Enter opens, the action confirms).
-  await picker(page, "avatar").locator(`[data-url="${firstUrl}"]`).getByRole("button", { name: /^Use / }).click();
+  await picker(page, "header-image").locator(`[data-url="${firstUrl}"]`).getByRole("button", { name: /^Use / }).click();
   await second.getByTestId("media-delete").focus();
   await page.keyboard.press("Enter");
   await expect(dialog.getByRole("heading")).toHaveText("Delete this image?");
   await dialog.getByRole("button", { name: "Delete image" }).click();
-  await expect(picker(page, "avatar").getByTestId("media-status")).toHaveText("Image deleted.");
-  await expect(items(page, "avatar")).toHaveCount(1);
+  await expect(picker(page, "header-image").getByTestId("media-status")).toHaveText("Image deleted.");
+  await expect(items(page, "header-image")).toHaveCount(1);
   await expect(page.getByTestId("unsaved-indicator")).toHaveCount(0);
 });
 
@@ -259,15 +266,16 @@ const isStill = async (page: Page, url: string) => ((await sharp(await (await pa
 
 test("a GIF is shown still while editing, plays once on the public page, and is never loaded for reduced motion", async ({ page, browser, baseURL }) => {
   const editor = await createProfile(page, "mediamoving");
-  await page.getByRole("tab", { name: "Header" }).click();
+  await openImages(page);
   const gif = await img.animation("gif", { width: 400, height: 400, frames: 4, delay: 200 });
-  await uploadInto(page, "avatar", { name: "wave.gif", mimeType: "image/gif", buffer: gif });
-  await expect(picker(page, "avatar").getByTestId("media-status")).toContainText("Uploaded and selected");
-  const item = items(page, "avatar").first();
+  await uploadInto(page, "header-image", { name: "wave.gif", mimeType: "image/gif", buffer: gif });
+  await expect(picker(page, "header-image").getByTestId("media-status")).toContainText("Uploaded and selected");
+  const item = items(page, "header-image").first();
   await expect(item.getByRole("button", { name: "Use wave.gif, 400 × 400 px, animated" })).toHaveAttribute("aria-pressed", "true");
   await expect(item).toContainText("Animated");
   const url = (await item.getAttribute("data-url"))!;
   await expect(item.locator("img")).toHaveAttribute("src", `${url}?still=1`);
+  await closeImages(page);
   const shown = previewRoot(page).locator(".pp-avatar");
   await expect(shown).toHaveAttribute("src", `${url}?still=1`);
   await expect.poll(() => loaded(shown)).toBe(true);
@@ -299,19 +307,19 @@ test("a GIF is shown still while editing, plays once on the public page, and is 
 
 test("takes a pasted or dropped image, and explains itself when there is none", async ({ page }) => {
   pasteUrl = await createProfile(page, "mediapaste");
-  await page.getByRole("tab", { name: "Header" }).click();
-  const box = picker(page, "avatar");
+  await openImages(page);
+  const box = picker(page, "header-image");
   const message = box.getByTestId("media-status");
-  const before = await items(page, "avatar").count();
+  const before = await items(page, "header-image").count();
 
   // By keyboard: the upload button is focused, then Ctrl+V.
   await copy(page, await img.png(320, 240, "#884422"));
   await box.getByRole("button", { name: /^Upload / }).focus();
   await page.keyboard.press("ControlOrMeta+v");
   await expect(message).toContainText("Uploaded and selected");
-  await expect(items(page, "avatar")).toHaveCount(before + 1);
+  await expect(items(page, "header-image")).toHaveCount(before + 1);
   await expect(box).toBeFocused(); // still there for the next paste
-  const pasted = (await items(page, "avatar").first().getAttribute("data-url"))!;
+  const pasted = (await items(page, "header-image").first().getAttribute("data-url"))!;
   await expect(previewRoot(page).locator(".pp-avatar")).toHaveAttribute("src", `${pasted}?still=1`);
 
   // A copied address is not an image, and is never fetched.
@@ -333,8 +341,8 @@ test("takes a pasted or dropped image, and explains itself when there is none", 
   await expect(box.getByTestId("media-error")).toHaveText("Add one image at a time.");
   await drag(box, "drop", [file]);
   await expect(message).toContainText("Uploaded and selected");
-  await expect(items(page, "avatar")).toHaveCount(before + 2);
-  await expect(items(page, "avatar").first().getByRole("button", { name: /^Use dropped\.png/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(items(page, "header-image")).toHaveCount(before + 2);
+  await expect(items(page, "header-image").first().getByRole("button", { name: /^Use dropped\.png/ })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Design in Canva opens a new tab without sending anything, and shows how to bring the image back", async ({ page, context }) => {
@@ -344,14 +352,14 @@ test("Design in Canva opens a new tab without sending anything, and shows how to
     await route.fulfill({ contentType: "text/html", body: "<title>Design</title>" });
   });
   await openEditor(page, pasteUrl);
-  await page.getByRole("tab", { name: "Header" }).click();
-  const link = picker(page, "avatar").getByRole("link", { name: "Design in Canva (opens a new tab)" });
-  await expect(picker(page, "avatar").getByTestId("canva-steps")).toHaveCount(0);
+  await openImages(page);
+  const link = picker(page, "header-image").getByRole("link", { name: "Design in Canva (opens a new tab)" });
+  await expect(picker(page, "header-image").getByTestId("canva-steps")).toHaveCount(0);
   await link.focus();
   const tab = context.waitForEvent("page");
   await page.keyboard.press("Enter");
   expect(await (await tab).evaluate(() => window.opener)).toBeNull();
-  await expect(picker(page, "avatar").getByTestId("canva-steps").getByRole("listitem")).toHaveCount(3);
+  await expect(picker(page, "header-image").getByTestId("canva-steps").getByRole("listitem")).toHaveCount(3);
 
   // The same from the profile image's menu, which then shows the steps beside the upload button.
   await openEditor(page, pasteUrl);
@@ -403,8 +411,9 @@ test("every image picker works by keyboard alone: choose a file, or paste one", 
   await addBlock(page, "image");
   await exercise("image");
 
-  await page.getByRole("tab", { name: "Header" }).click();
-  await exercise("avatar");
+  await openImages(page);
+  await exercise("header-image");
+  await page.keyboard.press("Escape");
 
   await openDesignPanel(page, "Wallpaper");
   await choice(page, "Wallpaper style", "Image").click();
@@ -416,22 +425,23 @@ test.describe("phone viewport", () => {
 
   test("upload, select, publish, view, and the delete refusal all work at 390 px without horizontal scrolling", async ({ page }) => {
     const url = await createProfile(page, "mediaphone");
-    await page.getByRole("tab", { name: "Header" }).click();
-    await uploadInto(page, "avatar", { name: "phone.jpg", mimeType: "image/jpeg", buffer: await img.jpeg(600, 800, "#336699") });
-    await expect(picker(page, "avatar").getByTestId("media-status")).toContainText("Uploaded and selected");
-    const chosen = items(page, "avatar").first();
+    await openImages(page);
+    await uploadInto(page, "header-image", { name: "phone.jpg", mimeType: "image/jpeg", buffer: await img.jpeg(600, 800, "#336699") });
+    await expect(picker(page, "header-image").getByTestId("media-status")).toContainText("Uploaded and selected");
+    const chosen = items(page, "header-image").first();
     await expect(chosen.getByRole("button", { name: /^Use phone\.jpg/ })).toHaveAttribute("aria-pressed", "true");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     // The drop area's controls are easy to hit with a finger, also on the narrowest phones.
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
-      const area = picker(page, "avatar");
+      const area = picker(page, "header-image");
       for (const control of [area.getByRole("button", { name: /^Upload / }), area.getByRole("link", { name: /Canva/ })]) {
         expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
     await page.setViewportSize({ width: 390, height: 844 });
+    await closeImages(page);
     await publish(page);
 
     await page.goto("/mediaphone");
@@ -440,8 +450,8 @@ test.describe("phone viewport", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
     await openEditor(page, url);
-    await page.getByRole("tab", { name: "Header" }).click();
-    await items(page, "avatar").first().getByTestId("media-delete").tap();
+    await openImages(page);
+    await items(page, "header-image").first().getByTestId("media-delete").tap();
     await expect(page.getByRole("alertdialog").getByTestId("media-in-use")).toContainText("/mediaphone");
     await page.getByRole("alertdialog").getByRole("button", { name: "Close" }).tap();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

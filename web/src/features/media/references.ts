@@ -36,6 +36,10 @@ export function collectMediaReferences(raw: unknown): MediaReference[] {
 
 export const AVATAR_PATH = "header.avatarUrl";
 export const BACKGROUND_PATH = "theme.background.imageUrl";
+export const BANNER_PATH = "theme.header.bannerUrl";
+export const LOGO_PATH = "theme.header.logoUrl";
+/** Every image a theme refers to. All come from the larger (background) uploads. */
+export const THEME_IMAGE_PATHS: readonly string[] = [BACKGROUND_PATH, BANNER_PATH, LOGO_PATH];
 
 /**
  * The config of the image block whose `src` is at `path` in `doc`, or null.
@@ -59,13 +63,13 @@ function isLinkThumbnail(path: (string | number)[], doc: unknown): boolean {
 
 /**
  * The kind a reference must have at a known position, or null for any other
- * position: the avatar, the theme background, and the `src` of an image block
- * or the thumbnail of a link in `doc` (both share the background library).
+ * position: the images of the theme, and the `src` of an image block or the
+ * thumbnail of a link in `doc` (all share the background library). The avatar
+ * may be either kind, because some header layouts draw it across the page.
  */
 export function expectedKind(path: (string | number)[], doc?: unknown): MediaKind | null {
   const p = path.join(".");
-  if (p === AVATAR_PATH) return "avatar";
-  if (p === BACKGROUND_PATH) return "background";
+  if (THEME_IMAGE_PATHS.includes(p)) return "background";
   if (doc !== undefined && (imageBlockAt(path, doc) || isLinkThumbnail(path, doc))) return "background";
   return null;
 }

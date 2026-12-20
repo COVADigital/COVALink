@@ -13,7 +13,7 @@ import { logger } from "@/lib/logger";
 import { OUTPUT_MIME, type MediaKind } from "./constants";
 import { mediaKeyFromUrl, mediaUrl } from "./layout.mjs";
 import type { ProcessedImage } from "./pipeline";
-import { AVATAR_PATH, BACKGROUND_PATH, collectMediaReferences, expectedKind, imageBlockAt, referencedKeys, type MediaReference } from "./references";
+import { AVATAR_PATH, THEME_IMAGE_PATHS, collectMediaReferences, expectedKind, imageBlockAt, referencedKeys, type MediaReference } from "./references";
 import { mediaStorage, type MediaStorage } from "./storage";
 import type { MediaAssetView, MediaLibrary, MediaUsage } from "./types";
 
@@ -245,20 +245,17 @@ export async function removeStoredFiles(keys: string[], operation: string, stora
 // ------------------------------------------------------------- references --
 
 const NOT_IN_LIBRARY = IMAGE_NOT_IN_LIBRARY;
-const WRONG_KIND: Record<MediaKind, string> = {
-  avatar: "Choose one of your uploaded avatars here.",
-  background: "Choose one of your uploaded background images here.",
-};
+const WRONG_KIND = "Choose one of your uploaded background images here.";
 const IMAGE_WRONG_KIND = "Choose one of your uploaded images here. Avatars can't be used in image blocks.";
-const FIELD_FOR: Record<string, string> = { [AVATAR_PATH]: "avatarUrl", [BACKGROUND_PATH]: "theme.background.imageUrl" };
+const FIELD_FOR: Record<string, string> = { [AVATAR_PATH]: "avatarUrl", ...Object.fromEntries(THEME_IMAGE_PATHS.map((p) => [p, p])) };
 
 /** Which references a check covers; all of them when omitted. */
 export type ReferenceScope = (ref: MediaReference) => boolean;
 
 /**
  * Every uploaded-image reference in `doc` (or only those `scope` selects) must
- * be an existing asset owned by `ownerId`, of the right kind at the avatar,
- * background and image-block positions. An image block's stored
+ * be an existing asset owned by `ownerId`, of the right kind in the theme's
+ * images and at image-block positions. An image block's stored
  * `width`/`height` must also equal the row's. The rows are locked FOR SHARE
  * until the caller's transaction ends, so a concurrent delete waits and then
  * sees the new reference. Another user's asset is reported exactly like a
@@ -285,7 +282,7 @@ export async function assertMediaReferences(tx: Tx, ownerId: string, doc: unknow
     const sized = !image || (row !== undefined && image.width === row.width && image.height === row.height);
     if (owned && (!want || row.kind === want) && sized) continue;
     const field = FIELD_FOR[ref.path.join(".")];
-    if (field) (fieldErrors[field] ??= []).push(owned && want ? WRONG_KIND[want] : NOT_IN_LIBRARY);
+    if (field) (fieldErrors[field] ??= []).push(owned && want ? WRONG_KIND : NOT_IN_LIBRARY);
     else elsewhere = true;
   }
   if (elsewhere) throw new AppError("This profile refers to uploaded images that aren't in your library.", "VALIDATION", fieldErrors);

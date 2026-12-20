@@ -86,7 +86,7 @@ test("the owner styles the card, and the saved name and colour come back after a
   await expect(page.getByRole("heading", { level: 1, name: "Business card" })).toBeVisible();
   await expect(page.getByTestId("card-preview")).toHaveAttribute("alt", "Business card preview: Ada");
 
-  await page.getByLabel("Display name").fill("Ada Card");
+  await page.getByLabel("Display name").filter({ visible: true }).fill("Ada Card");
   await page.getByRole("radio", { name: "Navy" }).click();
   await expect(page.getByTestId("card-preview")).toHaveAttribute("alt", "Business card preview: Ada Card");
   await expect(page.getByText("Save to download your changes.")).toBeVisible();
@@ -94,7 +94,7 @@ test("the owner styles the card, and the saved name and colour come back after a
   await expect(page.getByTestId("card-download")).toBeVisible();
 
   await page.reload();
-  await expect(page.getByLabel("Display name")).toHaveValue("Ada Card");
+  await expect(page.getByLabel("Display name").filter({ visible: true })).toHaveValue("Ada Card");
   await expect(page.getByRole("radio", { name: "Navy" })).toBeChecked();
 
   const download = page.waitForEvent("download");

@@ -607,7 +607,9 @@ describe("structural media references", () => {
       "blocks.0.config.src",
     ]);
     expect([...referencedKeys(doc)].sort()).toEqual([KEY, KEY2].sort());
-    expect(expectedKind(["header", "avatarUrl"])).toBe("avatar");
+    expect(expectedKind(["header", "avatarUrl"])).toBeNull(); // any size: some header layouts show it large
+    expect(expectedKind(["theme", "header", "bannerUrl"])).toBe("background");
+    expect(expectedKind(["theme", "header", "logoUrl"])).toBe("background");
     expect(expectedKind(["theme", "background", "imageUrl"])).toBe("background");
     expect(expectedKind(["blocks", 0, "config", "src"])).toBeNull();
   });

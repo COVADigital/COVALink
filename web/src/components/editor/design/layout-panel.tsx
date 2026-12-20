@@ -2,6 +2,7 @@
 
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { headerOf, largeImage } from "@/features/themes/header";
 import { ALIGNS, AVATAR_SHAPES, AVATAR_SIZES, SPACINGS, WIDTHS } from "@/features/themes/schema";
 import { ChoiceGroup } from "./choice-tiles";
 import { themeFieldId } from "./fields";
@@ -40,6 +41,9 @@ export function LayoutPanel({ list, theme, onBack }: PanelProps) {
           choices={ALIGNS.map((v) => ({ value: v, label: ALIGN_LABELS[v] }))}
           onChange={(v) => list.update("layout.align", v)}
         />
+        {largeImage(headerOf(theme).layout) && (
+          <p className="rounded-2xl bg-cl-inset px-4 py-3 text-sm text-cl-ink-2">Your header layout draws the profile image its own way, so the avatar settings below don&apos;t change it.</p>
+        )}
         <ChoiceGroup
           inline
           legend="Avatar shape"

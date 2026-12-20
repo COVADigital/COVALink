@@ -229,7 +229,7 @@ describe("contextual media kinds", () => {
   it("requires the background kind only for the src of an actual image block", () => {
     const kinds = Object.fromEntries(collectMediaReferences(doc).map((r) => [r.path.join("."), expectedKind(r.path, doc)]));
     expect(kinds).toEqual({
-      "header.avatarUrl": "avatar",
+      "header.avatarUrl": null,
       "theme.background.imageUrl": "background",
       "blocks.0.config.src": "background",
       "blocks.1.config.src": null,

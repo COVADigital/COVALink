@@ -1,7 +1,8 @@
 "use client";
 
 import { ChevronLeft } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { use, useEffect, useRef, type ReactNode } from "react";
+import { DraftBarContext } from "@/components/editor/draft-bar";
 
 /**
  * One Design panel: a chevron back to the summary, a title that takes focus
@@ -21,6 +22,7 @@ export function PanelShell({
   backLabel?: string;
   children: ReactNode;
 }) {
+  const bar = use(DraftBarContext);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -30,7 +32,7 @@ export function PanelShell({
       aria-labelledby="design-panel-heading"
       className="grid min-w-0 gap-6 ed-md:motion-safe:animate-in ed-md:motion-safe:fade-in-0 ed-md:motion-safe:slide-in-from-right-2"
     >
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <button
           type="button"
           onClick={onBack}
@@ -48,6 +50,7 @@ export function PanelShell({
           {title}
         </h3>
         {action}
+        {bar}
       </div>
       {children}
     </section>
