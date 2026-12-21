@@ -19,12 +19,16 @@ export function hsvToHex([h, s, v]: Hsv): string {
   return `#${channel(5)}${channel(3)}${channel(1)}`;
 }
 
+/** RGB distance below which two picked colors count as the same. */
+const SIMILAR = 64;
+
 /**
- * The color that stands out in an image's pixels (RGBA bytes): the most common
- * one after similar colors are grouped, with vivid colors counting for more
- * than greys. Null when there is nothing opaque.
+ * The colors that stand out in an image's pixels (RGBA bytes), most common
+ * first: similar colors are grouped, vivid colors count for more than greys,
+ * and a group too close to one already picked is skipped. At most `count`;
+ * empty when there is nothing opaque.
  */
-export function mainColor(pixels: ArrayLike<number>): string | null {
+export function mainColors(pixels: ArrayLike<number>, count: number): string[] {
   const groups = new Map<number, { weight: number; sum: [number, number, number] }>();
   for (let i = 0; i + 3 < pixels.length; i += 4) {
     if (pixels[i + 3] < 128) continue;
@@ -37,6 +41,15 @@ export function mainColor(pixels: ArrayLike<number>): string | null {
     rgb.forEach((c, j) => (group.sum[j] += c * weight));
     groups.set(key, group);
   }
-  const best = [...groups.values()].sort((a, b) => b.weight - a.weight)[0];
-  return best ? `#${best.sum.map((c) => Math.round(c / best.weight).toString(16).padStart(2, "0")).join("")}` : null;
+  const picked: number[][] = [];
+  for (const g of [...groups.values()].sort((a, b) => b.weight - a.weight)) {
+    const rgb = g.sum.map((c) => Math.round(c / g.weight));
+    if (picked.some((p) => Math.hypot(p[0] - rgb[0], p[1] - rgb[1], p[2] - rgb[2]) < SIMILAR)) continue;
+    picked.push(rgb);
+    if (picked.length === count) break;
+  }
+  return picked.map((rgb) => `#${rgb.map((c) => c.toString(16).padStart(2, "0")).join("")}`);
 }
+
+/** The one color that stands out in an image's pixels, or null when there is nothing opaque. */
+export const mainColor = (pixels: ArrayLike<number>): string | null => mainColors(pixels, 1)[0] ?? null;

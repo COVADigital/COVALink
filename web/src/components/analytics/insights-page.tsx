@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { addDays, formatDay, MAX_RANGE_DAYS, rangeLabel, rangeQuery, utcToday, type RangeInput } from "@/features/analytics/range";
 import type { ProfileAnalytics } from "@/features/analytics/service";
 import { listOwnedProfiles } from "@/features/profiles/active";
+import { can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -38,7 +39,8 @@ export async function InsightsPage<T extends ProfileAnalytics>({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
   read: (ownerId: string, profileId: string, input: RangeInput) => Promise<T>;
-  children: (data: T, links: { base: string; query: string }) => ReactNode;
+  /** `admin`: the viewer runs this site, so notes can name its settings. */
+  children: (data: T, links: { base: string; query: string; admin: boolean }) => ReactNode;
 }) {
   const user = await requireUser();
   const { id } = await params;
@@ -109,7 +111,7 @@ export async function InsightsPage<T extends ProfileAnalytics>({
             /{profile.handle} isn&apos;t published, so no new views or clicks are recorded.
           </p>
         )}
-        {children(data, { base, query })}
+        {children(data, { base, query, admin: can(user.role, "admin.access") })}
       </main>
     </AppShell>
   );

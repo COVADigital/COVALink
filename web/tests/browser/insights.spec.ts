@@ -213,12 +213,17 @@ test("traffic sources: a source's switch takes its line out of the chart", async
   await page.goto(`/dashboard/profiles/${profileId}/analytics/sources`);
   const table = page.getByTestId("sources-table");
   await expect(table.getByRole("row", { name: /instagram\.com 2 67%/ })).toBeVisible();
+  const top = (await table.boundingBox())!.y;
   const box = page.getByRole("checkbox", { name: "Show instagram.com in the chart" });
   await expect(box).toBeChecked();
   await box.uncheck();
   await expect(box).not.toBeChecked();
   await expect(page.getByRole("group", { name: /biggest sources/ }).locator("path")).toHaveCount(1);
   expect(await axe(page)).toEqual([]);
+  // With every line off, the chart says how to bring one back, and the table stays put.
+  for (const other of await page.getByRole("checkbox", { name: /^Show .* in the chart$/, checked: true }).all()) await other.uncheck();
+  await expect(page.getByTestId("sources-none-shown")).toHaveText("Tick a source in the table to draw its line.");
+  expect((await table.boundingBox())!.y).toBe(top);
 });
 
 test("Home's week links open the matching Insights pages", async ({ page }) => {

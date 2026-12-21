@@ -49,7 +49,7 @@ async function Section({ params, searchParams }: Props) {
   const View = section === "activity" ? Activity : section === "links" ? Links : Visitors;
   return (
     <InsightsPage {...page} read={all}>
-      {(data) => <View data={data} />}
+      {(data, { admin }) => (View === Visitors ? <Visitors data={data} admin={admin} /> : <View data={data} />)}
     </InsightsPage>
   );
 }
@@ -180,7 +180,7 @@ function Contacts({ data }: { data: ContactInsights }) {
   );
 }
 
-function Visitors({ data }: { data: ProfileAnalytics }) {
+function Visitors({ data, admin }: { data: ProfileAnalytics; admin?: boolean }) {
   const { totals } = data;
   return (
     <div className="grid items-start gap-5 ed-md:grid-cols-2">
@@ -197,7 +197,15 @@ function Visitors({ data }: { data: ProfileAnalytics }) {
         <p className="mt-3 text-2xl leading-7 font-semibold tabular-nums" data-testid="stat-visitors" data-availability={totals.visitorAvailability}>
           {totals.visitorAvailability === "unavailable" ? "—" : number.format(totals.visitors)}
         </p>
-        <p className="text-sm text-cl-ink-2">{VISITOR_NOTES[totals.visitorAvailability]}</p>
+        <p className="text-sm text-cl-ink-2">
+          {totals.visitorAvailability === "unavailable" && admin ? (
+            <>
+              Unavailable: this server can&apos;t tell visitors apart. Set <code>TRUST_PROXY=true</code> after the check in the deployment guide.
+            </>
+          ) : (
+            VISITOR_NOTES[totals.visitorAvailability]
+          )}
+        </p>
       </section>
       <section aria-labelledby="opened-heading" className={`${card} gap-3`}>
         <h2 id="opened-heading" className="text-base font-semibold">

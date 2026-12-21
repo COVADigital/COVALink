@@ -1,0 +1,346 @@
+"use client";
+
+import { IdCard, Image as ImageIcon, Palette, Scan, Sparkles, SquareUserRound, Star, TextCursorInput, X, type LucideIcon } from "lucide-react";
+import { Dialog as DialogPrimitive } from "radix-ui";
+import { useMemo, useState } from "react";
+import { EditorDialog } from "@/components/editor/content/ui";
+import { PILL_INK, ring } from "@/components/editor/content/pill";
+import { ProfileView, type ViewDocument } from "@/components/profile/profile-view";
+import { Switch } from "@/components/ui/switch";
+import type { ViewBlock } from "@/components/profile/blocks";
+import { stillUrl } from "@/features/media/layout.mjs";
+import { mainColors } from "@/features/themes/hsv";
+import { canonicalTheme } from "@/features/themes/theme";
+import { changesFor, findTips, newColors, type Changes, type Choices, type Tip, type TipId, type TipInput } from "./tips";
+
+const BIO_LIMIT = 300;
+
+const TIP_TEXT: Record<TipId, { Icon: LucideIcon; title: string; text: string }> = {
+  hero: { Icon: SquareUserRound, title: "Use a Hero profile image", text: "Show your photo large across the top of your page" },
+  colors: { Icon: Palette, title: "Match your colors to your photo", text: "A background from your photo, with text and buttons that stay easy to read" },
+  animation: { Icon: Star, title: "Animate your top link", text: "A short pulse draws the eye to it when your page opens" },
+  featured: { Icon: Scan, title: "Feature your most-clicked link", text: "Show it as a large picture card" },
+  titles: { Icon: TextCursorInput, title: "Give links clear titles", text: "Name links by where they go instead of their web address" },
+  bio: { Icon: IdCard, title: "Add a bio", text: "Tell visitors who you are in a sentence or two" },
+  icons: { Icon: ImageIcon, title: "Add link icons", text: "Help visitors spot each link at a glance" },
+};
+
+/** Up to three colors of the whole photo; none if it can't be read. */
+async function readPhotoColors(url: string): Promise<string[]> {
+  try {
+    const img = new Image();
+    img.src = stillUrl(url);
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 48;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return [];
+    ctx.drawImage(img, 0, 0, 48, 48);
+    return mainColors(ctx.getImageData(0, 0, 48, 48).data, 3);
+  } catch {
+    return [];
+  }
+}
+
+/** The page with the changes applied, for the preview only. */
+function previewOf(page: ViewDocument, changes: Changes): ViewDocument {
+  const blocks = page.blocks.map((b): ViewBlock => {
+    const change = changes.links[b.id];
+    if (!change || b.type !== "link" || !("config" in b)) return b;
+    return { ...b, config: { ...b.config, ...change } } as ViewBlock;
+  });
+  return {
+    ...page,
+    blocks,
+    header: changes.bio ? { ...page.header, bio: changes.bio } : page.header,
+    theme: changes.theme ? canonicalTheme(changes.theme) : page.theme,
+  };
+}
+
+type Step = "intro" | "checking" | "tips";
+
+/**
+ * The Enhance takeover: an introduction, then the tips that apply to this page
+ * beside a live preview of them. Applying puts the switched-on tips into the
+ * editor's draft; nothing is saved or published here. Closing discards them.
+ */
+export function EnhanceTakeover({
+  open,
+  onClose,
+  input,
+  page,
+  verified,
+  now,
+  onApply,
+}: {
+  open: boolean;
+  onClose: () => void;
+  input: Omit<TipInput, "photoColors">;
+  page: ViewDocument;
+  verified: boolean;
+  now: number;
+  onApply: (changes: Changes) => void;
+}) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          data-testid="enhance"
+          className="editor-scope fixed inset-0 z-50 flex bg-cl-canvas text-cl-ink outline-none motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0"
+        >
+          {/* Mounted only while open, so each visit starts afresh. */}
+          {open && <Takeover input={input} page={page} verified={verified} now={now} onApply={onApply} onClose={onClose} />}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
+function Takeover({ input, page, verified, now, onApply, onClose }: Omit<Parameters<typeof EnhanceTakeover>[0], "open">) {
+  const [step, setStep] = useState<Step>("intro");
+  const [colors, setColors] = useState<string[]>([]);
+  const [tips, setTips] = useState<Tip[]>([]);
+  const [choices, setChoices] = useState<Choices>({ on: new Set(), color: 0, titles: new Set(), bio: "" });
+  const [reviewing, setReviewing] = useState(false);
+  // Below 75rem the tips and the preview take turns.
+  const [view, setView] = useState<"tips" | "preview">("tips");
+
+  async function check() {
+    setStep("checking");
+    const read = input.photo && input.theme ? newColors(input.theme, await readPhotoColors(input.photo)) : [];
+    const found = findTips({ ...input, photoColors: read });
+    setColors(read);
+    setTips(found);
+    setChoices({ on: new Set(found.map((t) => t.id)), color: 0, titles: new Set(Object.keys(found.find((t) => t.id === "titles")?.links ?? {})), bio: "" });
+    setStep("tips");
+  }
+
+  const changes = useMemo(() => changesFor(tips, choices, { theme: input.theme, photoColors: colors }), [tips, choices, input.theme, colors]);
+  const preview = useMemo(() => previewOf(page, changes), [page, changes]);
+  const toggle = (id: TipId, on: boolean) =>
+    setChoices((c) => {
+      const next = new Set(c.on);
+      if (on) next.add(id);
+      else next.delete(id);
+      return { ...c, on: next };
+    });
+  const titlesTip = tips.find((t) => t.id === "titles");
+  const nothingOn = !(Object.keys(changes.links).length || changes.theme || changes.bio);
+
+  return (
+    <div className="grid min-h-0 w-full ed-lg:grid-cols-2">
+      <DialogPrimitive.Close asChild>
+        <button type="button" aria-label="Close Enhance" className={`absolute top-3 right-3 z-10 grid size-11 place-items-center rounded-full text-cl-ink hover:bg-cl-inset ed-lg:top-2.5 ed-lg:right-4.5 ed-lg:size-9 ${ring}`}>
+          <X className="size-4.5" aria-hidden="true" />
+        </button>
+      </DialogPrimitive.Close>
+
+      {step === "intro" && (
+        <>
+          <div className="flex min-h-0 flex-col justify-center gap-5 overflow-y-auto px-6 py-16 ed-md:px-9">
+            <DialogPrimitive.Title className="text-[2.25rem] leading-tight font-bold tracking-tight">Give your page a fresh look.</DialogPrimitive.Title>
+            <p className="max-w-118 text-sm leading-relaxed">
+              See a few suggestions worked out from your own page: a bolder photo, colors taken from your picture, clearer link titles and more.
+              You choose which ones to keep, and nothing goes live until you publish.
+            </p>
+            <button type="button" className={`${PILL_INK} justify-self-start self-start px-5 font-semibold`} onClick={() => void check()} autoFocus>
+              Preview tips
+            </button>
+          </div>
+          <div className="relative hidden overflow-hidden bg-cl-accent ed-lg:grid ed-lg:place-items-center" aria-hidden="true">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_60%_45%,rgb(255_255_255/0.28),transparent_55%)]" />
+            <div className="relative rotate-[8deg]">
+              <div className="h-[min(33rem,calc(100dvh-8rem))] w-76.75 overflow-hidden rounded-[1.75rem] shadow-[0_0_0_6px_rgb(255_255_255/0.35),0_0_80px_rgb(255_255_255/0.55)]">
+                <div className="pointer-events-none h-[calc(100%/0.7872)] w-97.5 origin-top-left scale-[0.7872] overflow-hidden" inert>
+                  <ProfileView document={page} verified={verified} mode="preview" now={now} />
+                </div>
+              </div>
+              <span className="absolute top-16 -left-20 flex -rotate-[8deg] items-center gap-2 rounded-full bg-cl-surface px-6 py-3.5 text-xl font-semibold shadow-[0_0_40px_rgb(255_255_255/0.9)]">
+                <Sparkles className="size-5.5 text-cl-accent" />
+                Enhance
+              </span>
+            </div>
+          </div>
+        </>
+      )}
+
+      {step === "checking" && (
+        <>
+          <div className="grid min-h-0 place-items-center px-6" role="status">
+            <DialogPrimitive.Title className="sr-only">Enhance</DialogPrimitive.Title>
+            <span className="grid size-16 place-items-center rounded-full bg-cl-accent/15 shadow-[0_0_32px_var(--cl-accent)] motion-safe:animate-pulse">
+              <Sparkles className="size-6 text-cl-accent" aria-hidden="true" />
+            </span>
+            <p className="absolute bottom-12 text-sm ed-lg:left-1/4 ed-lg:-translate-x-1/2">Checking your page…</p>
+          </div>
+          <PreviewPane page={page} verified={verified} now={now} glow />
+        </>
+      )}
+
+      {step === "tips" && (
+        <>
+          <div className={`flex min-h-0 flex-col px-4 pt-14 ed-md:px-13.5 ed-lg:pt-12 ${view === "preview" ? "max-ed-lg:hidden" : ""}`}>
+            <DialogPrimitive.Title tabIndex={-1} autoFocus className="text-[1.375rem] leading-7 font-bold tracking-tight outline-none">
+              {tips.length ? "Your tips are ready" : "Your page already follows every tip"}
+            </DialogPrimitive.Title>
+            <p className="mt-1.5 max-w-136 text-[0.9375rem] leading-snug text-cl-ink-2">
+              {tips.length
+                ? "Switch off any you don't want, then apply the rest to your draft. Nothing goes live until you publish."
+                : "There's nothing to suggest right now. Come back after you change your page."}
+            </p>
+            {tips.length > 0 && (
+              <ul className="-mx-1 mt-5 grid min-h-0 flex-1 content-start gap-2.5 overflow-y-auto px-1 pt-1 pb-4 [scrollbar-width:thin]" aria-label="Tips">
+                {tips.map((tip) => {
+                  const { Icon, title, text } = TIP_TEXT[tip.id];
+                  const on = choices.on.has(tip.id);
+                  const switchId = `tip-${tip.id}`;
+                  return (
+                    <li key={tip.id} className="grid gap-4 rounded-3xl bg-cl-surface px-4.5 py-4.5 shadow-[0_1px_3px_rgb(0_0_0/0.06)] ed-md:pr-5.5" data-testid={`tip-${tip.id}`}>
+                      <div className="flex items-start gap-4">
+                        <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                        <label htmlFor={switchId} className="grid min-w-0 flex-1 gap-0.5">
+                          <span className="text-[0.8125rem] leading-5 font-medium">{title}</span>
+                          <span className="text-xs leading-4 text-cl-ink-2">{text}</span>
+                        </label>
+                        <Switch id={switchId} checked={on} onCheckedChange={(v) => toggle(tip.id, v)} className="mt-1.5 after:-inset-y-3.5" />
+                      </div>
+                      {tip.id === "colors" && (
+                        <div role="radiogroup" aria-label="Background color" className="flex gap-2">
+                          {colors.map((c, i) => (
+                            <button
+                              key={c}
+                              type="button"
+                              role="radio"
+                              aria-checked={choices.color === i}
+                              aria-label={`Color ${i + 1} of ${colors.length}`}
+                              disabled={!on}
+                              onClick={() => setChoices((s) => ({ ...s, color: i }))}
+                              className={`relative size-8 rounded-full border border-black/10 after:absolute after:-inset-1.5 disabled:opacity-50 aria-checked:shadow-[0_0_0_2px_var(--cl-surface),0_0_0_4px_var(--cl-ink)] ${ring} focus-visible:ring-offset-4`}
+                              style={{ background: c }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      {tip.id === "titles" && (
+                        <button type="button" disabled={!on} onClick={() => setReviewing(true)} className={`flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-cl-inset text-sm font-medium hover:bg-cl-line disabled:opacity-50 ${ring}`}>
+                          <Sparkles className="size-4" aria-hidden="true" />
+                          Review changes
+                        </button>
+                      )}
+                      {tip.id === "bio" && (
+                        <div className="grid gap-1">
+                          <textarea
+                            aria-label="Your bio"
+                            rows={3}
+                            maxLength={BIO_LIMIT}
+                            disabled={!on}
+                            value={choices.bio}
+                            onChange={(e) => setChoices((s) => ({ ...s, bio: e.target.value }))}
+                            placeholder="Who you are and what visitors find here"
+                            className="w-full resize-y rounded-2xl border border-cl-line-strong bg-cl-surface px-4 py-2.5 text-sm outline-none focus-visible:border-cl-accent focus-visible:ring-2 focus-visible:ring-cl-accent/40 disabled:opacity-50 max-ed-lg:text-base"
+                          />
+                          <p className="px-1 text-right text-xs text-cl-ink-2 tabular-nums">
+                            <span className="sr-only">Characters used: </span>
+                            {choices.bio.length}/{BIO_LIMIT}
+                          </p>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="mt-auto grid gap-2 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+              {tips.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={nothingOn}
+                  onClick={() => {
+                    onApply(changes);
+                    onClose();
+                  }}
+                  className={`${PILL_INK} h-10 w-full text-[0.9375rem] font-semibold`}
+                >
+                  <Sparkles aria-hidden="true" />
+                  Apply tips
+                </button>
+              ) : (
+                <DialogPrimitive.Close className={`${PILL_INK} h-10 w-full text-[0.9375rem] font-semibold`}>Close</DialogPrimitive.Close>
+              )}
+              <button type="button" onClick={() => setView("preview")} className="h-11 text-sm font-medium underline-offset-2 hover:underline ed-lg:hidden">
+                Show preview
+              </button>
+            </div>
+          </div>
+          <PreviewPane page={preview} verified={verified} now={now} hidden={view === "tips"} onBack={() => setView("tips")} />
+        </>
+      )}
+
+      {titlesTip && (
+        <EditorDialog open={reviewing} onClose={() => setReviewing(false)} title="Review link titles">
+          <div className="grid gap-4 overflow-y-auto px-6 pb-5">
+          <ul className="grid gap-2 pt-1">
+            {Object.entries(titlesTip.links).map(([id, change]) => {
+              const link = input.links.find((l) => l.id === id);
+              if (!link) return null;
+              const kept = choices.titles.has(id);
+              return (
+                <li key={id}>
+                  <label className="flex cursor-pointer items-center gap-3 py-1">
+                    <span className="grid min-w-0 flex-1 text-xs leading-4">
+                      <span className="truncate text-cl-ink-2 line-through">{link.title}</span>
+                      <span className="truncate">{change.title}</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      className="size-4.5 accent-cl-ink"
+                      checked={kept}
+                      aria-label={`Use “${change.title}” instead of “${link.title}”`}
+                      onChange={() =>
+                        setChoices((s) => {
+                          const titles = new Set(s.titles);
+                          if (kept) titles.delete(id);
+                          else titles.add(id);
+                          return { ...s, titles };
+                        })
+                      }
+                    />
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" className={`${PILL_INK} justify-self-end px-4`} onClick={() => setReviewing(false)}>
+            Done
+          </button>
+          </div>
+        </EditorDialog>
+      )}
+    </div>
+  );
+}
+
+/** The page as it would look, in a phone-sized frame on a dotted backdrop. */
+function PreviewPane({ page, verified, now, glow = false, hidden = false, onBack }: { page: ViewDocument; verified: boolean; now: number; glow?: boolean; hidden?: boolean; onBack?: () => void }) {
+  return (
+    <section
+      aria-label="Preview"
+      className={`relative flex min-h-0 flex-col items-center justify-center gap-3 bg-cl-inset bg-[radial-gradient(var(--cl-line-strong)_1px,transparent_1px)] bg-size-[1rem_1rem] px-4 pt-16 pb-6 ed-lg:pt-6 ${hidden ? "max-ed-lg:hidden" : ""} ${glow ? "max-ed-lg:hidden" : ""}`}
+    >
+      {onBack && (
+        <button type="button" onClick={onBack} className="absolute top-3 left-3 h-11 rounded-full px-4 text-sm font-medium hover:bg-cl-line ed-lg:hidden">
+          Back to tips
+        </button>
+      )}
+      <div
+        data-testid="enhance-preview"
+        className={`h-[min(47.5rem,calc(100dvh-9.75rem))] w-[min(21.875rem,100%)] overflow-hidden rounded-2xl ring-1 ring-cl-line transition-shadow duration-500 ${glow ? "shadow-[0_0_48px_12px_color-mix(in_srgb,var(--cl-accent)_55%,transparent)]" : "shadow-[0_8px_32px_rgb(0_0_0/0.08)]"}`}
+      >
+        <div className="h-[calc(100%/0.8974)] w-97.5 origin-top-left scale-[0.8974] overflow-y-auto [scrollbar-width:thin]">
+          <ProfileView document={page} verified={verified} mode="preview" now={now} />
+        </div>
+      </div>
+    </section>
+  );
+}
