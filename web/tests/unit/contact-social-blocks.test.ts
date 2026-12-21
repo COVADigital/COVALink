@@ -26,12 +26,10 @@ const PROFILE = "11111111-1111-4111-8111-111111111111";
 const CONTROLS = ["\r", "\n", "\t", "\u0000", "\u007f", "\u0085", "\u001b", "\u2028"];
 
 describe("social destinations", () => {
-  it("has the 22 registry entries, each with a unique id, a 1–2 character monogram and an https placeholder", () => {
+  it("has the 22 registry entries, each with a unique id and an https placeholder", () => {
     expect(SOCIAL_PLATFORMS).toHaveLength(22);
     expect(new Set(SOCIAL_PLATFORMS.map((p) => p.id)).size).toBe(22);
     for (const p of SOCIAL_PLATFORMS) {
-      expect(p.mark.length, p.id).toBeGreaterThanOrEqual(1);
-      expect(p.mark.length, p.id).toBeLessThanOrEqual(2);
       expect(p.placeholder.startsWith("https://"), p.id).toBe(true);
     }
     expect(SOCIAL_PLATFORMS.filter((p) => p.hosts.length === 0).map((p) => p.id)).toEqual(["mastodon", "website"]);
@@ -455,7 +453,7 @@ describe("shared rendering", () => {
     expect(render("public", false, "icon")).toContain('<ul class="pp-social" data-style="icon" aria-label="Social links">');
     const pills = render("public", false, "pill");
     expect(pills).toContain('data-style="pill"');
-    expect(pills).toMatch(/<span class="pp-social-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="[^"]+" data-logo="github"><path d="M[^"]+"><\/path><\/svg><\/span><span class="pp-social-label" aria-hidden="true">GitHub<\/span>/);
+    expect(pills).toMatch(/<span class="pp-social-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" class="fill-\(--logo\) [^"]+" data-logo="github"><path d="M[^"]+"><\/path><\/svg><\/span><span class="pp-social-label" aria-hidden="true">GitHub<\/span>/);
     expect(render("public", false, "icon")).not.toContain("pp-social-label");
   });
 

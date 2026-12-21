@@ -142,12 +142,12 @@ describe("Insights notes", () => {
 });
 
 describe("social logos", () => {
-  it("draws a brand logo for every platform the icon set has, letters or a globe otherwise", () => {
+  it("draws a brand logo for every platform listed, and a globe for a website", () => {
     for (const p of SOCIAL_PLATFORMS) {
       const html = renderToStaticMarkup(createElement(SocialMark, { platform: p.id }));
-      if (p.id === "linkedin") expect(html).toBe(`<span aria-hidden="true">${p.mark}</span>`);
+      if (p.id === "linkedin") expect(html).toMatch(/^<span aria-hidden="true" class="logo-linkedin [^"]+" data-logo="linkedin"><\/span>$/);
       else if (p.id === "website") expect(html).toContain("lucide-globe");
-      else expect(html, p.id).toMatch(new RegExp(`^<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="[^"]+" data-logo="${p.id}"><path d="M`));
+      else expect(html, p.id).toMatch(new RegExp(`^<svg viewBox="0 0 24 24" aria-hidden="true" class="fill-\\(--logo\\) forced-colors[^"]+" data-logo="${p.id}">(<circle [^>]+></circle>)?<path d="M`));
     }
   });
 });

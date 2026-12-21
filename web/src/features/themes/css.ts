@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { stillUrl } from "@/features/media/layout.mjs";
 import { isMediaUrl } from "@/lib/validation/media";
-import { GLASS_ALPHA, NOISE_ALPHA, patternInk, renderedImage } from "./contrast";
+import { backgroundStops, buttonSurface, contrastRatio, GLASS_ALPHA, NOISE_ALPHA, patternInk, renderedImage } from "./contrast";
 import { shapeMask } from "./header";
 import type { FontId, PatternId, ThemeConfig } from "./schema";
 
@@ -97,6 +97,13 @@ function alpha(hex: string, a: number): string {
   return `${hex}${v}`;
 }
 
+/** Brand logos are only black or white: whichever has more contrast with the button where it has least. */
+function logoColor(theme: ThemeConfig): string {
+  const surfaces = new Set(backgroundStops(theme).map((stop) => buttonSurface(theme, stop)));
+  const worst = (color: string) => Math.min(...[...surfaces].map((s) => contrastRatio(color, s)));
+  return worst("#ffffff") > worst("#000000") ? "#ffffff" : "#000000";
+}
+
 /**
  * Converts a validated theme into CSS custom properties consumed by the
  * public profile primitives (`.pp-*` classes in globals.css). Every value is
@@ -173,6 +180,7 @@ export function themeToStyle(theme: ThemeConfig, opts: { blurImage?: string } = 
     "--pp-accent": theme.accent,
     "--pp-btn-bg": btnBg,
     "--pp-btn-text": btn.textColor,
+    "--logo": logoColor(theme),
     "--pp-btn-border": btnBorder,
     "--pp-btn-border-width": `${btn.variant === "outline" ? Math.max(1, btn.borderWidth) : btn.borderWidth}px`,
     "--pp-btn-radius": RADIUS[btn.radius],

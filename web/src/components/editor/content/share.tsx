@@ -82,7 +82,7 @@ function Targets({ url }: { url: string }) {
       {TARGETS.map(({ name, platform, Icon, href }) => (
         <li key={name} className="shrink-0">
           <Circle href={href(encoded)} label={`Share with ${name}`} name={name}>
-            {Icon ? <Icon className="size-4.5" /> : <SocialMark platform={platform!} className="size-4.5" />}
+            {Icon ? <Icon className="size-4.5" /> : <SocialMark platform={platform!} className="size-6" />}
           </Circle>
         </li>
       ))}
@@ -225,7 +225,7 @@ export function SharePage({
                     {accounts.map(({ platform, href }, i) => (
                       <li key={i} className="shrink-0">
                         <Circle href={href} label={`Open your ${platform.label}`} name={platform.label}>
-                          <SocialMark platform={platform.id} className="size-4.5" />
+                          <SocialMark platform={platform.id} className="size-6" />
                         </Circle>
                       </li>
                     ))}

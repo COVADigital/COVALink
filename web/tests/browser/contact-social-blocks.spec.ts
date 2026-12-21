@@ -248,10 +248,10 @@ test("social badges reach 4.5:1 under every preset, rendered in the preview and 
       const stops = r.backgroundImage === "none" ? [r.backgroundColor] : (r.backgroundImage.match(/rgba?\([^)]+\)/g) ?? []);
       return [...el.querySelectorAll(".pp-social-link")].map((a) => {
         const link = getComputedStyle(a);
-        const parts = [...a.querySelectorAll(".pp-social-mark, .pp-social-label")].map((s) => getComputedStyle(s));
+        const parts = [...a.querySelectorAll(".pp-social-label")].map((s) => getComputedStyle(s).color).concat([...a.querySelectorAll(".pp-social-mark > *")].map((s) => getComputedStyle(s)[s.matches(".logo-linkedin") ? "backgroundColor" : s.matches("[data-logo]") ? "fill" : "color"]));
         const opacities: string[] = [];
         for (let e: Element | null = a; e && e !== el.parentElement; e = e.parentElement) opacities.push(getComputedStyle(e).opacity);
-        return { surface: link.backgroundColor, text: parts.map((p) => p.color), opacities, stops, height: (a as HTMLElement).offsetHeight, width: (a as HTMLElement).offsetWidth };
+        return { surface: link.backgroundColor, text: parts, opacities, stops, height: (a as HTMLElement).offsetHeight, width: (a as HTMLElement).offsetWidth };
       });
     });
   const check = (label: string, rows: Awaited<ReturnType<typeof measure>>) => {
@@ -260,6 +260,7 @@ test("social badges reach 4.5:1 under every preset, rendered in the preview and 
       expect(row.opacities.every((o) => o === "1"), `${label}: ${row.opacities}`).toBe(true);
       expect(row.height, label).toBeGreaterThanOrEqual(44);
       expect(row.width, label).toBeGreaterThanOrEqual(44);
+      expect(row.text.length, label).toBeGreaterThan(0);
       const surface = parseRgb(row.surface);
       for (const color of row.text) {
         for (const stop of row.stops.map((s) => parseRgb(s).hex)) {
@@ -283,6 +284,9 @@ test("social badges reach 4.5:1 under every preset, rendered in the preview and 
   const visitor = await context.newPage();
   await visitor.goto(`/${HANDLE}`);
   check(`public ${THEME_PRESETS.at(-1)!.id}`, await measure(visitor.locator(".pp-root")));
+  // High-contrast mode replaces the surface, so the logo has to follow it.
+  await visitor.emulateMedia({ forcedColors: "active", colorScheme: "dark" });
+  check("high contrast", await measure(visitor.locator(".pp-root")));
   await visitor.close();
 });
 
