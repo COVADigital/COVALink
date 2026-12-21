@@ -64,6 +64,9 @@ export function ShortLinksView({ profileId, base, links, enabled }: { profileId:
         <ShortLinkBento base={base} onStart={open} disabled={!enabled} />
       ) : (
         <>
+          <p className="text-sm text-cl-ink-2">
+            Your own clicks aren&apos;t counted while you&apos;re signed in. To test a link, open it in a private window.
+          </p>
           <LinkList title="Your short links" links={active} base={base} profileId={profileId} onEdit={setDialog} onStatus={setStatus} empty="All your short links are archived." />
           {archived.length > 0 && <LinkList title="Archived" links={archived} base={base} profileId={profileId} onEdit={setDialog} onStatus={setStatus} />}
         </>

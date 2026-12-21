@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Download, Loader2, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormAlert, FormField } from "@/components/auth/form-field";
@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { saveMediaKitAction } from "@/features/media-kit/actions";
-import { KIT_PERIODS, KIT_PLATFORMS, kitPlatformLabel, MAX_RATES, mediaKitSchema, type KitPlatform, type MediaKit } from "@/features/media-kit/kit";
+import { getSocialPlatform } from "@/features/blocks/social-platforms";
+import { fillFromProfileAction, saveMediaKitAction } from "@/features/media-kit/actions";
+import { FILLABLE_PLATFORMS, KIT_PERIODS, KIT_PLATFORMS, kitPlatformLabel, MAX_RATES, mediaKitSchema, type KitPlatform, type MediaKit } from "@/features/media-kit/kit";
 import type { KitStats } from "@/features/media-kit/stats";
 import { MediaKitView } from "./media-kit-view";
 
@@ -21,6 +22,10 @@ interface Row {
   avgViews: string;
   engagement: string;
   asOf: string;
+  url: string;
+  /** "profile" while the count, link and date are as the server read them (`proof` is its signature); editing any resets it. */
+  source: "typed" | "profile";
+  proof: string;
 }
 interface Draft {
   shared: boolean;
@@ -41,7 +46,7 @@ function toDraft(kit: MediaKit): Draft {
   return {
     shared: kit.shared,
     intro: kit.intro,
-    rows: kit.platforms.map((p) => ({ platform: p.platform, followers: String(p.followers), avgViews: s(p.avgViews), engagement: s(p.engagement), asOf: p.asOf })),
+    rows: kit.platforms.map((p) => ({ platform: p.platform, followers: String(p.followers), avgViews: s(p.avgViews), engagement: s(p.engagement), asOf: p.asOf, url: p.url, source: p.source, proof: p.proof })),
     primary: kit.primary,
     rates: kit.rates,
     email: kit.email,
@@ -54,7 +59,7 @@ function check(d: Draft, ready: boolean) {
     ready,
     shared: d.shared,
     intro: d.intro,
-    platforms: d.rows.map((r) => ({ platform: r.platform, followers: num(r.followers) ?? Number.NaN, avgViews: num(r.avgViews), engagement: num(r.engagement), asOf: r.asOf })),
+    platforms: d.rows.map((r) => ({ platform: r.platform, followers: num(r.followers) ?? Number.NaN, avgViews: num(r.avgViews), engagement: num(r.engagement), asOf: r.asOf, url: r.url.trim(), source: r.source, proof: r.proof })),
     primary: d.primary,
     rates: d.rates,
     email: d.email.trim(),
@@ -82,6 +87,7 @@ export function MediaKitStudio({
   kitUrl,
   avatarUrl,
   published,
+  canFill,
 }: {
   profileId: string;
   saved: MediaKit;
@@ -92,6 +98,8 @@ export function MediaKitStudio({
   kitUrl: string;
   avatarUrl?: string;
   published: boolean;
+  /** The admin allows reading public profiles ("Fill from profile"). */
+  canFill: boolean;
 }) {
   const router = useRouter();
   const [phase, setPhase] = useState<"intro" | 1 | 2 | "edit">(saved.ready ? "edit" : "intro");
@@ -103,6 +111,8 @@ export function MediaKitStudio({
   const result = check(draft, true);
   const errors = touched ? errorsOf(result) : {};
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const fillRow = (platform: KitPlatform, url: string, patch: Partial<Row>) =>
+    setDraft((d) => ({ ...d, rows: d.rows.map((r) => (r.platform === platform && r.url === url ? { ...r, ...patch } : r)) }));
   const dirty = JSON.stringify(toDraft(saved)) !== JSON.stringify(draft);
 
   function save(after?: () => void) {
@@ -117,6 +127,8 @@ export function MediaKitStudio({
       const res = await saveMediaKitAction({ profileId, kit: parsed.data }).catch(() => null);
       if (!res?.ok) return setFormError(res?.error ?? "Couldn't reach the server. Check your connection and try again.");
       setStatus("Media kit saved.");
+      // Show what was saved (numbers tidied, labels checked), unless something was edited meanwhile.
+      setDraft((d) => (d === draft ? toDraft(res.data) : d));
       after?.();
       router.refresh();
     });
@@ -144,7 +156,7 @@ export function MediaKitStudio({
             </p>
           </div>
           <FormAlert message={formError} />
-          {phase === 1 ? <PlatformFields draft={draft} set={set} errors={errors} featured /> : <AboutFields draft={draft} set={set} errors={errors} />}
+          {phase === 1 ? <PlatformFields draft={draft} set={set} errors={errors} featured canFill={canFill} fillRow={fillRow} /> : <AboutFields draft={draft} set={set} errors={errors} />}
         </div>
         <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t border-cl-line bg-cl-canvas px-4 py-3 sm:-mx-6 sm:px-6">
           <Button variant="outline" className="min-h-11 rounded-full px-5 sm:min-h-9" onClick={() => setPhase(phase === 1 ? "intro" : 1)} disabled={pending}>
@@ -200,7 +212,7 @@ export function MediaKitStudio({
           <AboutFields draft={draft} set={set} errors={errors} />
         </Section>
         <Section title="Social numbers">
-          <PlatformFields draft={draft} set={set} errors={errors} />
+          <PlatformFields draft={draft} set={set} errors={errors} canFill={canFill} fillRow={fillRow} />
         </Section>
         <Section title="Rates (optional)">
           <RateFields draft={draft} set={set} errors={errors} />
@@ -291,13 +303,30 @@ function AboutFields({ draft, set, errors }: FieldProps) {
   );
 }
 
-function PlatformFields({ draft, set, errors, featured }: FieldProps & { featured?: boolean }) {
+function PlatformFields({ draft, set, errors, featured, canFill, fillRow }: FieldProps & { featured?: boolean; canFill: boolean; fillRow: (platform: KitPlatform, url: string, patch: Partial<Row>) => void }) {
   const listed = new Set(draft.rows.map((r) => r.platform));
   const offer = (featured ? [...FEATURED, ...KIT_PLATFORMS.filter((p) => !FEATURED.includes(p))] : KIT_PLATFORMS).filter((p) => !listed.has(p));
   const [extra, setExtra] = useState<KitPlatform | "">("");
   const add = (platform: KitPlatform) =>
-    set({ rows: [...draft.rows, { platform, followers: "", avgViews: "", engagement: "", asOf: today() }], primary: draft.primary ?? platform });
+    set({ rows: [...draft.rows, { platform, followers: "", avgViews: "", engagement: "", asOf: today(), url: "", source: "typed", proof: "" }], primary: draft.primary ?? platform });
+  // A number, link or date the owner changes is theirs, no longer what the profile showed.
+  const retype = (i: number, patch: Partial<Row>) => {
+    setFillNote(null);
+    update(i, { ...patch, source: "typed", proof: "" });
+  };
   const update = (i: number, patch: Partial<Row>) => set({ rows: draft.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const [filling, setFilling] = useState<KitPlatform | null>(null);
+  const [fillNote, setFillNote] = useState<{ platform: KitPlatform; ok: boolean; text: string } | null>(null);
+  // The answer goes to that platform's row as it is by then, and only while it still has the link that was read.
+  async function fill(platform: KitPlatform, url: string) {
+    setFilling(platform);
+    setFillNote(null);
+    const res = await fillFromProfileAction({ platform, url }).catch(() => null);
+    setFilling(null);
+    if (!res?.ok) return setFillNote({ platform, ok: false, text: res?.error ?? "Couldn't reach the server. Check your connection and try again." });
+    fillRow(platform, url, { followers: String(res.data.followers), asOf: res.data.asOf, proof: res.data.proof, source: "profile" });
+    setFillNote({ platform, ok: true, text: `Filled ${res.data.followers.toLocaleString("en-US")} followers from your profile.` });
+  }
   const remove = (i: number) => {
     const rows = draft.rows.filter((_, j) => j !== i);
     set({ rows, primary: rows.some((r) => r.platform === draft.primary) ? draft.primary : (rows[0]?.platform ?? null) });
@@ -317,11 +346,40 @@ function PlatformFields({ draft, set, errors, featured }: FieldProps & { feature
                 <Trash2 aria-hidden="true" />
               </Button>
             </div>
+            <div className="grid gap-2">
+              <FormField
+                id={`kit-${r.platform}-url`}
+                label="Profile link (optional)"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                placeholder={getSocialPlatform(r.platform)?.placeholder}
+                value={r.url}
+                readOnly={filling === r.platform}
+                onChange={(ev) => retype(i, { url: ev.target.value })}
+                error={e("url")}
+              />
+              {canFill && FILLABLE_PLATFORMS.includes(r.platform) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 w-fit rounded-full px-4 sm:min-h-8"
+                  disabled={!r.url.trim() || filling !== null}
+                  onClick={() => void fill(r.platform, r.url)}
+                >
+                  {filling === r.platform ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Download aria-hidden="true" />}
+                  {filling === r.platform ? "Reading your profile…" : "Fill from profile"}
+                </Button>
+              )}
+              <p role="status" className={`text-sm ${fillNote?.ok === false ? "text-cl-warn" : "text-cl-ink-2"}`}>
+                {fillNote?.platform === r.platform ? fillNote.text : ""}
+              </p>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <FormField id={`kit-${r.platform}-followers`} label="Followers" inputMode="numeric" value={r.followers} onChange={(ev) => update(i, { followers: ev.target.value })} error={e("followers")} />
+              <FormField id={`kit-${r.platform}-followers`} label="Followers" inputMode="numeric" value={r.followers} readOnly={filling === r.platform} onChange={(ev) => retype(i, { followers: ev.target.value })} error={e("followers")} />
               <FormField id={`kit-${r.platform}-views`} label="Average views (optional)" inputMode="numeric" value={r.avgViews} onChange={(ev) => update(i, { avgViews: ev.target.value })} error={e("avgViews")} />
               <FormField id={`kit-${r.platform}-engagement`} label="Engagement % (optional)" inputMode="decimal" value={r.engagement} onChange={(ev) => update(i, { engagement: ev.target.value })} error={e("engagement")} />
-              <FormField id={`kit-${r.platform}-asof`} type="date" label="As of" value={r.asOf} max={today()} onChange={(ev) => update(i, { asOf: ev.target.value })} error={e("asOf")} />
+              <FormField id={`kit-${r.platform}-asof`} type="date" label="As of" value={r.asOf} max={today()} readOnly={filling === r.platform} onChange={(ev) => retype(i, { asOf: ev.target.value })} error={e("asOf")} />
             </div>
           </div>
         );

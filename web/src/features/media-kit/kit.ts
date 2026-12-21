@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { hasControlChars, hasControlCharsExceptLf } from "@/features/blocks/contact-points";
-import { getSocialPlatform } from "@/features/blocks/social-platforms";
+import { getSocialPlatform, socialDestination } from "@/features/blocks/social-platforms";
 
 /**
  * A profile's media kit: the owner's own numbers for each social platform (typed in, labelled self-reported, each with
  * the day it was true), an intro, optional rates and a contact address, shown with the profile's COVALink stats for a
- * chosen period. Nothing is fetched from the platforms: that needs each platform's developer account. Isomorphic.
+ * chosen period. Each platform may link to the owner's profile there, so brands can check, and its followers may be
+ * filled from that public profile ("Fill from profile", server side); a number filled that way and left alone is
+ * labelled as such, anything typed or edited is self-reported. Isomorphic.
  */
 
 /** The platforms a kit can list, in the order the setup offers them. */
@@ -41,8 +43,25 @@ export const kitPlatformSchema = z
     /** Percent, one decimal. */
     engagement: z.number("Enter a percentage").min(0, "Enter 0 or more").max(100, "Enter at most 100").multipleOf(0.1, "Use at most one decimal").nullable().default(null),
     asOf,
+    /** The owner's profile on the platform; "" for none. */
+    url: z.string().trim().max(2048, "Use at most 2048 characters").default(""),
+    /** Where `followers` came from: typed in, or read from `url`'s public profile and not changed since. */
+    source: z.enum(["typed", "profile"]).default("typed"),
+    /** The server's signature on a number it read; saving turns "profile" into "typed" without a matching one. */
+    proof: z.string().max(64).default(""),
   })
-  .strict();
+  .strict()
+  .refine((p) => p.url === "" || socialDestination(p.platform, p.url) !== null, {
+    message: "Enter your profile's https address on this platform",
+    path: ["url"],
+  })
+  .refine((p) => p.source === "typed" || p.url !== "", { message: "Add the profile link the number came from", path: ["url"] });
+
+/** The profile link as a safe https address for the kit's "View profile", or null. */
+export const kitProfileHref = (p: { platform: KitPlatform; url: string }) => (p.url ? (socialDestination(p.platform, p.url)?.href ?? null) : null);
+
+/** Platforms whose public profile "Fill from profile" can read (see profile-count.ts). */
+export const FILLABLE_PLATFORMS: readonly KitPlatform[] = ["instagram", "facebook", "threads", "tiktok", "bluesky"];
 
 export const kitRateSchema = z
   .object({ label: plain(60).min(1, "Name what the rate is for"), price: plain(30).min(1, "Add a price, such as $250 or From $500") })

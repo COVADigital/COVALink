@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql, TransactionRollbackError } from "drizzle-orm";
 import { after } from "next/server";
 import { db } from "@/db";
-import { profiles, shortLinkClicks, shortLinks, users } from "@/db/schema";
+import { profiles, retiredShortLinkSlugs, shortLinkClicks, shortLinks, users } from "@/db/schema";
 import { isBot, isPrefetch } from "@/features/analytics/classify";
 import { isOwnerRequest } from "@/features/analytics/owner";
 import { addDays, formatDay, utcToday } from "@/features/analytics/range";
@@ -109,12 +109,16 @@ export async function createShortLink(ownerId: string, profileId: string, input:
           .insert(shortLinks)
           .values({ profileId, slug, url: input.url, label: input.label })
           .returning({ id: shortLinks.id, slug: shortLinks.slug });
+        // An ending whose profile or account was deleted. Checked after the insert, which waits for a deletion in
+        // progress, so an ending can't slip through between being removed and being retired.
+        const [retired] = await tx.select({ slug: retiredShortLinkSlugs.slug }).from(retiredShortLinkSlugs).where(eq(retiredShortLinkSlugs.slug, slug)).limit(1);
+        if (retired) return tx.rollback();
         return { ok: true, id: row.id, slug: row.slug } as const;
       });
     } catch (err) {
-      if (!isUniqueViolation(err, "short_links_slug_unique")) throw err;
-      if (input.slug) return { ok: false, reason: "slug_taken" };
+      if (!(err instanceof TransactionRollbackError) && !isUniqueViolation(err, "short_links_slug_unique")) throw err;
     }
+    if (input.slug) return { ok: false, reason: "slug_taken" };
   }
   throw new Error("No free short-link slug after 5 tries");
 }
@@ -135,8 +139,10 @@ export async function getOwnedShortLink(ownerId: string, profileId: string, link
   return ownedLink(ownerId, profileId, linkId);
 }
 
+/** Refused while short links are turned off, like creating. An archived link can still be edited before it's restored. */
 export async function updateShortLink(ownerId: string, profileId: string, linkId: string, input: ShortLinkUpdate): Promise<void> {
   await ownedLink(ownerId, profileId, linkId);
+  if (!(await getSetting("shortLinks.enabled"))) throw new AppError("Short links are turned off on this site.", "CONFLICT");
   if (isShortLinkAddress(input.url)) throw new AppError("A short link can't lead to another short link", "VALIDATION", { url: ["Enter the final address, not a short link"] });
   await db.update(shortLinks).set({ url: input.url, label: input.label }).where(eq(shortLinks.id, linkId));
 }

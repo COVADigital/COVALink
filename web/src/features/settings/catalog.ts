@@ -119,6 +119,15 @@ export const SETTING_SPECS = [
     kind: "boolean",
     security: false,
   },
+  {
+    key: "mediaKit.readProfiles",
+    group: "tools",
+    label: "Read public profiles for media kits",
+    description:
+      "Let profile owners fill a media kit's follower counts from their public Instagram, Facebook, Threads, TikTok or Bluesky profile. When used, this server requests that profile from the platform once. Turning it off hides the button; owners type their numbers in.",
+    kind: "boolean",
+    security: false,
+  },
 ] as const satisfies readonly SettingSpec[];
 
 export type CatalogKey = (typeof SETTING_SPECS)[number]["key"];

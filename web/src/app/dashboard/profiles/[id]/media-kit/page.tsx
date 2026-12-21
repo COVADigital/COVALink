@@ -9,6 +9,7 @@ import { KIT_PERIODS, readMediaKit } from "@/features/media-kit/kit";
 import { kitStats } from "@/features/media-kit/stats";
 import { listOwnedProfiles } from "@/features/profiles/active";
 import { getOwnedProfile } from "@/features/profiles/service";
+import { getSetting } from "@/features/settings/service";
 import { requireUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
@@ -34,7 +35,11 @@ async function MediaKit({ params }: Pick<PageProps<"/dashboard/profiles/[id]/med
     if (err instanceof AppError && err.code === "NOT_FOUND") notFound();
     throw err;
   }
-  const [owned, ...periods] = await Promise.all([listOwnedProfiles(user.id), ...KIT_PERIODS.map((d) => kitStats(user.id, profile.id, d))]);
+  const [owned, canFill, ...periods] = await Promise.all([
+    listOwnedProfiles(user.id),
+    getSetting("mediaKit.readProfiles"),
+    ...KIT_PERIODS.map((d) => kitStats(user.id, profile.id, d)),
+  ]);
   const stats = Object.fromEntries(KIT_PERIODS.map((d, i) => [d, periods[i]]));
   const sub = profileLinks(owned, (pid) => `/dashboard/profiles/${pid}/media-kit`, profile.id);
   const { APP_URL } = env();
@@ -53,6 +58,7 @@ async function MediaKit({ params }: Pick<PageProps<"/dashboard/profiles/[id]/med
           kitUrl={`${pageUrl}/media-kit`}
           avatarUrl={profile.draft.header.avatarUrl || undefined}
           published={profile.isPublished}
+          canFill={canFill}
         />
       </main>
     </AppShell>
