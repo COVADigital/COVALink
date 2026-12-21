@@ -339,7 +339,7 @@ function PlatformFields({ draft, set, errors, featured, canFill, fillRow }: Fiel
           <div key={r.platform} className="grid gap-3 rounded-cl-md border border-cl-line p-4" data-testid="kit-platform-row">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 font-medium">
-                <SocialMark platform={r.platform} className="size-5" />
+                <SocialMark platform={r.platform} className="size-6" />
                 {kitPlatformLabel(r.platform)}
               </span>
               <Button type="button" variant="ghost" size="icon" className="size-11 rounded-full sm:size-9" aria-label={`Remove ${kitPlatformLabel(r.platform)}`} onClick={() => remove(i)}>
@@ -390,7 +390,7 @@ function PlatformFields({ draft, set, errors, featured, canFill, fillRow }: Fiel
           .map((p) => (
             <div key={p} className="flex items-center justify-between gap-3 rounded-cl-md border border-cl-line px-4 py-3">
               <span className="flex items-center gap-2">
-                <SocialMark platform={p} className="size-5" />
+                <SocialMark platform={p} className="size-6" />
                 Add your {kitPlatformLabel(p)}
               </span>
               <Button type="button" className="min-h-11 rounded-full px-4 sm:min-h-8" onClick={() => add(p)} aria-label={`Add ${kitPlatformLabel(p)}`}>

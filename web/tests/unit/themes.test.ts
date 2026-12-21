@@ -266,6 +266,24 @@ describe("themeToStyle", () => {
     expect(v("glass")["--pp-btn-blur"]).toBe("blur(12px)");
   });
 
+  it("draws logos in black or white, whichever shows better on the button", () => {
+    const logo = (color: string, textColor: string, variant: ThemeInput["button"]["variant"] = "fill", page = "#ffffff") =>
+      style((t) => {
+        t.background = { ...t.background, type: "solid", color: page };
+        t.button = { ...t.button, variant, color, textColor };
+      })["--logo"];
+    expect(logo("#ffffff", "#767676")).toBe("#000000"); // mid greys pass on both white and black
+    expect(logo("#000000", "#757575")).toBe("#ffffff");
+    expect(logo("#ffffff", "#ffffff", "outline", "#111111")).toBe("#ffffff"); // the page shows through
+    expect(logo("#000000", "#000000", "glass", "#fafafa")).toBe("#000000");
+    for (const id of PRESET_IDS) {
+      const t = presetTheme(id);
+      const color = (themeToStyle(t) as Record<string, string>)["--logo"];
+      expect(["#000000", "#ffffff"], id).toContain(color);
+      for (const stop of backgroundStops(t)) expect(contrastRatio(color, buttonSurface(t, stop)), `${id} ${stop}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("emits only validated values for every preset", () => {
     for (const id of PRESET_IDS) {
       for (const [k, val] of Object.entries(themeToStyle(presetTheme(id)) as Record<string, string>)) {

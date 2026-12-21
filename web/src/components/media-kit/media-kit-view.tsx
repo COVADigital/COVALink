@@ -77,7 +77,7 @@ export function MediaKitView({
             {platforms.map((p) => (
               <li key={p.platform} className={`${card} grid gap-3`} data-testid="kit-platform">
                 <div className="flex items-center gap-2 font-medium">
-                  <SocialMark platform={p.platform} className="size-5" />
+                  <SocialMark platform={p.platform} className="size-7.5" />
                   {kitPlatformLabel(p.platform)}
                   {p.platform === kit.primary && <span className="rounded-full bg-cl-inset px-2 py-0.5 text-xs font-normal text-cl-ink-2">Main</span>}
                 </div>

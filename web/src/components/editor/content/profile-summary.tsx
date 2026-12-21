@@ -78,7 +78,7 @@ export function ProfileSummary({ header, list, media, disabled }: { header: Head
           <span className="sr-only">{social ? "Edit social icons" : "Add social icons"}</span>
           {platforms.slice(0, 8).map((p, i) => (
             <span key={i} className="grid size-5.5 place-items-center text-[0.625rem] leading-none font-semibold" aria-hidden="true">
-              <SocialMark platform={p.id} className="size-4" />
+              <SocialMark platform={p.id} className="size-5.5" />
             </span>
           ))}
           <span className="grid size-5.5 place-items-center rounded-full border border-dashed border-cl-line-strong" aria-hidden="true">
@@ -494,7 +494,7 @@ function SocialDialog({ list, onClose }: { list: BlockListState; onClose: () => 
 
 const Mark = ({ platform }: { platform: string }) => (
   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-cl-inset text-xs font-semibold" aria-hidden="true">
-    <SocialMark platform={platform} className="size-4" />
+    <SocialMark platform={platform} className="size-6" />
   </span>
 );
 

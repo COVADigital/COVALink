@@ -126,6 +126,7 @@
   --cl-surface: oklch(1 0 0);
   --cl-inset: oklch(0.955 0.006 200);
   --cl-ink: oklch(0.21 0.02 230);
+  --logo: #000; /* brand logos: black or white only */
   --cl-ink-2: oklch(0.45 0.018 230); /* ≥ 6.5:1 on canvas, surface and inset */
   --cl-line: oklch(0.9 0.008 210);
   --cl-line-strong: oklch(0.62 0.015 220); /* control borders, ≥ 3:1 */
@@ -201,6 +202,7 @@
   --cl-surface: oklch(0.21 0.014 230);
   --cl-inset: oklch(0.255 0.015 230);
   --cl-ink: oklch(0.95 0.006 210);
+  --logo: #fff;
   --cl-ink-2: oklch(0.77 0.015 220);
   --cl-line: oklch(0.31 0.015 230);
   --cl-line-strong: oklch(0.62 0.016 220);
@@ -231,6 +233,7 @@
     --cl-surface: oklch(0.21 0.014 230);
     --cl-inset: oklch(0.255 0.015 230);
     --cl-ink: oklch(0.95 0.006 210);
+    --logo: #fff;
     --cl-ink-2: oklch(0.77 0.015 220);
     --cl-line: oklch(0.31 0.015 230);
     --cl-line-strong: oklch(0.62 0.016 220);
@@ -1102,8 +1105,8 @@
   }
   /*
    * Social links: badges drawn with the button tokens, so the
-   * monogram and pill label have the button text's validated contrast on every
-   * button surface. Targets are at least 44 × 44 px.
+   * pill label has the button text's validated contrast on every button surface,
+   * and the logo (`--logo`) at least that. Targets are at least 44 × 44 px.
    */
   .pp-social {
     display: flex;
@@ -1136,8 +1139,19 @@
     width: 2.75rem;
     padding: 0;
   }
-  .pp-social-mark {
-    font-size: 0.9em;
+  /* LinkedIn's own file, filled like the other logos; kept when printing and in high-contrast mode. */
+  .logo-linkedin {
+    display: block;
+    flex-shrink: 0;
+    background: var(--logo);
+    mask: url("../components/profile/linkedin.png") center / contain no-repeat;
+    print-color-adjust: exact;
+    forced-color-adjust: none;
+  }
+  @media (forced-colors: active) {
+    .logo-linkedin {
+      background: CanvasText;
+    }
   }
   .pp-social-link:focus-visible {
     outline: 2px solid var(--pp-accent, currentColor);
