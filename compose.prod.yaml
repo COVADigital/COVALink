@@ -123,6 +123,8 @@ services:
       # ONLY if the proxy in front overwrites it on every request
       # (docs/DEPLOYMENT.md "COUNTRY_HEADER").
       COUNTRY_HEADER: ${COUNTRY_HEADER:-}
+      # Empty by default: short links use APP_URL with /s/ (docs/DEPLOYMENT.md "SHORT_LINK_DOMAIN").
+      SHORT_LINK_DOMAIN: ${SHORT_LINK_DOMAIN:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     expose: ["3000"]
     volumes:

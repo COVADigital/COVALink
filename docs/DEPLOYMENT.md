@@ -130,6 +130,22 @@ Repeat the check after changing the proxy configuration, for example after addin
 
 Repeat the check after changing the proxy configuration.
 
+### SHORT_LINK_DOMAIN
+
+**Default: empty.** Short links are served on the site's own address as `https://<APP_URL host>/s/<ending>`, which works with no setup.
+
+To give them a shorter address, set `SHORT_LINK_DOMAIN` to a second domain you own, written as a bare host name such as `short.example` (no `https://`, path or port). Then:
+
+1. Point the domain's DNS at this server, the same way as the main domain (an `A`/`AAAA` record, or a `CNAME` to the main domain).
+2. Make the reverse proxy serve it with a certificate and send it to `app:3000` unchanged, keeping the `Host` header. In Coolify, add it to the **`app`** service's domains after the main one, separated by a comma, for example `https://links.example.com:3000,https://short.example:3000`.
+3. Keep `APP_URL` set to the main domain, and redeploy.
+
+On the short domain, `/<ending>` redirects to the link's destination and the bare domain redirects to the main site. Every other path there is a 404 (except the image-upload endpoint, which refuses every request there because nobody can be signed in on that domain): sign-in, the dashboard, the API and profiles are only served on `APP_URL`. `/s/<ending>` on the main domain keeps working too.
+
+**Check, after deploying:** make a short link in the dashboard, then run `curl -sI https://<short domain>/<ending>`. **Pass:** `HTTP/2 302` with `location:` the destination. A `404` for a link that exists means `SHORT_LINK_DOMAIN` doesn't match the host the proxy forwards.
+
+**Without a second domain:** a free subdomain service (DuckDNS, for example) gives you an address, but usually not a shorter one. Your own domain with `/s/` is often as short. Outside shorteners such as bit.ly can still shorten a COVALink address, but their clicks stay in that service.
+
 ## 4. Plain Docker Compose host
 
 Run these commands from a checkout of this repository on the server.
@@ -161,6 +177,7 @@ Run these commands from a checkout of this repository on the server.
 4. Put a TLS-terminating reverse proxy in front of `app:3000`; it should send HSTS. Then do the first-time setup (section 6).
 5. Optional: if the proxy overwrites `X-Forwarded-For` and `X-Real-IP`, set `TRUST_PROXY=true`, run `up -d` again, and run the check in [TRUST_PROXY](#trust_proxy).
 6. Optional: if the proxy sets a header with the visitor's country, name it in `COUNTRY_HEADER`, run `up -d` again, and run the check in [COUNTRY_HEADER](#country_header).
+7. Optional: for a short domain for short links, follow [SHORT_LINK_DOMAIN](#short_link_domain).
 
 ## 5. Coolify
 

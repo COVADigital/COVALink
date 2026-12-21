@@ -2,7 +2,7 @@
 export interface WorkspaceLink {
   href: string;
   label: string;
-  icon: "home" | "profiles" | "analytics" | "audience" | "card" | "account" | "admin";
+  icon: "home" | "profiles" | "analytics" | "audience" | "card" | "shortLinks" | "mediaKit" | "account" | "admin";
   /** Where the sidebar lists it; without one it is in the first group. */
   group?: "tools" | "foot";
 }
@@ -26,6 +26,18 @@ export function workspaceLinks(canAdmin: boolean, activeProfileId: string | null
       href: activeProfileId ? `/dashboard/profiles/${activeProfileId}/card` : "/dashboard/card",
       label: "Business card",
       icon: "card",
+      group: "tools",
+    },
+    {
+      href: activeProfileId ? `/dashboard/profiles/${activeProfileId}/media-kit` : "/dashboard/media-kit",
+      label: "Media kit",
+      icon: "mediaKit",
+      group: "tools",
+    },
+    {
+      href: activeProfileId ? `/dashboard/profiles/${activeProfileId}/short-links` : "/dashboard/short-links",
+      label: "Link shortener",
+      icon: "shortLinks",
       group: "tools",
     },
     { href: "/dashboard/account", label: "Account", icon: "account", group: "foot" },

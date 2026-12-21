@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartLine, House, IdCard, LayoutGrid, LogOut, Menu, Monitor, Moon, Shield, Sun, User, Users, X, type LucideIcon } from "lucide-react";
+import { ChartLine, House, IdCard, LayoutGrid, Link2, LogOut, Menu, Monitor, Moon, Newspaper, Shield, Sun, User, Users, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useState, useTransition, type ReactElement, type ReactNode } from "react";
@@ -29,7 +29,7 @@ export type { WorkspaceLink };
  * sign-out.
  */
 
-export const WORKSPACE_ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { home: House, profiles: LayoutGrid, analytics: ChartLine, audience: Users, card: IdCard, account: User, admin: Shield };
+export const WORKSPACE_ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { home: House, profiles: LayoutGrid, analytics: ChartLine, audience: Users, card: IdCard, mediaKit: Newspaper, shortLinks: Link2, account: User, admin: Shield };
 
 export function Mark() {
   return (

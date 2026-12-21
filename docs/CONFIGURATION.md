@@ -24,6 +24,7 @@ These are the variables `compose.prod.yaml` reads.
 | `ANALYTICS_RETENTION_DAYS` | no | no | `395` | 1–3650. Default for the retention setting. Old analytics are deleted only when `analytics:purge` runs ([DEPLOYMENT.md](DEPLOYMENT.md#12-analytics-retention)). |
 | `TRUST_PROXY` | no | no | **`false`** | Set `true` only after the check in [DEPLOYMENT.md](DEPLOYMENT.md#trust_proxy). |
 | `COUNTRY_HEADER` | no | no | empty | The header in which your proxy puts the visitor's country, for link rules by location. At most 64 characters. Names that already mean something else (such as `cookie`, `authorization`, `host` or `x-forwarded-*`) are refused. Set it only after reading [DEPLOYMENT.md](DEPLOYMENT.md#country_header). It's independent of `TRUST_PROXY`. |
+| `SHORT_LINK_DOMAIN` | no | no | empty | A second domain that serves short links at its root, as a bare host name such as `short.example`. Empty: short links use `APP_URL` with `/s/`. See [DEPLOYMENT.md](DEPLOYMENT.md#short_link_domain). |
 | `LOG_LEVEL` | no | no | `info` | Logs are JSON lines on standard output and never include secrets or connection strings. |
 | `COVALINK_IMAGE` / `COVALINK_IMAGE_TAG` | no | no | `covalink` / `local` | **Set `COVALINK_IMAGE_TAG` to the git commit SHA you deploy.** It gives each deployment an immutable image tag for rollback, and it's recorded in the image label, in backup manifests and as the version on the administration status page. |
 | `APP_MEMORY_LIMIT`, `APP_CPUS`, `APP_PIDS_LIMIT`, `APP_TMP_SIZE`, `APP_NEXT_CACHE_SIZE` | no | no | `1g`, `2`, `256`, `256m`, `64m` | [DEPLOYMENT.md](DEPLOYMENT.md#9-resource-limits). Swap is disabled beyond `APP_MEMORY_LIMIT`. |
@@ -56,6 +57,7 @@ These are what the application itself reads (`web/src/lib/env.ts`). In productio
 | `MEDIA_QUOTA_MB`, `MEDIA_UPLOADS_PER_HOUR`, `ANALYTICS_RETENTION_DAYS` | As above. |
 | `TRUST_PROXY` | As above. Keep `false` locally. |
 | `COUNTRY_HEADER` | As above. To try location rules locally, name any header and send it with your requests. |
+| `SHORT_LINK_DOMAIN` | As above. Usually empty locally: short links work at `/s/`. |
 | `LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. |
 | `COVALINK_GIT_SHA` | Set by the image build from `GIT_SHA`; shown as the version on the status page. Anything other than letters, digits, `.`, `_` or `-` shows as "Unknown". |
 | `TEST_DATABASE_URL`, `E2E_DATABASE_URL` | Test databases only ([DEVELOPMENT.md](DEVELOPMENT.md#test-databases)). |
@@ -71,6 +73,7 @@ A production server (`NODE_ENV=production`) checks its configuration before it s
 - `STORAGE_DRIVER=local`, and `STORAGE_LOCAL_PATH` is absolute;
 - every bounded number is in range;
 - `COUNTRY_HEADER`, when set, is a usable header name;
+- `SHORT_LINK_DOMAIN`, when set, is a bare host name;
 - `REQUIRE_EMAIL_VERIFICATION=true` comes with `SMTP_HOST` and `SMTP_FROM`.
 
 On Coolify, read the message in the `app` container's logs.

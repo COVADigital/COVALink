@@ -151,6 +151,7 @@ Each profile has an **Insights** page, visible only to you. The button at the to
 - **Most clicked** opens every link, image and group of social icons that was clicked, in order.
 - **Visitors** opens the devices, an estimate of how many people visited, and how many opened your page with a QR code.
 - **Contacts** opens the people who signed up and confirmed, by day, and whether they used a Subscribe block or your business card. **See all contacts** opens the Audience page.
+- **Short links** shows the clicks on the profile's [short links](#link-shortener) in the period, most clicked first. They're counted apart from your page's views and clicks, because a short link sends people straight to its destination without opening your page.
 - **Lifetime totals** count everything that is still kept, whatever the period.
 
 How it counts:
@@ -173,6 +174,28 @@ Each profile has a **Business card** page with a card showing a display name, th
   - **Let visitors save your contact** shows a **Save contact** button that downloads your contact details as a vCard, which the visitor's phone offers to add to their contacts. Turning it on asks for your contact details first (a name or organization, and optionally job title, email, phone and website). While the switch is on, anyone who visits your page can download these details, not only people with the card. **Edit contact details** changes the details without changing the switch, so details saved while it's off stay private.
 - Nothing is read from a visitor's phone: they type or autofill the form and choose to send it.
 
+## Link shortener
+
+Each profile has a **Link shortener** page under Tools. A short link is a short address that sends people on to any web page, for a bio, a post, an ad or a flyer.
+
+- **Shorten a link:** paste the destination (an `http` or `https` address) and, if you like, a custom ending such as `summer-sale`: 1 to 40 lowercase letters, numbers and hyphens. Leave the ending empty for a random one. Endings are shared by everyone on the site, so a taken one is refused, as are words the site uses for its own pages (such as `login` or `admin`). A short link can't lead to another short link. The optional label is only for you; name the channel you'll share the link on.
+- **Where short links live:** on the site's own address as `https://<site>/s/<ending>`. If the administrator has set up a second, short domain, links use it instead, as `https://<short domain>/<ending>`. The page always shows the right form.
+- **Each link** has **Copy**, **QR code** (a preview with **Download SVG**) and a menu with **Edit** (change the destination or label; the ending never changes, so copies you shared keep working), **Archive** (stops it redirecting) and **Restore**. Only an archived link can be deleted. Deleting removes its address, label and counts, and retires its ending for good, so nobody can take over a link you once shared or printed.
+- **Clicks** for the last 7 days, 28 days and all time are shown on each link, and on the Insights page. As on your page, only a count per day is kept: no cookies and nothing about the people who click. Your own clicks while signed in, known bots and most link previews aren't counted. Short-link counts aren't removed by the analytics retention period; deleting the link removes them.
+- **Limits:** each account can have up to 500 short links (deleted ones don't count) and make up to 30 an hour (deleted ones still count), so the site's address can't be used to hide large numbers of links.
+- Short links don't need a published page. They stop working if your account is disabled, if you delete the profile, or if the administrator turns short links off.
+- **Using bit.ly or another shortener:** COVALink doesn't connect to outside shorteners. If you prefer one, shorten your COVALink page or a COVALink short link with it; its clicks then appear in that service, not here.
+
+## Media kit
+
+Each profile has a **Media kit** page under Tools: one page to send brands, with your reach and your page's numbers.
+
+- **Get started** leads through two steps. **Step 1** adds your numbers for Instagram, TikTok, YouTube or other platforms: followers, and optionally average views and engagement, with the date they were true. Pick your main account, which is shown first. You can skip this step. **Step 2** adds an intro, an optional email for brands (which adds a **Contact me** button), and the period of page numbers to show (the last 28, 90 or 365 days).
+- **Your social numbers are the ones you type in.** COVALink doesn't connect to the platforms, so the kit labels them "Self-reported" with their dates. Keep them up to date.
+- **Your page numbers** (views, link clicks, click rate, most clicked links and devices) come from COVALink's own [Insights](#insights-and-qr-codes).
+- **The editor** shows the kit beside the form as brands will see it. You can also add up to six **rates**, such as "Instagram post: $250". **Save** keeps your changes.
+- **Sharing is off until you turn it on.** With **Share my media kit** on and saved, the kit is public at `/<handle>/media-kit` while your profile is published. It's hidden from search engines, but anyone with the link can see it, including your email and rates if you added them. To make a PDF, open it and print from your browser.
+
 ## Audience
 
 Each profile has an **Audience** page listing the people who signed up through its Subscribe block or its [business card](#business-card).
@@ -192,7 +215,7 @@ Administrators see **Admin** in the dashboard (`/admin`).
 
 - **Overview:** the installation's status: the version, whether the database and image storage are working, the number of applied migrations, whether email is configured, and the analytics retention.
 - **Users:** search and filter accounts and open an account to see its profiles. Administrators can disable or re-enable ordinary users; disabling signs the user out everywhere and takes their profiles offline. Only the super administrator can make a user an administrator or remove administrator rights. Nobody can change their own account here.
-- **Settings:** the site name, a feedback address, profiles per account, image storage and upload limits, analytics retention, and whether Subscribe blocks are allowed. Registration settings (public sign-up and invite-only mode) can be changed only by the super administrator. Invite-only mode closes registration completely, because invitations aren't implemented.
+- **Settings:** the site name, a feedback address, profiles per account, image storage and upload limits, analytics retention, whether Subscribe blocks are allowed, and whether short links are allowed (turning them off stops every short link from redirecting; links and counts are kept). Registration settings (public sign-up and invite-only mode) can be changed only by the super administrator. Invite-only mode closes registration completely, because invitations aren't implemented.
   - **Feedback address:** adds "Got ideas? Share feedback" to the foot of dashboard pages, but not to the profile editor or the admin pages. It leads to an `https://` address, or to an email address written as `mailto:feedback@example.com`, without a subject or other additions. Everyone with an account can see it. Leave it empty to hide the line.
 - **Audit log:** every administrative and sensitive account change, newest first, with who made it and when.
 
