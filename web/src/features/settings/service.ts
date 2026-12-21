@@ -60,6 +60,8 @@ const SETTINGS = {
   "audience.subscribeEnabled": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
   // Off: short links stop redirecting and no new ones can be made. Existing links and their counts stay.
   "shortLinks.enabled": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
+  // Off: "Fill from profile" is hidden and refused, so the server never contacts the social sites for media kits.
+  "mediaKit.readProfiles": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
 } as const satisfies Record<string, { schema: z.ZodType; default: () => unknown; capability: Capability }>;
 
 export type SettingKey = keyof typeof SETTINGS;

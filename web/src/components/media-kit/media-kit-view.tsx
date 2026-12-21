@@ -1,7 +1,7 @@
-import { Mail } from "lucide-react";
+import { ExternalLink, Mail } from "lucide-react";
 import { SocialMark } from "@/components/profile/social-mark";
 import { formatRate } from "@/features/analytics/metrics";
-import { asOfText, compactNumber, kitPlatformLabel, orderedPlatforms, type MediaKit } from "@/features/media-kit/kit";
+import { asOfText, compactNumber, kitPlatformLabel, kitProfileHref, orderedPlatforms, type MediaKit } from "@/features/media-kit/kit";
 import type { KitStats } from "@/features/media-kit/stats";
 
 const number = new Intl.NumberFormat("en-US");
@@ -70,12 +70,9 @@ export function MediaKitView({
 
       {platforms.length > 0 && (
         <section aria-labelledby="kit-audience" className="grid gap-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="kit-audience" className="text-lg font-semibold">
-              Audience
-            </h2>
-            <p className="text-xs text-cl-ink-2">Self-reported by {name}</p>
-          </div>
+          <h2 id="kit-audience" className="text-lg font-semibold">
+            Audience
+          </h2>
           <ul className="grid gap-3 sm:grid-cols-2">
             {platforms.map((p) => (
               <li key={p.platform} className={`${card} grid gap-3`} data-testid="kit-platform">
@@ -89,7 +86,16 @@ export function MediaKitView({
                   <Stat label="Avg. views" value={p.avgViews === null ? "—" : compactNumber(p.avgViews)} />
                   <Stat label="Engagement" value={p.engagement === null ? "—" : `${p.engagement}%`} />
                 </dl>
-                <p className="text-xs text-cl-ink-2">As of {asOfText(p.asOf)}</p>
+                <p className="text-xs text-cl-ink-2">
+                  {p.source === "profile" ? "Followers read from the linked profile" : `Self-reported by ${name}`} · As of {asOfText(p.asOf)}
+                </p>
+                {kitProfileHref(p) && (
+                  <a href={kitProfileHref(p)!} target="_blank" rel="noopener nofollow ugc" className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium underline underline-offset-4 sm:min-h-0">
+                    View on {kitPlatformLabel(p.platform)}
+                    <ExternalLink aria-hidden="true" className="size-3.5 print:hidden" />
+                    <span className="sr-only">(opens in a new tab)</span>
+                  </a>
+                )}
               </li>
             ))}
           </ul>

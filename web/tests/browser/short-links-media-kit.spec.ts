@@ -110,8 +110,11 @@ test("the link shortener opens on its intro, makes a link that redirects and cou
   expect(res.status()).toBe(302);
   expect(res.headers().location).toBe("https://example.com/summer?utm=bio");
   await visitor.close();
+  // The owner's own signed-in visit redirects too but isn't counted, and the page says so.
+  expect((await page.request.get(`${baseURL}/s/sol-summer`, { maxRedirects: 0 })).status()).toBe(302);
   await page.reload();
-  await expect(row.getByText("All time:").locator("..")).toContainText("1");
+  await expect(row.getByText("All time:").locator("..")).toHaveText(/All time:\s*1$/);
+  await expect(page.getByText("Your own clicks aren't counted while you're signed in.")).toBeVisible();
   await page.goto(`/dashboard/profiles/${profileId}/analytics`);
   await expect(page.getByTestId("card-short-links")).toContainText("Instagram bio");
   await page.goto(`/dashboard/profiles/${profileId}/short-links`);
@@ -137,6 +140,11 @@ test("the media kit's intro leads through two steps to an editor with a live pre
   await expect(page.getByRole("button", { name: "Skip for now" })).toBeEnabled();
   await page.getByRole("button", { name: "Add Instagram" }).click();
   await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+  // A link that names no profile fails without the server contacting the platform; the owner carries on by typing.
+  await page.getByLabel("Profile link (optional)").fill("https://instagram.com/explore");
+  await page.getByRole("button", { name: "Fill from profile" }).click();
+  await expect(page.getByText("Couldn't read the count from that page. Type it in.")).toBeVisible();
+  await page.getByLabel("Profile link (optional)").fill("https://instagram.com/sol.short");
   await page.getByLabel("Followers").fill("48200");
   await page.getByLabel("Engagement % (optional)").fill("5.1");
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
@@ -167,7 +175,10 @@ test("the media kit's intro leads through two steps to an editor with a live pre
   const res = await pub.goto(`/${HANDLE}/media-kit`);
   expect(res?.status()).toBe(200);
   await expect(pub.getByRole("heading", { name: "Sol", level: 1 })).toBeVisible();
-  await expect(pub.getByText("Self-reported by Sol")).toBeVisible();
+  await expect(pub.getByTestId("kit-platform")).toContainText("Self-reported by Sol · As of");
+  const profileLink = pub.getByRole("link", { name: /View on Instagram/ });
+  await expect(profileLink).toHaveAttribute("href", "https://instagram.com/sol.short");
+  await expect(profileLink).toHaveAttribute("rel", /nofollow/);
   await expect(pub.getByRole("link", { name: "Contact me" })).toHaveAttribute("href", /^mailto:.+\?subject=Partnership/);
   expect(await pub.locator('meta[name="robots"]').getAttribute("content")).toContain("noindex");
   expect(await axe(pub)).toEqual([]);
@@ -175,7 +186,8 @@ test("the media kit's intro leads through two steps to an editor with a live pre
 });
 
 test("both work on a phone", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 720 });
+  // Tall, so the fixed tab bar doesn't happen to cover a control that scrolls clear of it on a real phone.
+  await page.setViewportSize({ width: 320, height: 1600 });
   for (const path of ["short-links", "media-kit"]) {
     await page.goto(`/dashboard/profiles/${profileId}/${path}`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Short links and the media kit: owner-scoped actions over the real database, and the public redirect. */
 const session = vi.hoisted(() => ({ user: null as null | { id: string; name: string; email: string; emailVerified: boolean; role: "user" } }));
@@ -14,7 +14,9 @@ const flush = () => Promise.all(pending.splice(0));
 vi.mock("next/cache", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/cache")>()), cacheTag: vi.fn(), cacheLife: vi.fn(), revalidatePath: vi.fn() }));
 
 import { GET, HEAD } from "@/app/s/[slug]/route";
-import { saveMediaKitAction } from "@/features/media-kit/actions";
+import { consumeAttempt } from "@/features/account/throttle";
+import { fillFromProfileAction, saveMediaKitAction } from "@/features/media-kit/actions";
+import { FILL_ATTEMPTS } from "@/features/media-kit/profile-count";
 import { getInsights } from "@/features/analytics/service";
 import { kitStats } from "@/features/media-kit/stats";
 import * as svc from "@/features/profiles/service";
@@ -107,6 +109,9 @@ describe("short links", () => {
     await setSetting("shortLinks.enabled", false, owner);
     expect((await visit("live")).status).toBe(404);
     expect(await make({ url: "https://example.com/new" })).toMatchObject({ ok: false, error: expect.stringContaining("turned off") });
+    const [off] = await listShortLinks(alice, profileId);
+    expect(await updateShortLinkAction({ profileId, linkId: off.id, input: { url: "https://example.com/elsewhere" } })).toMatchObject({ ok: false, error: expect.stringContaining("turned off") });
+    expect((await listShortLinks(alice, profileId))[0].url).toBe(off.url);
     await setSetting("shortLinks.enabled", true, owner);
 
     await testSql()`update short_links set url = 'javascript:alert(1)' where id = ${linkId}`;
@@ -157,6 +162,94 @@ describe("short links", () => {
       expect(await deleteShortLinkAction({ profileId: profile_id, linkId: id })).toMatchObject({ ok: true });
     }
     expect(await make({ url: "https://example.com/again" })).toMatchObject({ ok: false, error: expect.stringContaining("last hour") });
+  });
+});
+
+describe("retired endings", () => {
+  it("stay retired after the profile or the whole account is deleted, for a custom or a random ending", async () => {
+    as(alice);
+    const { id: second } = await svc.createProfile(alice, { handle: "alice2", label: "Two", displayName: "Two" });
+    await make({ url: "https://example.com/flyer", slug: "flyer" }, second);
+    await svc.deleteProfile(alice, second);
+    expect(await testSql()`select count(*)::int as n from short_links where slug = 'flyer'`).toEqual([{ n: 0 }]);
+    as(bob);
+    expect(await make({ url: "https://evil.example", slug: "flyer" }, bobProfile)).toMatchObject({ ok: false, fieldErrors: { slug: expect.any(Array) } });
+
+    as(alice);
+    await make({ url: "https://example.com/card", slug: "card-qr" });
+    await testSql()`delete from users where id = ${alice}`;
+    as(bob);
+    expect(await make({ url: "https://evil.example", slug: "card-qr" }, bobProfile)).toMatchObject({ ok: false, fieldErrors: { slug: expect.any(Array) } });
+    expect(await testSql()`select slug from retired_short_link_slugs order by slug`).toEqual([{ slug: "card-qr" }, { slug: "flyer" }]);
+    expect(await testSql()`select count(*)::int as n from short_links where slug in ('flyer', 'card-qr')`).toEqual([{ n: 0 }]);
+    expect(await make({ url: "https://example.com/ok" }, bobProfile)).toMatchObject({ ok: true });
+  });
+});
+
+describe("fill from profile", () => {
+  const ask = (url = "https://instagram.com/sol", platform = "instagram") => fillFromProfileAction({ platform, url });
+  const page = () => new Response('<meta property="og:description" content="1,234 Followers, 5 Following">');
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("needs a session and the admin setting, and reads only the platform's own address", async () => {
+    const fetcher = vi.fn(async () => page());
+    vi.stubGlobal("fetch", fetcher);
+    as(null);
+    expect((await ask()).ok).toBe(false);
+    as(alice);
+    expect(await ask("https://example.com/sol")).toMatchObject({ ok: false, fieldErrors: { url: expect.any(Array) } });
+    expect(await ask("https://youtube.com/@sol", "youtube")).toMatchObject({ ok: false });
+    await setSetting("mediaKit.readProfiles", false, owner);
+    expect(await ask()).toMatchObject({ ok: false, error: expect.stringContaining("turned off") });
+    expect(fetcher).not.toHaveBeenCalled();
+    await setSetting("mediaKit.readProfiles", true, owner);
+    expect(await ask()).toEqual({ ok: true, data: { followers: 1234, asOf: new Date().toISOString().slice(0, 10), proof: expect.stringMatching(/^[0-9a-f]{64}$/) } });
+    expect(String((fetcher.mock.calls as unknown[][])[0][0])).toBe("https://www.instagram.com/sol/");
+  });
+
+  it("says to type it in when the platform refuses or times out", async () => {
+    as(alice);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("timed out", "TimeoutError"); }));
+    expect(await ask()).toMatchObject({ ok: false, error: expect.stringContaining("Type it in") });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Log in", { status: 200 })));
+    expect(await ask()).toMatchObject({ ok: false, error: expect.stringContaining("Type it in") });
+  });
+
+  it("keeps the label only for a number this server read, unchanged, however it is sent", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => page()));
+    as(alice);
+    const res = await ask();
+    if (!res.ok) throw new Error(res.error);
+    const row = { platform: "instagram", url: "https://instagram.com/sol", source: "profile", ...res.data };
+    const save = async (over: object) => {
+      const saved = await saveMediaKitAction({ profileId, kit: { platforms: [{ ...row, ...over }] } });
+      return saved.ok && saved.data.platforms[0];
+    };
+    expect(await save({})).toMatchObject({ source: "profile", followers: 1234 });
+    for (const forged of [{ followers: 999_999 }, { url: "https://instagram.com/nasa" }, { asOf: "2026-01-01" }, { proof: "" }, { proof: "f".repeat(64) }]) {
+      expect(await save(forged), JSON.stringify(forged)).toMatchObject({ source: "typed", proof: "" });
+    }
+    expect((await testSql()`select media_kit->'platforms'->0->>'source' as source from profiles where id = ${profileId}`)[0]).toEqual({ source: "typed" });
+  });
+
+  it("is limited for the whole site each hour", async () => {
+    const fetcher = vi.fn(async () => page());
+    vi.stubGlobal("fetch", fetcher);
+    for (let i = 0; i < FILL_ATTEMPTS.siteMax; i++) await consumeAttempt("media-kit-fill:site", FILL_ATTEMPTS.windowSeconds, FILL_ATTEMPTS.siteMax, { refusedExtend: false });
+    as(alice);
+    expect(await ask()).toMatchObject({ ok: false, error: expect.stringContaining("This site has read many") });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("is limited per account each hour", async () => {
+    const fetcher = vi.fn(async () => page());
+    vi.stubGlobal("fetch", fetcher);
+    as(alice);
+    for (let i = 0; i < FILL_ATTEMPTS.max; i++) expect((await ask()).ok).toBe(true);
+    expect(await ask()).toMatchObject({ ok: false, error: expect.stringContaining("last hour") });
+    expect(fetcher).toHaveBeenCalledTimes(FILL_ATTEMPTS.max);
+    as(bob);
+    expect((await ask()).ok).toBe(true);
   });
 });
 

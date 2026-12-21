@@ -474,3 +474,12 @@ curl -s https://<domain>/<handle> | grep -c '<iframe'
 - [ ] **At 320 and 390 px wide:** no horizontal overflow, and no layout shift when a player loads.
 
 Any failure in part 1, or of a part 2 item other than playback, is a COVALink defect. A sample that won't play while everything else passes is usually a provider issue: open the same link directly on the provider's site to compare.
+
+## 15. Requests to social platforms
+
+When a profile owner presses **Fill from profile** in a media kit, the `app` container makes one `https` request for that public profile to the platform it's on: `instagram.com`, `facebook.com`, `threads.com`, `tiktok.com` or Bluesky's public API (`public.api.bsky.app`). Nothing is requested at any other time, and visitors never cause a request.
+
+- The platform sees this server's address and the profile's name, and nothing about the owner or their account here.
+- Each account can do this up to 20 times an hour, and the whole site up to 200 times. Only the follower count is used; the page isn't stored.
+- Platforms often answer servers with a login page. Then the owner is asked to type the number in.
+- To stop these requests, turn off **Read public profiles for media kits** in the administration settings.

@@ -99,6 +99,13 @@
       "when": 1797816740569,
       "tag": "0013_short_links_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797821046449,
+      "tag": "0014_retired_short_link_slugs",
+      "breakpoints": true
     }
   ]
 }

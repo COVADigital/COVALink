@@ -226,6 +226,16 @@ export const shortLinks = pgTable(
   ],
 );
 
+/**
+ * Endings that can never be used again: a trigger on `short_links` adds one whenever a row is removed, including by
+ * the cascade when a profile or an account is deleted (a deleted link otherwise stays in `short_links` itself). Only
+ * the ending is kept, never the address, the label or who had it.
+ */
+export const retiredShortLinkSlugs = pgTable("retired_short_link_slugs", {
+  slug: text("slug").primaryKey(),
+  retiredAt: timestamp("retired_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Clicks per short link and UTC day: a count only, with nothing about the visitor. */
 export const shortLinkClicks = pgTable(
   "short_link_clicks",
