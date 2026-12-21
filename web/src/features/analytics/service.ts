@@ -10,7 +10,7 @@ import { AppError } from "@/lib/errors";
 import { DEVICES, type Device } from "./classify";
 import { fillDaily, totals, type DailyRow, type Totals } from "./metrics";
 import { SHARED_LINK } from "./paths";
-import { previousRange, rangeDays, resolveRange, type AnalyticsRange, type RangeInput } from "./range";
+import { formatDay, previousRange, rangeDays, resolveRange, type AnalyticsRange, type RangeInput } from "./range";
 
 /**
  * Owner-only analytics reads. The ownership check is part of this
@@ -175,6 +175,11 @@ export interface Insights extends ProfileAnalytics {
   previous: Counts | null;
   /** Everything still kept; contacts aren't purged. */
   lifetime: Counts;
+  /**
+   * Short-link clicks in the period: separate from the page's views and clicks, since a short link never loads the
+   * page. `top`: up to three links with clicks, most first.
+   */
+  shortLinks: { clicks: number; top: { slug: string; label: string; clicks: number }[] };
 }
 
 /** The overview: a period, what changed since the one before it, and the totals. */
@@ -191,7 +196,7 @@ export async function getInsights(ownerId: string, profileId: string, input: Ran
     )[0];
   const confirmed = (period: { start: Date; end: Date }) =>
     sql<number>`count(*) filter (where ${audienceContacts.confirmedAt} >= ${period.start.toISOString()}::timestamptz and ${audienceContacts.confirmedAt} < ${period.end.toISOString()}::timestamptz)::int`;
-  const [all, earlier, [contacts]] = await Promise.all([
+  const [all, earlier, [contacts], shortRows] = await Promise.all([
     events(sql`profile_id = ${id}`),
     before && events(within(id, before)),
     db
@@ -203,8 +208,14 @@ export async function getInsights(ownerId: string, profileId: string, input: Ran
       })
       .from(audienceContacts)
       .where(and(eq(audienceContacts.profileId, id), eq(audienceContacts.status, "confirmed"))),
+    db.execute<{ slug: string; label: string; clicks: number }>(sql`
+      select s.slug, s.label, sum(c.clicks)::int as clicks
+      from short_link_clicks c join short_links s on s.id = c.short_link_id
+      where s.profile_id = ${id} and s.deleted_at is null and c.day >= ${data.range.from}::date and c.day < ${formatDay(data.range.end)}::date
+      group by s.id order by clicks desc, s.slug`),
   ]);
   return {
+    shortLinks: { clicks: shortRows.reduce((n, r) => n + r.clicks, 0), top: shortRows.slice(0, 3).map((r) => ({ slug: r.slug, label: r.label, clicks: r.clicks })) },
     ...data,
     contacts: { total: contacts.total, card: contacts.total - contacts.block },
     previous: earlier && { views: earlier.views, clicks: earlier.clicks, contacts: contacts.earlier },

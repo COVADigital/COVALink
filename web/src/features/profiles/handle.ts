@@ -8,7 +8,7 @@ export const RESERVED_HANDLES = new Set([
   "about", "account", "admin", "api", "app", "assets", "auth", "billing", "blog", "dashboard",
   "docs", "download", "explore", "favicon.ico", "features", "forgot-password", "go", "health",
   "help", "home", "invite", "legal", "login", "logout", "media", "new", "pricing", "privacy",
-  "profile", "profiles", "qr", "register", "reset-password", "robots.txt", "root", "settings", "setup",
+  "profile", "profiles", "qr", "register", "reset-password", "robots.txt", "root", "s", "settings", "setup",
   "signin", "signout", "signup", "sitemap.xml", "static", "status", "support", "system", "terms",
   "u", "uploads", "user", "users", "vcard", "verify-email", "www", "_next",
 ]);

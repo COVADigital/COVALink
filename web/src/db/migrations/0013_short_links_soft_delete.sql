@@ -1,0 +1,3 @@
+ALTER TABLE "short_links" DROP CONSTRAINT "short_links_url_length";--> statement-breakpoint
+ALTER TABLE "short_links" ADD COLUMN "deleted_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "short_links" ADD CONSTRAINT "short_links_url_length" CHECK (("short_links"."deleted_at" is null and char_length("short_links"."url") between 1 and 2048) or ("short_links"."deleted_at" is not null and "short_links"."url" = ''));

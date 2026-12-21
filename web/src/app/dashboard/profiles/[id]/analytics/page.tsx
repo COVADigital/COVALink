@@ -167,6 +167,30 @@ function Overview({ data, base, query }: { data: Insights; base: string; query: 
           <DeviceBar devices={data.devices} />
         </Card>
 
+        <Card id="short-links" title="Short links" href={`/dashboard/profiles/${profile.id}/short-links`} className="ed-lg:col-span-2">
+          {data.shortLinks.clicks === 0 ? (
+            <p className={quiet}>No short-link clicks in this period. They&apos;re counted apart from your page&apos;s clicks.</p>
+          ) : (
+            <>
+              <p className="text-sm leading-5.5">
+                <strong className="font-semibold tabular-nums">{number.format(data.shortLinks.clicks)}</strong> {data.shortLinks.clicks === 1 ? "click" : "clicks"} on your short
+                links, apart from your page&apos;s clicks.
+              </p>
+              <ul className="grid gap-2">
+                {data.shortLinks.top.map((l) => (
+                  <li key={l.slug} className={row}>
+                    <span className="min-w-0 flex-1 truncate">{l.label || l.slug}</span>
+                    <span className="text-cl-ink-2 tabular-nums">
+                      {number.format(l.clicks)}
+                      <span className="sr-only"> {l.clicks === 1 ? "click" : "clicks"}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Card>
+
         <Card id="qr" title="QR code">
           <div className="flex items-start gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- same-origin generated SVG */}

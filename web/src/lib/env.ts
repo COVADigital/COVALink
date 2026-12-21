@@ -61,6 +61,16 @@ export const envSchema = z.object({
       "must be one header name of at most 64 characters that has no other meaning (not cookie, host or x-forwarded-for, for example)",
     ),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  // A second, short domain that serves the owners' short links at its root (`coval.ink/summer`). Blank: short links
+  // are served on APP_URL under /s/ only. A bare host name, pointed at this server.
+  SHORT_LINK_DOMAIN: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().toLowerCase() || undefined)
+    .refine(
+      (host) => !host || (host.length <= 253 && /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)),
+      "must be a bare host name such as short.example, without https:// or a path",
+    ),
 });
 
 export type Env = z.infer<typeof envSchema>;

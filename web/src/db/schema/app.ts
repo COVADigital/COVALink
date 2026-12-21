@@ -54,6 +54,8 @@ export const profiles = pgTable(
     draftUpdatedAt: timestamp("draft_updated_at", { withTimezone: true }).notNull().defaultNow(),
     // Business card settings (`cardSchema` in features/cards/card.ts); null until first saved. Not part of the page.
     card: jsonb("card"),
+    // Media kit settings (`mediaKitSchema` in features/media-kit/kit.ts); null until first saved. Not part of the page.
+    mediaKit: jsonb("media_kit"),
     createdAt,
     updatedAt,
   },
@@ -189,6 +191,52 @@ export const analyticsEvents = pgTable(
       sql`${t.referrerHost} is null or (char_length(${t.referrerHost}) <= 253 and ${t.referrerHost} ~ '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$')`,
     ),
   ],
+);
+
+/**
+ * Short links: an owner's own short address (`/s/{slug}`, or `{SHORT_LINK_DOMAIN}/{slug}`) that redirects to a
+ * web address. Slugs are unique across the installation and never reused. An archived or deleted link no longer
+ * redirects; deleting the profile deletes its links.
+ */
+export const shortLinks = pgTable(
+  "short_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    profileId: uuid("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull().unique(),
+    url: text("url").notNull(),
+    label: text("label").notNull().default(""),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    // Deleted: hidden, its address and label cleared, but the row stays so its slug is never reused (a printed QR
+    // code can't start leading to someone else's page) and it still counts toward the creation limits.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [
+    index("short_links_profile_idx").on(t.profileId, t.createdAt),
+    check("short_links_slug_format", sql`${t.slug} ~ '^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$'`),
+    check(
+      "short_links_url_length",
+      sql`(${t.deletedAt} is null and char_length(${t.url}) between 1 and 2048) or (${t.deletedAt} is not null and ${t.url} = '')`,
+    ),
+    check("short_links_label_length", sql`char_length(${t.label}) <= 60`),
+  ],
+);
+
+/** Clicks per short link and UTC day: a count only, with nothing about the visitor. */
+export const shortLinkClicks = pgTable(
+  "short_link_clicks",
+  {
+    shortLinkId: uuid("short_link_id")
+      .notNull()
+      .references(() => shortLinks.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    clicks: integer("clicks").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.shortLinkId, t.day] }), check("short_link_clicks_positive", sql`${t.clicks} >= 0`)],
 );
 
 /**

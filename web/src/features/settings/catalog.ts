@@ -10,7 +10,7 @@ export type SettingKind = "boolean" | "integer" | "text";
 
 export interface SettingSpec {
   key: string;
-  group: "site" | "registration" | "limits" | "audience";
+  group: "site" | "registration" | "limits" | "audience" | "tools";
   label: string;
   description: string;
   kind: SettingKind;
@@ -110,6 +110,15 @@ export const SETTING_SPECS = [
     kind: "boolean",
     security: false,
   },
+  {
+    key: "shortLinks.enabled",
+    group: "tools",
+    label: "Short links",
+    description:
+      "Let profile owners make short links on this site's address that redirect anywhere. Turning it off stops every short link from redirecting and hides the tool; links and their click counts are kept.",
+    kind: "boolean",
+    security: false,
+  },
 ] as const satisfies readonly SettingSpec[];
 
 export type CatalogKey = (typeof SETTING_SPECS)[number]["key"];
@@ -119,6 +128,7 @@ export const SETTING_GROUPS = [
   { id: "registration", title: "Registration" },
   { id: "limits", title: "Limits and retention" },
   { id: "audience", title: "Audience" },
+  { id: "tools", title: "Tools" },
 ] as const;
 
 export function settingSpec(key: string): SettingSpec | undefined {

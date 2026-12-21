@@ -142,7 +142,7 @@ describe("system status vocabulary", () => {
 });
 
 describe("settings catalog", () => {
-  it("covers exactly the nine installation settings, with security flags on registration only", () => {
+  it("covers exactly the ten installation settings, with security flags on registration only", () => {
     expect(SETTING_SPECS.map((s) => s.key)).toEqual([
       "site.name",
       "site.feedbackUrl",
@@ -153,6 +153,7 @@ describe("settings catalog", () => {
       "media.uploadsPerHour",
       "analytics.retentionDays",
       "audience.subscribeEnabled",
+      "shortLinks.enabled",
     ]);
     expect(SETTING_SPECS.filter((s) => s.security).map((s) => s.key)).toEqual(["registration.enabled", "registration.inviteOnly"]);
   });
