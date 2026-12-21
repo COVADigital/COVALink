@@ -455,7 +455,7 @@ describe("shared rendering", () => {
     expect(render("public", false, "icon")).toContain('<ul class="pp-social" data-style="icon" aria-label="Social links">');
     const pills = render("public", false, "pill");
     expect(pills).toContain('data-style="pill"');
-    expect(pills).toContain('<span class="pp-social-mark" aria-hidden="true">Gh</span><span class="pp-social-label" aria-hidden="true">GitHub</span>');
+    expect(pills).toMatch(/<span class="pp-social-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="[^"]+" data-logo="github"><path d="M[^"]+"><\/path><\/svg><\/span><span class="pp-social-label" aria-hidden="true">GitHub<\/span>/);
     expect(render("public", false, "icon")).not.toContain("pp-social-label");
   });
 

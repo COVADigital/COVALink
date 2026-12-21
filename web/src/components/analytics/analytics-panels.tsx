@@ -1,5 +1,6 @@
 import { Globe, Link2 } from "lucide-react";
 import { LINK_ICON_COMPONENTS } from "@/components/profile/link-icons";
+import { SocialMark } from "@/components/profile/social-mark";
 import type { DailyRow, VisitorAvailability } from "@/features/analytics/metrics";
 import type { BreakdownRow, LinkStat } from "@/features/analytics/service";
 import { RULE_PLATFORMS, type LinkIcon } from "@/features/blocks/link-options";
@@ -16,7 +17,7 @@ export const VISITOR_NOTES: Record<VisitorAvailability, string> = {
   none: "No views in this period.",
   approximate: "Approximate: the different visitors of each day (UTC), added up.",
   partial: "Partial: some views had no trusted visitor address, so this undercounts.",
-  unavailable: "Unavailable: this server can't tell visitors apart (TRUST_PROXY is off or unverified).",
+  unavailable: "Unavailable: this site can't tell visitors apart yet. Ask your administrator to set it up.",
 };
 
 /** How a number moved since the period before. Nothing when there is nothing to compare with. */
@@ -35,12 +36,12 @@ export function Change({ value, days }: { value: number | null; days: number }) 
 
 export const sourceLabel = (host: string | null) => host ?? "Direct or unknown";
 
-/** A known platform's letters, or a globe. */
+/** A known platform's logo, or a globe. */
 export function SourceIcon({ host }: { host: string | null }) {
   const platform = host && Object.entries(RULE_PLATFORMS).find(([, p]) => hostMatches(host, p.hosts))?.[0];
   return (
     <span className="grid size-5 shrink-0 place-items-center rounded-full bg-cl-inset text-[0.5625rem] font-semibold" aria-hidden="true">
-      {(platform && getSocialPlatform(platform)?.mark) || <Globe className="size-3.5" />}
+      {platform && getSocialPlatform(platform) ? <SocialMark platform={platform} className="size-3" /> : <Globe className="size-3.5" />}
     </span>
   );
 }

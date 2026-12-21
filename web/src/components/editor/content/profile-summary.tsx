@@ -13,6 +13,7 @@ import { stillUrl } from "@/features/media/layout.mjs";
 import { followersInputSchema, followersText, type Followers } from "@/features/profiles/followers";
 import { isMediaUrl, parseImageSrc } from "@/lib/validation/media";
 import { blockFieldId, type BlockEditorProps } from "../block-editors";
+import { SocialMark } from "@/components/profile/social-mark";
 import { rowLabel, type SocialRow } from "../block-items";
 import { CANVA_URL, MediaPicker } from "../media-picker";
 import type { BlockListState } from "../use-block-list";
@@ -76,8 +77,8 @@ export function ProfileSummary({ header, list, media, disabled }: { header: Head
         >
           <span className="sr-only">{social ? "Edit social icons" : "Add social icons"}</span>
           {platforms.slice(0, 8).map((p, i) => (
-            <span key={i} className="grid size-5.5 place-items-center rounded-full bg-cl-inset text-[0.625rem] leading-none font-semibold" aria-hidden="true">
-              {p.mark}
+            <span key={i} className="grid size-5.5 place-items-center text-[0.625rem] leading-none font-semibold" aria-hidden="true">
+              <SocialMark platform={p.id} className="size-4" />
             </span>
           ))}
           <span className="grid size-5.5 place-items-center rounded-full border border-dashed border-cl-line-strong" aria-hidden="true">
@@ -358,7 +359,7 @@ function SocialDialog({ list, onClose }: { list: BlockListState; onClose: () => 
                     else list.addSocial(p.id);
                   }}
                 >
-                  <Mark>{p.mark}</Mark>
+                  <Mark platform={p.id} />
                   <span className="flex-1 text-base">{p.label}</span>
                   <ChevronRight className="size-4 text-cl-ink-2" aria-hidden="true" />
                 </button>
@@ -491,9 +492,9 @@ function SocialDialog({ list, onClose }: { list: BlockListState; onClose: () => 
   );
 }
 
-const Mark = ({ children }: { children: string }) => (
+const Mark = ({ platform }: { platform: string }) => (
   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-cl-inset text-xs font-semibold" aria-hidden="true">
-    {children}
+    <SocialMark platform={platform} className="size-4" />
   </span>
 );
 
@@ -541,7 +542,7 @@ function SocialRowLine({ row, problem, onEdit, onShow }: { row: SocialRow; probl
       className="relative flex min-h-12.5 items-center gap-2.5 rounded-xl bg-cl-surface data-dragging:z-10 data-dragging:shadow-[0_8px_24px_rgb(0_0_0/0.16)]"
     >
       <DragHandle ref={setActivatorNodeRef} label={name} {...attributes} {...listeners} />
-      <Mark>{getSocialPlatform(row.platform)?.mark ?? "?"}</Mark>
+      <Mark platform={row.platform} />
       <span className="min-w-0 flex-1 truncate text-base">{name}</span>
       {problem && <span className="text-xs font-semibold text-cl-danger">Needs attention</span>}
       <IconCircle Icon={Pencil} quiet label={`Edit ${name}`} onClick={onEdit} />

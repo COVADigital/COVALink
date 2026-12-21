@@ -329,10 +329,18 @@ export function SourcesView({ days, rows, views }: { days: string[]; rows: Sourc
     <div className="grid gap-6">
       <div className="grid gap-3">
         <Plot points={points} series={shown} top={top} ticks={ticks} label={`Views by day for the ${all.length === 1 ? "biggest source" : `${all.length} biggest sources`}`}>
-          {() => <Lines series={shown} top={top} count={points.length} />}
+          {() =>
+            shown.length ? (
+              <Lines series={shown} top={top} count={points.length} />
+            ) : (
+              <p className="absolute inset-0 grid place-items-center px-4 text-center text-sm text-cl-ink-2" data-testid="sources-none-shown">
+                Tick a source in the table to draw its line.
+              </p>
+            )
+          }
         </Plot>
-        {/* The table below names the same lines, with the switches. */}
-        <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs" aria-hidden="true">
+        {/* The table below names the same lines, with the switches. Its height stays when none is drawn. */}
+        <p className="flex min-h-4 flex-wrap justify-center gap-x-4 gap-y-1 text-xs" aria-hidden="true">
           {shown.map((s) => (
             <span key={s.key} className="flex items-center gap-1.5">
               <span className={swatch} style={{ background: s.color }} />

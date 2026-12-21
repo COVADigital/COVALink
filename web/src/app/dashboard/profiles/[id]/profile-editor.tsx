@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChartLine, CircleAlert, CircleCheck, Dot, Eye, LayoutList, LoaderCircle, Lock, MoreHorizontal, PaintRoller, Pencil, RotateCw, ScanEye, Settings, SquareArrowOutUpRight, SquareUserRound, type LucideIcon } from "lucide-react";
+import { ChartLine, CircleAlert, CircleCheck, Dot, Eye, LayoutList, LoaderCircle, Lock, MoreHorizontal, PaintRoller, Pencil, RotateCw, ScanEye, Settings, Sparkles, SquareArrowOutUpRight, SquareUserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Tabs as TabsPrimitive } from "radix-ui";
@@ -18,6 +18,8 @@ import { ViewAs, visitorLabel } from "@/components/editor/content/view-as";
 import { editorStatus, NETWORK_ERROR, type EditorOp, type EditorOutcome, type EditorStatus } from "@/components/editor/editor-status";
 import type { HeaderFields } from "@/components/editor/content/profile-summary";
 import { DraftBar, DraftBarContext } from "@/components/editor/draft-bar";
+import { EnhanceTakeover } from "@/components/editor/enhance/enhance-takeover";
+import type { Changes } from "@/components/editor/enhance/tips";
 import { HeaderPanel } from "@/components/editor/header/header-panel";
 import { useMediaLibrary } from "@/components/editor/media-picker";
 import { useBlockList } from "@/components/editor/use-block-list";
@@ -290,6 +292,9 @@ export function ProfileEditor({
   // Who the preview is for ("View as"); null leaves link rules out.
   const [visitor, setVisitor] = useState<Visitor | null>(null);
   const [viewAsOpen, setViewAsOpen] = useState(false);
+  const [enhanceOpen, setEnhanceOpen] = useState(false);
+  // Set when Enhance put tips into the draft; the next operation clears it.
+  const [tipsApplied, setTipsApplied] = useState(false);
   const paneRef = useRef<HTMLDivElement>(null);
 
   // False during SSR/hydration, true once hydrated; browser tests wait for it before typing.
@@ -427,6 +432,7 @@ export function ProfileEditor({
    * visible failure instead of an unhandled error; nothing is lost locally.
    */
   function act(kind: EditorOp, work: () => Promise<void>) {
+    setTipsApplied(false);
     setOutcome(null);
     setOp(kind);
     startTransition(async () => {
@@ -647,6 +653,26 @@ export function ProfileEditor({
     imageKind: largeImage(lookOf(appearance.previewTheme).layout) ? "background" : "avatar",
   };
   const lookDirty = appearance.dirty || appearance.unfinished.size > 0;
+  // Enhance reads the links on the page as the editor holds them.
+  const tipLinks = blocks.items.flatMap((i) =>
+    i.type === "link" && i.visible && !i.archived
+      ? [{ id: i.id, title: i.values.title ?? "", url: i.values.url ?? "", thumbnail: i.values.thumbnail ?? "", icon: i.values.icon ?? "", layout: i.values.layout ?? "", animation: i.values.animation ?? "" }]
+      : [],
+  );
+  const hiddenAnimated = blocks.items.some((i) => i.type === "link" && (!i.visible || i.archived) && (i.values.animation ?? "none") !== "none" && i.values.animation !== "");
+  /** Puts the tips chosen in Enhance into the draft, as edits the owner can still change, undo or discard. */
+  function applyTips(changes: Changes) {
+    for (const [id, change] of Object.entries(changes.links)) {
+      for (const [field, value] of Object.entries(change)) {
+        if (value === undefined) continue;
+        if (field === "animation") blocks.updateOnly(id, "animation", value);
+        else blocks.update(id, field, value);
+      }
+    }
+    if (changes.theme) appearance.replaceWith(changes.theme);
+    if (changes.bio) setValue("bio", changes.bio, { shouldDirty: true, shouldValidate: true });
+    setTipsApplied(true);
+  }
   const draftBar = (
     <DraftBar
       dirty={lookDirty || HEADER_FIELDS.some((k) => dirtyFields[k])}
@@ -765,10 +791,8 @@ export function ProfileEditor({
 
         {/* The sections: a row under the bar, or the labelled rail down the left edge from 75rem. */}
         <div className="flex items-center gap-2 px-1.5 ed-md:px-4 ed-lg:contents">
-          <TabsPrimitive.List
-            aria-label="Editor sections"
-            className="flex max-ed-md:w-full ed-md:max-ed-lg:gap-1 ed-lg:fixed ed-lg:top-16.5 ed-lg:bottom-0 ed-lg:left-0 ed-lg:w-21.25 ed-lg:flex-col ed-lg:items-center ed-lg:justify-center ed-lg:gap-2.5"
-          >
+          <div className="flex max-ed-md:w-full max-ed-md:overflow-x-auto max-ed-md:[scrollbar-width:none] ed-md:max-ed-lg:gap-1 ed-lg:fixed ed-lg:top-16.5 ed-lg:bottom-0 ed-lg:left-0 ed-lg:w-21.25 ed-lg:flex-col ed-lg:items-center ed-lg:justify-center ed-lg:gap-2.5">
+          <TabsPrimitive.List aria-label="Editor sections" className="flex max-ed-md:flex-1 ed-md:max-ed-lg:gap-1 ed-lg:flex-col ed-lg:items-center ed-lg:gap-2.5">
             <SectionTab value="content" label="Content" Icon={LayoutList}>
               {blockIssues > 0 && <IssueCount n={blockIssues} />}
             </SectionTab>
@@ -784,6 +808,23 @@ export function ProfileEditor({
               {settingsIssues > 0 && <IssueCount n={settingsIssues} />}
             </SectionTab>
           </TabsPrimitive.List>
+          {/* Not a section: it opens the Enhance takeover over the editor. */}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label="Enhance"
+            disabled={controlsOff}
+            onClick={() => setEnhanceOpen(true)}
+            className="group/section relative flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 px-2.5 text-sm font-medium whitespace-nowrap text-cl-ink-2 outline-none hover:text-cl-ink focus-visible:ring-2 focus-visible:ring-cl-accent focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-50 ed-md:px-3 ed-lg:min-h-17 ed-lg:w-18 ed-lg:flex-col ed-lg:gap-1 ed-lg:rounded-cl-lg ed-lg:px-0 ed-lg:text-xs ed-lg:font-normal"
+          >
+            <span className="grid place-items-center ed-lg:size-11.5">
+              <span className="grid place-items-center text-cl-accent ed-lg:size-10 ed-lg:rounded-full ed-lg:bg-cl-inset ed-lg:group-hover/section:bg-cl-line">
+                <Sparkles className="size-4.5" aria-hidden="true" />
+              </span>
+            </span>
+            <span aria-hidden="true" className="max-ed-md:sr-only">Enhance</span>
+          </button>
+          </div>
           <div className="ml-auto hidden py-1 ed-md:block ed-lg:absolute ed-lg:top-[calc(env(safe-area-inset-top)+0.8125rem)] ed-lg:left-1/2 ed-lg:ml-0 ed-lg:-translate-x-1/2 ed-lg:py-0">
             {switcher}
           </div>
@@ -821,6 +862,12 @@ export function ProfileEditor({
                 onOpenDesign={() => show("design")}
                 onRetry={retry === "save" ? () => save() : retry === "publish" ? publish : null}
               />
+              {tipsApplied && dirty && (
+                <p role="status" className="flex items-start gap-2.5 rounded-2xl bg-cl-inset px-4 py-3 text-sm" data-testid="tips-applied">
+                  <Sparkles className="mt-0.5 size-4 shrink-0 text-cl-accent" aria-hidden="true" />
+                  Tips added to your draft. Save the draft to keep them, or publish to put them on your page.
+                </p>
+              )}
             </div>
           </div>
           <div
@@ -961,6 +1008,16 @@ export function ProfileEditor({
           </div>
         </aside>
       </main>
+
+      <EnhanceTakeover
+        open={enhanceOpen}
+        onClose={() => setEnhanceOpen(false)}
+        input={{ links: tipLinks, hiddenAnimated, clicks: profile.clicks, theme: appearance.theme, photo: avatarUploaded ? avatar : null, bio: live.bio ?? "" }}
+        page={page}
+        verified={profile.verified}
+        now={now}
+        onApply={applyTips}
+      />
 
       <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
         <AlertDialogContent

@@ -31,7 +31,7 @@ Open **Profiles** in the dashboard to create a profile and to see them all.
 
 ### Editing and publishing
 
-The editor has four sections, **Content**, **Header**, **Design** and **Settings**, with a live preview beside them.
+The editor has four sections, **Content**, **Header**, **Design** and **Settings**, with a live preview beside them, and **Enhance**, which suggests improvements (see below).
 
 - **Save draft** keeps your changes in the profile's **draft**. Visitors never see the draft.
 - A draft doesn't have to be finished to be saved. Missing or invalid details (an empty name, a link without a valid address, an image background with no image chosen) are saved as you typed them and marked **Saved · needs attention**, with each problem shown on its field. They are still there when you come back.
@@ -60,6 +60,22 @@ The editor has four sections, **Content**, **Header**, **Design** and **Settings
 - **Title style** shows the title as text, or an uploaded logo in its place. Screen readers and search engines still get the title.
 - **Alternative title font** gives the title a font of its own. **Title color** has a color picker, also by keyboard, with the colors your page already uses.
 
+### Enhance
+
+**Enhance**, below **Design** in the editor's rail (at the end of the section tabs on a phone), looks at your page and suggests improvements, each with a switch. The preview beside the tips shows the switched-on tips together, and changes as you switch them. The tips are worked out from your own page by fixed rules: nothing is sent to another service, and no AI is used.
+
+| Tip | Shown when | What it does |
+|---|---|---|
+| Use a Hero profile image | You have an uploaded photo and the Classic layout | Switches the header to Hero |
+| Match your colors to your photo | You have an uploaded photo | Offers up to three colors from it as the background, with text and buttons recolored to stay readable |
+| Animate your top link | No link is animated | Gives the first link a short pulse |
+| Feature your most-clicked link | A link has a thumbnail and none is featured | Shows the most-clicked of those links as a large picture card |
+| Give links clear titles | A link's title is just its web address | Names it after the site, such as "Instagram"; **Review changes** lets you keep or skip each one |
+| Add a bio | Your bio is empty | Lets you write one in the tip |
+| Add link icons | A link has no thumbnail or icon | Picks an icon by the kind of site, such as a music note for Spotify |
+
+**Apply tips** puts the switched-on tips into your draft, where you can still change or undo them. Save the draft to keep them, and publish to put them on your page. Closing Enhance without applying changes nothing.
+
 ### Blocks
 
 The **Content** section lists the page's blocks in order. **Add** opens everything you can add; paste an address there and press Enter to add it as a link. Choose a block to change its settings.
@@ -79,7 +95,7 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 | Text | A paragraph, with Markdown links |
 | Divider | A horizontal line |
 | Spacer | Empty space of a fixed height |
-| Social links | Badges linking to your profiles on supported platforms (any https address for Mastodon and Website) |
+| Social links | Badges with each platform's logo, linking to your profiles on supported platforms (any https address for Mastodon and Website) |
 | Email | A button that opens the visitor's email app, with an optional subject |
 | Phone | A button that starts a call |
 | Contact card | A downloadable contact card (vCard) with a name or organization, and optionally a job title, email, phone, website and note |

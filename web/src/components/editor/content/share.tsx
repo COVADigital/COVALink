@@ -5,18 +5,19 @@ import { Popover as PopoverPrimitive } from "radix-ui";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { clickPath, SHARED_LINK, SOURCE_PARAM } from "@/features/analytics/paths";
 import { getSocialPlatform, socialDestination } from "@/features/blocks/social-platforms";
+import { SocialMark } from "@/components/profile/social-mark";
 import { itemLabel, type EditableItem } from "../block-items";
 import type { PanelProfile } from "./types";
 import { EditorDialog, IconCircle, PILL_INK, ROW } from "./ui";
 
 /** Sites and apps an address can be shared to. Each opens in a new tab with the address filled in. */
-const TARGETS: { name: string; mark?: string; Icon?: LucideIcon; href: (url: string) => string }[] = [
-  { name: "WhatsApp", mark: "Wa", href: (u) => `https://wa.me/?text=${u}` },
-  { name: "Facebook", mark: "Fb", href: (u) => `https://www.facebook.com/sharer/sharer.php?u=${u}` },
-  { name: "LinkedIn", mark: "in", href: (u) => `https://www.linkedin.com/sharing/share-offsite/?url=${u}` },
-  { name: "X", mark: "X", href: (u) => `https://x.com/intent/post?url=${u}` },
-  { name: "Telegram", mark: "Tg", href: (u) => `https://t.me/share/url?url=${u}` },
-  { name: "Reddit", mark: "Rd", href: (u) => `https://www.reddit.com/submit?url=${u}` },
+const TARGETS: { name: string; platform?: string; Icon?: LucideIcon; href: (url: string) => string }[] = [
+  { name: "WhatsApp", platform: "whatsapp", href: (u) => `https://wa.me/?text=${u}` },
+  { name: "Facebook", platform: "facebook", href: (u) => `https://www.facebook.com/sharer/sharer.php?u=${u}` },
+  { name: "LinkedIn", platform: "linkedin", href: (u) => `https://www.linkedin.com/sharing/share-offsite/?url=${u}` },
+  { name: "X", platform: "x", href: (u) => `https://x.com/intent/post?url=${u}` },
+  { name: "Telegram", platform: "telegram", href: (u) => `https://t.me/share/url?url=${u}` },
+  { name: "Reddit", platform: "reddit", href: (u) => `https://www.reddit.com/submit?url=${u}` },
   { name: "Email", Icon: Mail, href: (u) => `mailto:?body=${u}` },
 ];
 
@@ -78,10 +79,10 @@ function Targets({ url }: { url: string }) {
   const encoded = encodeURIComponent(url);
   return (
     <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-      {TARGETS.map(({ name, mark, Icon, href }) => (
+      {TARGETS.map(({ name, platform, Icon, href }) => (
         <li key={name} className="shrink-0">
           <Circle href={href(encoded)} label={`Share with ${name}`} name={name}>
-            {Icon ? <Icon className="size-4.5" /> : mark}
+            {Icon ? <Icon className="size-4.5" /> : <SocialMark platform={platform!} className="size-4.5" />}
           </Circle>
         </li>
       ))}
@@ -224,7 +225,7 @@ export function SharePage({
                     {accounts.map(({ platform, href }, i) => (
                       <li key={i} className="shrink-0">
                         <Circle href={href} label={`Open your ${platform.label}`} name={platform.label}>
-                          {platform.mark}
+                          <SocialMark platform={platform.id} className="size-4.5" />
                         </Circle>
                       </li>
                     ))}

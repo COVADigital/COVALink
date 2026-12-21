@@ -21,6 +21,7 @@ import { EmbedPlayer } from "./embed-player";
 import { LINK_ICON_COMPONENTS } from "./link-icons";
 import { LockedLink } from "./locked-link";
 import { Picture } from "./picture";
+import { SocialMark } from "./social-mark";
 import { SubscribeForm } from "./subscribe-form";
 
 /**
@@ -174,7 +175,7 @@ const TextRenderer = ({ config, ctx }: BlockRendererProps<"text">) => (
 const DividerRenderer = ({ config }: BlockRendererProps<"divider">) => <hr className="pp-divider" data-style={config.style} />;
 
 /**
- * Social links: original monogram badges drawn with the button
+ * Social links: brand logos on badges drawn with the button
  * tokens, so their text has the button's validated contrast. Every
  * destination is rechecked here; an item that fails is left out, and its
  * `/go` index (the stored position) would answer 404 anyway.
@@ -196,7 +197,7 @@ const SocialRenderer = ({ block, config, ctx }: BlockRendererProps<"social">) =>
         <li key={index}>
           <a className="pp-social-link" href={href} aria-label={socialLinkName(platform)} {...linkProps(ctx)}>
             <span className="pp-social-mark" aria-hidden="true">
-              {platform.mark}
+              <SocialMark platform={platform.id} />
             </span>
             {style === "pill" && (
               <span className="pp-social-label" aria-hidden="true">
