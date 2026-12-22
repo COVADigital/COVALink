@@ -2,13 +2,15 @@
 export interface WorkspaceLink {
   href: string;
   label: string;
-  icon: "home" | "profiles" | "analytics" | "audience" | "card" | "shortLinks" | "mediaKit" | "account" | "admin";
+  icon: "home" | "profiles" | "analytics" | "audience" | "messages" | "card" | "shortLinks" | "mediaKit" | "account" | "admin";
   /** Where the sidebar lists it; without one it is in the first group. */
   group?: "tools" | "foot";
+  /** Conversations with something new to read. */
+  unread?: number;
 }
 
-/** Like the dashboard header, Insights and Audience open the active profile's own page. */
-export function workspaceLinks(canAdmin: boolean, activeProfileId: string | null): WorkspaceLink[] {
+/** Like the dashboard header, Insights, Audience and Messages open the active profile's own page. */
+export function workspaceLinks(canAdmin: boolean, activeProfileId: string | null, unread = 0): WorkspaceLink[] {
   return [
     { href: "/dashboard", label: "Home", icon: "home" },
     { href: "/dashboard/profiles", label: "Profiles", icon: "profiles" },
@@ -21,6 +23,12 @@ export function workspaceLinks(canAdmin: boolean, activeProfileId: string | null
       href: activeProfileId ? `/dashboard/profiles/${activeProfileId}/audience` : "/dashboard/audience",
       label: "Audience",
       icon: "audience",
+    },
+    {
+      href: activeProfileId ? `/dashboard/profiles/${activeProfileId}/messages` : "/dashboard/messages",
+      label: "Messages",
+      icon: "messages",
+      unread,
     },
     {
       href: activeProfileId ? `/dashboard/profiles/${activeProfileId}/card` : "/dashboard/card",

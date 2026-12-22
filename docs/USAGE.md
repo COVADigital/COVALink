@@ -106,6 +106,7 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 | Video | A YouTube or Vimeo video |
 | Music | A Spotify track, album, playlist, artist, episode or show, or a SoundCloud track or playlist |
 | Subscribe | An email sign-up form with a title, an optional description and a button label ([Audience](#audience)) |
+| Message | A button that opens your message form ([Messages](#messages)) |
 
 **Links** must be `http` or `https` addresses. Addresses without a scheme, such as `example.com`, are saved as `https`.
 
@@ -213,13 +214,42 @@ Each profile has an **Audience** page listing the people who signed up through i
 - **Verify your email first:** a profile collects sign-ups only while its owner's email address is verified. If yours isn't, the Audience page, the block's editor and **Header** say so, and **Account → Send verification link** emails you a link.
 - Deleting a profile deletes its contacts.
 
+## Messages
+
+Visitors can write to you from your page, and you answer from the dashboard. Each profile has its own inbox under **Messages**. The menu shows a dot when there's something new to read, and on a phone the paper plane at the top shows how many conversations.
+
+**Turning it on:** messages are off until you turn them on under **Messages → Configure**, for each profile. There you also choose:
+
+- whether your page has a **Message** button at its top right. You can add **Message** blocks as well, or instead;
+- a **welcome message** of up to 150 characters;
+- up to three **frequent questions** with answers, which visitors can open before they write.
+
+These settings apply to your page as soon as you save them, without publishing.
+
+**How a conversation goes:**
+
+1. A visitor writes a message with their email address and, if they like, their name. The form says that you'll receive both.
+2. They get an email with a link that shows the message once more. It reaches you only when they press **Send message** there. The link works for 48 hours, and a newer message replaces one that wasn't sent yet.
+3. You get an email that says there's a new message, without its text, and answer in the inbox. Answering by replying to the email isn't possible.
+4. The visitor gets an email with a link to the conversation. It opens directly in the browser they wrote from, until 30 days after their last visit, and **Message** on your page then offers **Continue your conversation**. In any other browser they enter a 6-digit code, which is emailed to them, so a forwarded link doesn't show anyone the conversation.
+
+- **One email at a time:** each side gets one email per conversation until they open it, however many messages follow.
+- **Text only:** a message holds up to 2,000 characters, without attachments. Web addresses aren't links: copy one only if you trust the sender.
+- **Star, Unread and Starred** help you find conversations again.
+- **Block visitor** stops messages from that address to this profile, also from variations of it such as `name+other@example.com`. The visitor isn't told: their conversation shows as closed, and new messages don't arrive. Unblock them from the conversation or under **Configure**.
+- **Delete conversation** deletes it for both sides, whoever does it, and can't be undone.
+- **Closing:** a conversation closes 90 days after its last message. Nobody can write in it any more, and your page no longer offers **Continue your conversation**: the visitor starts a new one from your page. Both of you can still read it, the visitor from the emailed link, until it's deleted a year after its last message.
+- **Limits:** each side can send 20 messages an hour and 100 a day in a conversation. New messages have the same hourly and daily limits as [sign-ups](#audience), counted separately, except that one email address gets at most three confirmation emails an hour and ten a day from both together.
+- **What it needs:** the same as Subscribe: email set up on the server, a server that can tell visitors apart, and your own email address verified. The administrator can also turn messages off for everyone. While something is missing, visitors don't see the button or the blocks, and your inbox says why.
+- Deleting a profile deletes its conversations and its list of blocked visitors.
+
 ## Administration
 
 Administrators see **Admin** in the dashboard (`/admin`).
 
 - **Overview:** the installation's status: the version, whether the database and image storage are working, the number of applied migrations, whether email is configured, and the analytics retention.
 - **Users:** search and filter accounts and open an account to see its profiles. Administrators can disable or re-enable ordinary users; disabling signs the user out everywhere and takes their profiles offline. Only the super administrator can make a user an administrator or remove administrator rights. Nobody can change their own account here.
-- **Settings:** the site name, a feedback address, profiles per account, image storage and upload limits, analytics retention, whether Subscribe blocks are allowed, whether short links are allowed (turning them off stops every short link from redirecting; links and counts are kept), and whether media kits may read public social profiles ([what that sends](DEPLOYMENT.md#15-requests-to-social-platforms)). Registration settings (public sign-up and invite-only mode) can be changed only by the super administrator. Invite-only mode closes registration completely, because invitations aren't implemented.
+- **Settings:** the site name, a feedback address, profiles per account, image storage and upload limits, analytics retention, whether Subscribe blocks are allowed, whether visitors can send messages (turning them off keeps every conversation), whether short links are allowed (turning them off stops every short link from redirecting; links and counts are kept), and whether media kits may read public social profiles ([what that sends](DEPLOYMENT.md#15-requests-to-social-platforms)). Registration settings (public sign-up and invite-only mode) can be changed only by the super administrator. Invite-only mode closes registration completely, because invitations aren't implemented.
   - **Feedback address:** adds "Got ideas? Share feedback" to the foot of dashboard pages, but not to the profile editor or the admin pages. It leads to an `https://` address, or to an email address written as `mailto:feedback@example.com`, without a subject or other additions. Everyone with an account can see it. Leave it empty to hide the line.
 - **Audit log:** every administrative and sensitive account change, newest first, with who made it and when.
 

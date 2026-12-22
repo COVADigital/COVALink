@@ -111,6 +111,15 @@ export const SETTING_SPECS = [
     security: false,
   },
   {
+    key: "messaging.enabled",
+    group: "audience",
+    label: "Messages",
+    description:
+      "Let visitors write to profile owners from a Message button or block, and owners answer in their inbox. Visitors confirm by email, so it needs email delivery. Turning it off stops new messages both ways; existing conversations stay readable.",
+    kind: "boolean",
+    security: false,
+  },
+  {
     key: "shortLinks.enabled",
     group: "tools",
     label: "Short links",

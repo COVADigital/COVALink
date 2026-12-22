@@ -122,6 +122,7 @@ export async function getOwnedProfile(ownerId: string, profileId: string) {
     draftUpdatedAt: row.draftUpdatedAt,
     /** Raw business card settings; read with `readCard` (features/cards/card.ts). */
     card: row.card,
+    messaging: row.messaging,
     /** Raw media kit settings; read with `readMediaKit` (features/media-kit/kit.ts). */
     mediaKit: row.mediaKit,
     draft,

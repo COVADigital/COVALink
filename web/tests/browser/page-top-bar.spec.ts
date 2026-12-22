@@ -162,7 +162,9 @@ test("a visitor subscribes from the button and confirms by email", async ({ page
   await form.getByLabel("Email address").fill("fan@example.com");
   await form.getByRole("button", { name: "Subscribe" }).click();
   await expect(form.getByRole("status")).toContainText("check your inbox");
-  const messages = async (): Promise<{ to: string[]; text: string }[]> => (await fetch(`${SINK}/messages`)).json();
+  // Only this visitor's mail, so nothing else in the shared test mailbox can match.
+  const messages = async (): Promise<{ to: string[]; text: string }[]> =>
+    ((await (await fetch(`${SINK}/messages`)).json()) as { to: string[]; text: string }[]).filter((m) => m.to.includes("fan@example.com"));
   await expect.poll(async () => (await messages()).length, { timeout: 10_000 }).toBe(1);
   const token = /confirm#token=([^\s"<>&]+)/.exec((await messages())[0].text)![1];
   await visit.goto(`${MAIL}/auth/subscribe/confirm#token=${token}`);

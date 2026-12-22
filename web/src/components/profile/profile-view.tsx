@@ -9,6 +9,7 @@ import { contrastRatio } from "@/features/themes/contrast";
 import { themeToStyle } from "@/features/themes/css";
 import { headerOf, shownLayout, type ThemeHeader } from "@/features/themes/header";
 import { isMediaUrl } from "@/lib/validation/media";
+import type { MessageIntro } from "@/features/messaging/settings";
 import { Picture } from "./picture";
 import { TopBar } from "./top-bar";
 import "./theme-fonts";
@@ -99,6 +100,7 @@ export function ProfileView({
   mode,
   clickTrackingProfileId,
   subscribeLive,
+  messages,
   share,
   visitor,
   now,
@@ -111,6 +113,8 @@ export function ProfileView({
   clickTrackingProfileId?: string;
   /** Public page only: whether Subscribe blocks and the Subscribe button are shown (RenderContext). */
   subscribeLive?: boolean;
+  /** The owner's message settings. Public page: only while messages can be sent. Preview: whenever they are on. */
+  messages?: MessageIntro;
   /** The live page's address: shows the buttons at the top and the share menus on links. */
   share?: SharePlace;
   /** Who is looking and when, for rules and schedules (RenderContext). */
@@ -125,13 +129,16 @@ export function ProfileView({
   const animate = document.theme.background.type === "gradient" && document.theme.background.animate;
   const { avatarUrl, displayName } = document.header;
   const ink = document.theme.text.color;
+  const image = avatarUrl && stillUrl(avatarUrl);
+  const message = messages && share && { profileId: share.profileId, name: displayName, image, intro: messages, inert: mode === "preview" };
   return (
     <div className="pp-root" data-mode={mode} data-blur={blurImage ? "" : undefined}
       data-animate={animate ? "" : undefined} style={themeToStyle(document.theme, { blurImage })}>
       <Root className="pp-container">
         {share && (
           <TopBar
-            page={{ name: displayName, url: share.pageUrl, pageUrl: share.pageUrl, image: avatarUrl && stillUrl(avatarUrl), preview: mode === "preview" }}
+            page={{ name: displayName, url: share.pageUrl, pageUrl: share.pageUrl, image, preview: mode === "preview" }}
+            message={messages?.button ? message : undefined}
             subscribe={document.settings.subscribeButton && (mode === "preview" || Boolean(subscribeLive))}
             profileId={share.profileId}
             dark={contrastRatio(ink, "#000000") > contrastRatio(ink, "#ffffff")}
@@ -149,6 +156,7 @@ export function ProfileView({
             socialStyle: document.theme.social.style,
             displayName: document.header.displayName,
             subscribeLive,
+            message,
             visitor,
             now,
           }}

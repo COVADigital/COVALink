@@ -80,7 +80,7 @@ export function recipientKey(email: string) {
   return `${local}@${domain}`;
 }
 
-const emailField = z.string().max(320).trim().toLowerCase().pipe(z.email().max(254));
+export const emailField = z.string().max(320).trim().toLowerCase().pipe(z.email().max(254));
 
 /**
  * A Subscribe block (`b`, its id), the page's Subscribe button (`c: "button"`) or the business card's share-back form
@@ -121,19 +121,19 @@ const subscribeSchema = z.union([
     .strict(),
 ]);
 
-const tokenSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), preview: z.literal(true).optional() }).strict();
+export const tokenSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), preview: z.literal(true).optional() }).strict();
 
 /** How emails and the confirm page name a profile: `host/handle`, never owner-typed text. */
-const pageName = (handle: string) => `${new URL(env().APP_URL).host}/${handle}`;
+export const pageName = (handle: string) => `${new URL(env().APP_URL).host}/${handle}`;
 
-const json = (status: number, body?: object) =>
+export const json = (status: number, body?: object, extra?: Record<string, string>) =>
   new Response(body ? JSON.stringify(body) : null, {
     status,
-    headers: { "cache-control": "no-store", ...(body && { "content-type": "application/json" }) },
+    headers: { "cache-control": "no-store", ...(body && { "content-type": "application/json" }), ...extra },
   });
 
 /** The beacon's request gate: same origin, JSON, a bounded body. The parsed body, or the refusal. */
-async function readJson(request: Request): Promise<{ body: unknown } | { refusal: Response }> {
+export async function readJson(request: Request): Promise<{ body: unknown } | { refusal: Response }> {
   if (!isSameOrigin(request, new URL(env().APP_URL).origin)) return { refusal: json(403) };
   if (!/^application\/json\s*(;|$)/i.test(request.headers.get("content-type") ?? "")) return { refusal: json(415) };
   const declared = request.headers.get("content-length");
@@ -155,83 +155,58 @@ export interface SubscribeDeps {
   trustProxy: boolean;
 }
 
-export async function handleSubscribe(request: Request, deps: Partial<SubscribeDeps> = {}): Promise<Response> {
-  const read = await readJson(request);
-  if ("refusal" in read) return read.refusal;
-  const parsed = subscribeSchema.safeParse(read.body);
-  if (!parsed.success) return json(400);
-  const accepted = json(202, { ok: true });
-  const { p: profileId, hp, email } = parsed.data;
-  const blockId = "b" in parsed.data ? parsed.data.b : null;
-  const source = "b" in parsed.data ? "block" : parsed.data.c;
-  const visitorName = "name" in parsed.data ? plainName(parsed.data.name) : undefined;
-  const details = "name" in parsed.data ? { phone: parsed.data.phone || undefined, note: parsed.data.note || undefined } : {};
-
-  if (hp || isBot(request.headers.get("user-agent"))) return accepted;
+/**
+ * The limits a sign-up or a visitor's message passes before an email goes to an address nobody has proved yet.
+ * "full": answer 429. Otherwise whether the email may go out, and `refund` for one the mail server refused. Sign-ups
+ * and messages are counted apart, except per recipient: an inbox gets the same few emails whichever form is used.
+ */
+export async function admitSender(
+  kind: "subscribe" | "message",
+  { address, ownerId, profileId, email, defer }: { address: string; ownerId: string; profileId: string; email: string; defer?: SubscribeDeps["defer"] },
+): Promise<"full" | { send: boolean; refund: () => Promise<unknown> }> {
   const L = SUBSCRIBE_LIMITS;
   const w = L.windowSeconds;
-  // Sign-ups need a per-visitor limit, so without a trusted client address (TRUST_PROXY off) none are taken.
-  const address = trustedClientAddress(request.headers, deps.trustProxy ?? env().TRUST_PROXY);
-  if (!address) return accepted;
-  // Checked before anything is stored, so an installation with sign-ups off keeps no per-visitor rows.
-  if (!(await subscribeStatus()).live) return accepted;
-  // Nor do requests for unknown or unpublished profiles.
-  const live = await getLiveProfileById(profileId);
-  const published = live ? await getPublishedDocument(live) : null;
-  if (!live || !published) return accepted;
-
-  // The card's form is open only while its share-back switch is on; its consent line names the card. Like the checks
-  // above these only read, so a request that can't sign anyone up writes nothing.
-  const card = source === "card" ? await getCard(live.id, published.header.displayName) : null;
-  if (source === "button") {
-    if (!published.settings.subscribeButton) return accepted;
-  } else if (blockId) {
-    const block = published.blocks.find((b) => b.id === blockId);
-    if (!block || block.type !== "subscribe" || !isPublicNow(block, published.blocks, Date.now())) return accepted;
-  } else if (!card?.shareBack || !visitorName) return accepted;
-  if (!(await ownerVerified(live.ownerId))) return accepted;
-
   // Fixed windows: refused attempts don't move them, so a trickle of attempts can't keep sign-ups closed.
   const fixed = { refusedExtend: false };
   // While the installation is full, nothing is counted, so retries don't extend a visitor's or an owner's windows.
-  if ((await attemptsUsed("subscribe:global", w)) >= L.global) return json(429);
+  if ((await attemptsUsed(`${kind}:global`, w)) >= L.global) return "full";
   // A sender not seen this hour (an IPv4 address, or an IPv6 /48) counts against an installation-wide budget of new
   // senders, which bounds the table's growth; expired rows are cleaned up only then, so cleanup runs no more often than
   // senders arrive. New /64s inside a known /48 don't count: its own limit (checked next, before its /64's row) caps
   // them at 20 an hour, so one /48 can't drain the budget by rotating /64s. A refused request only counts on an
   // existing row.
   const site = ipv6Site(address);
-  const siteKey = site && `subscribe:site:${limitKey(site)}`;
-  const clientKey = `subscribe:client:${limitKey(address)}`;
+  const siteKey = site && `${kind}:site:${limitKey(site)}`;
+  const clientKey = `${kind}:client:${limitKey(address)}`;
   const senderKey = siteKey || clientKey;
   // Deciding "new" and writing the sender's row happen under a lock on that sender, so a burst of simultaneous
   // requests from one new sender uses one unit of the budget, not one each.
   const admission = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${SENDER_LOCK_CLASS}::int, hashtext(${senderKey}))`);
     const isNew = (await attemptsUsed(senderKey, w, tx)) === 0;
-    if (isNew && !(await consumeAttempt("subscribe:new-visitors", w, L.newVisitors, { ...fixed, exec: tx }))) return "full";
+    if (isNew && !(await consumeAttempt(`${kind}:new-visitors`, w, L.newVisitors, { ...fixed, exec: tx }))) return "full";
     const within = await consumeAttempt(senderKey, w, siteKey ? L.perSite : L.perClient, { ...fixed, exec: tx });
     return !within ? "full" : isNew ? "new" : "known";
   });
-  if (admission === "full") return json(429);
+  if (admission === "full") return "full";
   if (admission === "new") {
-    await Promise.all([purgeAttempts("subscribe:", w), purgeAttempts("subscribe-day:", L.daySeconds)]).catch((err: unknown) =>
+    await Promise.all(["subscribe", "message"].flatMap((k) => [purgeAttempts(`${k}:`, w), purgeAttempts(`${k}-day:`, L.daySeconds)])).catch((err: unknown) =>
       logger.error({ err: err instanceof Error ? err.name : "unknown" }, "Purging sign-up limit rows failed"),
     );
   }
-  if (siteKey && !(await consumeAttempt(clientKey, w, L.perClient, fixed))) return json(429);
+  if (siteKey && !(await consumeAttempt(clientKey, w, L.perClient, fixed))) return "full";
 
   // The shared limits answer 429 the same for every address, so they run before the per-recipient limit, which is
   // silent: checking it first would let a full shared limit reveal which addresses signed up recently. Recipient rows
   // are written only past the installation-wide limit.
   // One sender (an IPv4 address or an IPv6 /48) can use only part of an owner's daily quota, so closing an owner's
   // sign-ups for the day takes many senders.
-  const sender = `subscribe-day:sender:${limitKey(`${site ?? address}\u0000${live.ownerId}`)}`;
-  if (!(await consumeAttempt(sender, L.daySeconds, L.perSenderOwnerDay, fixed))) return json(429);
-  if (!(await consumeAttempt(`subscribe:profile:${live.id}`, w, L.perProfile, fixed))) return json(429);
-  if (!(await consumeAttempt(`subscribe:owner:${live.ownerId}`, w, L.perOwner, fixed))) return json(429);
-  if (!(await consumeAttempt(`subscribe-day:owner:${live.ownerId}`, L.daySeconds, L.perOwnerDay, fixed))) return json(429);
-  if (!(await consumeAttempt("subscribe:global", w, L.global, fixed))) return json(429);
+  const sender = `${kind}-day:sender:${limitKey(`${site ?? address}\u0000${ownerId}`)}`;
+  if (!(await consumeAttempt(sender, L.daySeconds, L.perSenderOwnerDay, fixed))) return "full";
+  if (!(await consumeAttempt(`${kind}:profile:${profileId}`, w, L.perProfile, fixed))) return "full";
+  if (!(await consumeAttempt(`${kind}:owner:${ownerId}`, w, L.perOwner, fixed))) return "full";
+  if (!(await consumeAttempt(`${kind}-day:owner:${ownerId}`, L.daySeconds, L.perOwnerDay, fixed))) return "full";
+  if (!(await consumeAttempt(`${kind}:global`, w, L.global, fixed))) return "full";
   const to = limitKey(recipientKey(email));
   const hour = `subscribe:to:${to}`;
   const day = `subscribe-day:to:${to}`;
@@ -253,7 +228,47 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
     );
   // A concurrent sign-up can fill a window between the check and the count. Nothing is sent, so both units go back,
   // the one over the limit too. After the response, so losing a race doesn't take longer to answer.
-  if (within && !send) (deps.defer ?? afterResponse)(async () => void (await refundAll()));
+  if (within && !send) (defer ?? afterResponse)(async () => void (await refundAll()));
+  return { send, refund: refundAll };
+}
+
+export async function handleSubscribe(request: Request, deps: Partial<SubscribeDeps> = {}): Promise<Response> {
+  const read = await readJson(request);
+  if ("refusal" in read) return read.refusal;
+  const parsed = subscribeSchema.safeParse(read.body);
+  if (!parsed.success) return json(400);
+  const accepted = json(202, { ok: true });
+  const { p: profileId, hp, email } = parsed.data;
+  const blockId = "b" in parsed.data ? parsed.data.b : null;
+  const source = "b" in parsed.data ? "block" : parsed.data.c;
+  const visitorName = "name" in parsed.data ? plainName(parsed.data.name) : undefined;
+  const details = "name" in parsed.data ? { phone: parsed.data.phone || undefined, note: parsed.data.note || undefined } : {};
+
+  if (hp || isBot(request.headers.get("user-agent"))) return accepted;
+  // Sign-ups need a per-visitor limit, so without a trusted client address (TRUST_PROXY off) none are taken.
+  const address = trustedClientAddress(request.headers, deps.trustProxy ?? env().TRUST_PROXY);
+  if (!address) return accepted;
+  // Checked before anything is stored, so an installation with sign-ups off keeps no per-visitor rows.
+  if (!(await subscribeStatus()).live) return accepted;
+  // Nor do requests for unknown or unpublished profiles.
+  const live = await getLiveProfileById(profileId);
+  const published = live ? await getPublishedDocument(live) : null;
+  if (!live || !published) return accepted;
+
+  // The card's form is open only while its share-back switch is on; its consent line names the card. Like the checks
+  // above these only read, so a request that can't sign anyone up writes nothing.
+  const card = source === "card" ? await getCard(live.id, published.header.displayName) : null;
+  if (source === "button") {
+    if (!published.settings.subscribeButton) return accepted;
+  } else if (blockId) {
+    const block = published.blocks.find((b) => b.id === blockId);
+    if (!block || block.type !== "subscribe" || !isPublicNow(block, published.blocks, Date.now())) return accepted;
+  } else if (!card?.shareBack || !visitorName) return accepted;
+  if (!(await ownerVerified(live.ownerId))) return accepted;
+
+  const admitted = await admitSender("subscribe", { address, ownerId: live.ownerId, profileId: live.id, email, defer: deps.defer });
+  if (admitted === "full") return json(429);
+  const { send, refund: refundAll } = admitted;
 
   // The email names the page by its address, not the owner-typed display or card name, so an account can't use the
   // form to deliver its own text to arbitrary inboxes. The stored consent wording keeps the name the visitor saw.

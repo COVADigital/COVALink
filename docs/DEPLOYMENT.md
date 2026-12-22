@@ -66,7 +66,7 @@ Nothing secret is in the image, the Compose file or the repository, and the imag
 
 **What `true` does:** the client address used for per-client rate limits, and for analytics visitor counts, comes from `X-Forwarded-For` (a single value) or else `X-Real-IP`. Whoever can set those headers chooses their own identity.
 
-**Subscribe blocks, the Subscribe button and the business card's share-back form need `true`.** Their sign-ups are limited per visitor, so while it's `false` they take no sign-ups: visitors don't see them, and the dashboard and Admin → Settings say why.
+**Subscribe blocks, the Subscribe button, the business card's share-back form and messages from visitors need `true`.** Sign-ups and messages are limited per visitor, so while it's `false` none are taken: visitors don't see them, and the dashboard says why.
 
 **Set `true` only when all of these hold:**
 - the proxy in front **overwrites** `X-Forwarded-For` and `X-Real-IP` with the connecting client's address, rather than appending to them or passing them through;
@@ -415,7 +415,7 @@ A bind mount used instead of the named volume must be owned by uid 1000. Don't c
 
 Analytics events older than the retention period (the `analytics.retentionDays` setting, which defaults to `ANALYTICS_RETENTION_DAYS`, 395 days) and visitor-hash salts older than yesterday (UTC) are deleted **only when `analytics:purge` runs**. COVALink has no scheduler of its own, so **retention holds only if you schedule the purge**. Daily is enough.
 
-The script is in the image at `scripts/analytics-purge.mjs`. It needs only the database, so it runs in the read-only `app` container. It prints the retention, the two boundaries and two counts, never event data, and exits 0 on success. Running it twice at once, or again later, is harmless.
+The script is in the image at `scripts/analytics-purge.mjs`. It needs only the database, so it runs in the read-only `app` container. It also deletes visitors' conversations a year after their last message, and messages that weren't confirmed within 48 hours. Those periods are fixed, and the dashboard stops showing such conversations even if the purge hasn't run. It prints the retention, the two boundaries and the counts, never event data or messages, and exits 0 on success. Running it twice at once, or again later, is harmless.
 
 ```sh
 docker compose -p covalink -f compose.prod.yaml --env-file <env file> exec -T app node scripts/analytics-purge.mjs --dry-run

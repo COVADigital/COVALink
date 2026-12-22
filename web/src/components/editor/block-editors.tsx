@@ -1,15 +1,18 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Plus, Trash } from "lucide-react";
+import Link from "next/link";
 import { createContext, useContext, type ComponentProps, type ComponentType } from "react";
 import { FormField } from "@/components/auth/form-field";
 import { EmailSetupNote, VerifyToCollectNote, VisitorAddressNote } from "@/components/email-setup-note";
+import { MessagingNotes } from "@/components/messages/notes";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { IMAGE_ALT_MAX, MAX_SOCIAL_ITEMS, type EditableBlockType } from "@/features/blocks/definitions";
 import { getSocialPlatform, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
+import type { MessageIntro } from "@/features/messaging/settings";
 import { isMediaUrl } from "@/lib/validation/media";
 import { rowLabel, SPACER_SIZES, type EditableItem } from "./block-items";
 import { MediaPicker, type MediaLibraryState } from "./media-picker";
@@ -50,12 +53,24 @@ export const TOUCH_TARGET = "min-h-10 max-ed-lg:min-h-11";
 export const TOUCH_ICON = "size-10 max-ed-lg:size-11";
 
 /**
- * What the Subscribe block depends on, decided on the server: whether email
+ * What the Subscribe and Message blocks depend on, decided on the server: whether email
  * works, whether the operator allows the block, whether the owner is an
  * administrator (who gets a pointer to the fix), and whether the owner's email
  * is verified (sign-ups need it).
  */
-export const AudienceContext = createContext({ emailReady: true, visitorsKnown: true, subscribeEnabled: true, admin: false, ownerVerified: true });
+export const AudienceContext = createContext<{
+  emailReady: boolean;
+  visitorsKnown: boolean;
+  subscribeEnabled: boolean;
+  admin: boolean;
+  ownerVerified: boolean;
+  /** The operator's switch for messages. */
+  messagesAllowed: boolean;
+  /** This profile's message form, or null while its messages are off. */
+  messages: MessageIntro | null;
+  /** Where messages are configured. */
+  messagesHref: string;
+}>({ emailReady: true, visitorsKnown: true, subscribeEnabled: true, admin: false, ownerVerified: true, messagesAllowed: true, messages: null, messagesHref: "/dashboard/messages" });
 
 /** The field focused when a block is added. */
 export const FIRST_FIELD: Record<EditableBlockType, string> = {
@@ -72,6 +87,7 @@ export const FIRST_FIELD: Record<EditableBlockType, string> = {
   video: "url",
   music: "url",
   subscribe: "title",
+  message: "title",
   collection: "title",
 };
 
@@ -543,6 +559,29 @@ function SubscribeEditor(props: BlockEditorProps) {
   );
 }
 
+function MessageEditor(props: BlockEditorProps) {
+  const { emailReady, visitorsKnown, admin, ownerVerified, messagesAllowed, messages, messagesHref } = useContext(AudienceContext);
+  const settings = (label: string) => (
+    <Link href={messagesHref} className="font-medium text-cl-ink underline underline-offset-2">
+      {label}
+    </Link>
+  );
+  return (
+    <>
+      <MessagingNotes state={{ emailReady, visitorsKnown, allowed: messagesAllowed, admin, ownerVerified }} />
+      {!messages && (
+        <p role="note" className="rounded-cl-md bg-cl-inset p-3 text-sm text-cl-ink-2">
+          Messages are off for this profile, so visitors don&apos;t see this block. {settings("Turn them on")}
+        </p>
+      )}
+      <Text {...props} field="title" label="Button label" />
+      <p className="text-xs text-muted-foreground">
+        Opens your message form. Conversations arrive under Messages, where you also set the welcome message and questions. {messages && settings("Configure")}
+      </p>
+    </>
+  );
+}
+
 /** Links have their own screens, and a collection is edited in the list. */
 export const BLOCK_EDITORS: Record<Exclude<EditableBlockType, "link" | "collection">, ComponentType<BlockEditorProps>> = {
   heading: HeadingEditor,
@@ -557,4 +596,5 @@ export const BLOCK_EDITORS: Record<Exclude<EditableBlockType, "link" | "collecti
   video: VideoEditor,
   music: MusicEditor,
   subscribe: SubscribeEditor,
+  message: MessageEditor,
 };

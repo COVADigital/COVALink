@@ -4,7 +4,7 @@ import { ChevronLeft, KeyRound, SlidersHorizontal, User, type LucideIcon } from 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import type { WorkspaceLink } from "@/components/editor/workspace-links";
-import { WORKSPACE_ICONS, WorkspaceMenu } from "@/components/editor/workspace-nav";
+import { UnreadDot, WORKSPACE_ICONS, WorkspaceMenu } from "@/components/editor/workspace-nav";
 
 /*
  * Sidebars from 75rem. `WorkspaceSidebar` is the expanded dashboard sidebar:
@@ -30,6 +30,8 @@ export interface SectionLink {
   icon?: SectionIcon;
   /** For page links: the page being shown. */
   current?: boolean;
+  /** Conversations with something new to read. */
+  unread?: number;
 }
 
 /** In-page sections: the one whose top has passed the top third of the viewport, or the last at the bottom of the page. */
@@ -112,6 +114,7 @@ export function WorkspaceSidebar({
               <Link href={l.href} aria-current={open && !subCurrent ? "page" : undefined} className={`${item} ${open ? (subCurrent ? "font-medium text-cl-ink hover:bg-cl-line/60" : on) : idle}`}>
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{l.label}</span>
+                <UnreadDot count={l.unread} />
               </Link>
               {open && (sub.length > 0 || empty) && (
                 <ul className="mt-0.5 grid grid-cols-1 gap-0.5">
@@ -122,6 +125,7 @@ export function WorkspaceSidebar({
                       <li key={s.href}>
                         <Link href={s.href} aria-current={cur ? value : undefined} className={`${item} pl-8.5 ${cur ? on : idle}`}>
                           <span className="truncate">{s.label}</span>
+                          <UnreadDot count={s.unread} />
                         </Link>
                       </li>
                     );

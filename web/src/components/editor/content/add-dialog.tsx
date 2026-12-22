@@ -11,10 +11,10 @@ import { TYPE_ICONS } from "./types";
 import { EditorDialog, ROW } from "./ui";
 
 const GROUPS: { id: string; label: string; Icon: LucideIcon; types: readonly EditableBlockType[] }[] = [
-  { id: "suggested", label: "Suggested", Icon: Lightbulb, types: ["social", "image", "video", "music", "subscribe"] },
+  { id: "suggested", label: "Suggested", Icon: Lightbulb, types: ["message", "social", "image", "video", "music", "subscribe"] },
   { id: "links", label: "Links", Icon: Link2, types: ["link", "collection", "social"] },
   { id: "media", label: "Media", Icon: Play, types: ["image", "video", "music"] },
-  { id: "contact", label: "Contact", Icon: Contact, types: ["contact", "email", "phone", "subscribe"] },
+  { id: "contact", label: "Contact", Icon: Contact, types: ["message", "contact", "email", "phone", "subscribe"] },
   { id: "text", label: "Text and layout", Icon: Text, types: ["heading", "text", "divider", "spacer"] },
   { id: "all", label: "View all", Icon: LayoutGrid, types: EDITABLE_BLOCK_TYPES },
 ];
@@ -40,14 +40,14 @@ export function AddDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (cho
   const added = useRef(false);
   const [text, setText] = useState("");
   const [group, setGroup] = useState("suggested");
-  const { subscribeEnabled } = useContext(AudienceContext);
+  const { subscribeEnabled, messagesAllowed } = useContext(AudienceContext);
   const query = text.trim().toLowerCase();
   const found = pasted(text.trim());
   const types = (
     query
       ? EDITABLE_BLOCK_TYPES.filter((t) => `${BLOCK_DEFINITIONS[t].label} ${BLOCK_DEFINITIONS[t].description}`.toLowerCase().includes(query))
       : (GROUPS.find((g) => g.id === group)?.types ?? [])
-  ).filter((t) => t !== "subscribe" || subscribeEnabled);
+  ).filter((t) => (t !== "subscribe" || subscribeEnabled) && (t !== "message" || messagesAllowed));
   const choose = ({ type, values }: AddChoice) => {
     added.current = true;
     onClose();
