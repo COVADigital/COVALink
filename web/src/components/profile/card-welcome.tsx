@@ -31,7 +31,7 @@ export function CardWelcome({ profileId, name, shareBack, saveContact }: { profi
         </a>
       )}
       {shareBack && (
-        <SubscribeForm profileId={profileId} title={`Share your details with ${name}`} buttonLabel="Send" consent={cardConsentText(name)} />
+        <SubscribeForm card profileId={profileId} title={`Share your details with ${name}`} buttonLabel="Send" consent={cardConsentText(name)} />
       )}
     </section>
   );

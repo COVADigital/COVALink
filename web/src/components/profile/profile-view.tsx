@@ -1,13 +1,16 @@
 import { BadgeCheck, ImageIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Visitor } from "@/features/blocks/visibility";
-import { ProfileBlocks, type ViewBlock } from "@/components/profile/blocks";
+import { ProfileBlocks, type SharePlace, type ViewBlock } from "@/components/profile/blocks";
+import { stillUrl } from "@/features/media/layout.mjs";
 import type { ProfileDocument } from "@/features/profiles/document";
 import { followersText, type Followers } from "@/features/profiles/followers";
+import { contrastRatio } from "@/features/themes/contrast";
 import { themeToStyle } from "@/features/themes/css";
 import { headerOf, shownLayout, type ThemeHeader } from "@/features/themes/header";
 import { isMediaUrl } from "@/lib/validation/media";
 import { Picture } from "./picture";
+import { TopBar } from "./top-bar";
 import "./theme-fonts";
 
 type HeaderContent = ProfileDocument["header"];
@@ -96,6 +99,7 @@ export function ProfileView({
   mode,
   clickTrackingProfileId,
   subscribeLive,
+  share,
   visitor,
   now,
   intro,
@@ -105,8 +109,10 @@ export function ProfileView({
   mode: "public" | "preview";
   /** Public page only: routes link blocks through `/go` (RenderContext). */
   clickTrackingProfileId?: string;
-  /** Public page only: whether Subscribe blocks are shown (RenderContext). */
+  /** Public page only: whether Subscribe blocks and the Subscribe button are shown (RenderContext). */
   subscribeLive?: boolean;
+  /** The live page's address: shows the buttons at the top and the share menus on links. */
+  share?: SharePlace;
   /** Who is looking and when, for rules and schedules (RenderContext). */
   visitor?: Visitor;
   now: number;
@@ -117,16 +123,27 @@ export function ProfileView({
   // A blur background draws the avatar, only when it is an uploaded image (an external address never reaches CSS).
   const blurImage = document.theme.background.type === "blur" && isMediaUrl(document.header.avatarUrl) ? document.header.avatarUrl : undefined;
   const animate = document.theme.background.type === "gradient" && document.theme.background.animate;
+  const { avatarUrl, displayName } = document.header;
+  const ink = document.theme.text.color;
   return (
     <div className="pp-root" data-mode={mode} data-blur={blurImage ? "" : undefined}
       data-animate={animate ? "" : undefined} style={themeToStyle(document.theme, { blurImage })}>
       <Root className="pp-container">
+        {share && (
+          <TopBar
+            page={{ name: displayName, url: share.pageUrl, pageUrl: share.pageUrl, image: avatarUrl && stillUrl(avatarUrl), preview: mode === "preview" }}
+            subscribe={document.settings.subscribeButton && (mode === "preview" || Boolean(subscribeLive))}
+            profileId={share.profileId}
+            dark={contrastRatio(ink, "#000000") > contrastRatio(ink, "#ffffff")}
+          />
+        )}
         <ProfileHeader header={document.header} look={headerOf(document.theme)} followers={document.settings.followers} verified={verified} mode={mode} />
         {intro}
         <ProfileBlocks
           blocks={document.blocks}
           ctx={{
             mode,
+            share,
             openLinksInNewTab: document.settings.openLinksInNewTab,
             clickTrackingProfileId,
             socialStyle: document.theme.social.style,

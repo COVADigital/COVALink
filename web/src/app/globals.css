@@ -420,14 +420,66 @@
     transform: scale(1.2);
   }
   .pp-container {
+    position: relative;
     margin-inline: auto;
     display: flex;
     flex-direction: column;
     gap: var(--pp-gap, 0.75rem);
     width: 100%;
     max-width: var(--pp-width, 36rem);
-    padding: 3rem 1rem 2rem;
+    padding: var(--pp-top, 3rem) 1rem 2rem;
     text-align: var(--pp-align, center);
+  }
+  /* Room for the buttons at the top, so a wide title never runs under them. */
+  .pp-container:has(> .pp-bar) {
+    --pp-top: 6rem;
+  }
+  /*
+   * Buttons at the top right. Fixed colors, chosen by the page's text color
+   * (`data-dark`), at an opacity that keeps the label above 4.5:1 over any photo.
+   */
+  .pp-bar {
+    position: absolute;
+    top: 0.75rem;
+    right: 1rem;
+    z-index: 2;
+    display: flex;
+    gap: 0.25rem;
+  }
+  .pp-bar > button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 2.5rem;
+    height: 2.5rem;
+    padding: 0 0.7rem;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.9);
+    color: #18181b;
+    backdrop-filter: blur(12px);
+    font: 600 0.875rem / 1 var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .pp-bar[data-dark] > button {
+    background: rgb(39 39 42 / 0.8);
+    color: #fff;
+  }
+  /* 44 px to press, without a gap or an overlap between the two. */
+  .pp-bar > button::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+  }
+  .pp-bar > button > svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  /* Two rings, so one of them shows over any photo. */
+  .pp-bar > button:focus-visible {
+    outline: 2px solid #18181b;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px #fff;
   }
   .pp-header {
     display: flex;
@@ -444,7 +496,7 @@
     background: color-mix(in srgb, var(--pp-text, #18181b) 8%, transparent);
   }
   /*
-   * Header layouts. The container's padding (3rem above, 1rem at the sides) is
+   * Header layouts. The container's padding (`--pp-top` above, 1rem at the sides) is
    * undone where an image reaches the edges of the page.
    */
   .pp-banner {
@@ -453,7 +505,7 @@
     aspect-ratio: 11 / 5;
     flex: none;
     align-self: center;
-    margin-top: -3rem;
+    margin-top: calc(-1 * var(--pp-top, 3rem));
     object-fit: cover;
   }
   .pp-banner-empty {
@@ -481,7 +533,7 @@
     height: auto;
     aspect-ratio: 1;
     align-self: center;
-    margin: -3rem 0 calc(-2.4em - 0.5rem);
+    margin: calc(-1 * var(--pp-top, 3rem)) 0 calc(-2.4em - 0.5rem);
     border-radius: 0;
     box-shadow: none;
     background: none;
@@ -798,6 +850,72 @@
     color: var(--pp-text, #18181b);
     transform: none;
   }
+  /* The share menu on a link. A sibling of the link, never inside it. */
+  .pp-link {
+    position: relative;
+    height: 100%;
+  }
+  .pp-link > .pp-btn {
+    padding-inline: 3rem;
+  }
+  .pp-link > .pp-btn-media {
+    padding-inline: 3.75rem 3rem;
+  }
+  .pp-link > .pp-btn:has(> .pp-lock) {
+    padding-inline: 4.25rem;
+  }
+  .pp-link > .pp-btn > .pp-lock {
+    right: 2.9rem;
+  }
+  .pp-link > .pp-card.pp-card {
+    padding: 0;
+  }
+  .pp-link > .pp-card > .pp-lock {
+    right: 0.6rem;
+  }
+  .pp-link > .pp-card > .pp-btn-label {
+    padding-inline: 2.75rem;
+  }
+  /* Small cards have no width to spare: the title starts at the left. */
+  .pp-cards:is([data-layout="grid"], [data-layout="carousel"]) .pp-link > .pp-card > .pp-btn-label,
+  .pp-cards[data-layout="showcase"] > :not(:first-child) .pp-link > .pp-card > .pp-btn-label {
+    padding-left: 0.85rem;
+    text-align: left;
+  }
+  .pp-link-share {
+    position: absolute;
+    right: 0.25rem;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--pp-btn-text, #fafafa);
+    transform: translateY(-50%);
+    cursor: pointer;
+  }
+  .pp-link:has(> .pp-card) > .pp-link-share {
+    top: auto;
+    bottom: 0.3rem;
+    transform: none;
+  }
+  .pp-link-share > svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  @media (hover: hover) {
+    .pp-link-share:hover {
+      background: color-mix(in srgb, currentColor 12%, transparent);
+    }
+  }
+  .pp-link-share:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+  }
   .pp-collection {
     display: grid;
     gap: var(--pp-gap, 0.75rem);
@@ -871,6 +989,174 @@
   .pp-carousel-move:focus-visible {
     outline: 2px solid var(--pp-accent, currentColor);
     outline-offset: 2px;
+  }
+  /* Share and Subscribe pop-ups. Fixed colors, like the one of a locked link. */
+  .pp-sheet {
+    width: min(32.5rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 0;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 24px;
+    background: #fff;
+    color: #18181b;
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.9375rem;
+    text-align: center;
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
+  }
+  .pp-sheet::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+  .pp-sheet-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: 0 1.25rem 1.5rem;
+  }
+  .pp-sheet-head {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+    align-items: center;
+    min-height: 4rem;
+    margin-inline: -0.5rem;
+  }
+  .pp-sheet-head > h2 {
+    grid-column: 2;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 650;
+  }
+  .pp-sheet-head > button {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .pp-sheet-head svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  .pp-sheet :focus-visible {
+    outline: 2px solid #18181b;
+    outline-offset: 2px;
+  }
+  .pp-sheet-avatar {
+    justify-self: center;
+    width: 5rem;
+    height: 5rem;
+    border-radius: 999px;
+    object-fit: cover;
+  }
+  /* The form of a Subscribe block, in the pop-up's colors instead of the theme's. */
+  .pp-sheet .pp-subscribe {
+    --pp-bg: #fff;
+    --pp-text: #18181b;
+    --pp-accent: #18181b;
+    --pp-btn-bg: #18181b;
+    --pp-btn-text: #fff;
+    --pp-btn-border: #18181b;
+    --pp-btn-radius: 16px;
+    --pp-btn-shadow: none;
+    --pp-btn-blur: none;
+    --pp-font-heading: inherit;
+  }
+  .pp-sheet .pp-subscribe-title {
+    font-size: 1.25rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .pp-sheet .pp-subscribe-title + .pp-subscribe-note {
+    text-align: center;
+  }
+  /* What is shared, drawn in the page's own look. */
+  .pp-share-card {
+    justify-self: center;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.5rem;
+    width: min(20.5rem, 100%);
+    min-height: 15rem;
+    padding: 1.75rem 1.5rem;
+    border-radius: 24px;
+    background: var(--pp-bg, #fafafa);
+    color: var(--pp-text, #18181b);
+    font-family: var(--pp-font-body, inherit);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.12);
+  }
+  .pp-share-card > img {
+    width: 7.5rem;
+    height: 7.5rem;
+    margin-bottom: 0.5rem;
+    border-radius: 16px;
+    object-fit: cover;
+  }
+  .pp-share-card > p {
+    max-width: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .pp-share-name {
+    font-family: var(--pp-font-heading, inherit);
+    font-size: 1.35rem;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+  .pp-share-place {
+    font-size: 0.875rem;
+  }
+  .pp-share-targets {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0 -1.25rem;
+    padding: 0.25rem 1.25rem;
+    overflow-x: auto;
+    list-style: none;
+    scrollbar-width: thin;
+  }
+  .pp-share-targets > li {
+    flex: 0 0 auto;
+  }
+  .pp-share-targets > li > * {
+    display: grid;
+    justify-items: center;
+    gap: 0.4rem;
+    width: 4.5rem;
+    padding: 0.25rem 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.75rem;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .pp-share-targets > li > * > span {
+    --logo: #000;
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 999px;
+    background: #ececef;
+  }
+  .pp-share-targets > li svg:not([data-logo]) {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .pp-share-status {
+    margin: 0;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
   }
   /* The question before a locked link opens. Fixed colors, so it reads the same over every theme. */
   .pp-unlock {

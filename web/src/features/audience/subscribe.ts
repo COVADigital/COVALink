@@ -32,8 +32,8 @@ export const limitKey = (value: string) => {
  * The anonymous Subscribe endpoints. Like the view beacon, they accept only
  * same-origin JSON with a small body. `POST /api/subscribe` answers every
  * accepted request with the same 202, whether the address was new, pending,
- * already confirmed, a honeypot hit, a bot, over the per-recipient limit, the card's share-back is off, the
- * block is gone, its owner's email isn't verified, or the server can't tell
+ * already confirmed, a honeypot hit, a bot, over the per-recipient limit, the card's share-back or the Subscribe
+ * button is off, the block is gone, its owner's email isn't verified, or the server can't tell
  * visitors apart (no trusted client address), so it can't be used to
  * learn who is subscribed. Only the client, site, profile, owner and installation-wide
  * rate limits answer 429, and none of them depends on the address.
@@ -82,9 +82,13 @@ export function recipientKey(email: string) {
 
 const emailField = z.string().max(320).trim().toLowerCase().pipe(z.email().max(254));
 
-/** A Subscribe block (`b`, its id) or the business card's share-back form (`c: "card"`: a name, and optionally a phone and a note). */
+/**
+ * A Subscribe block (`b`, its id), the page's Subscribe button (`c: "button"`) or the business card's share-back form
+ * (`c: "card"`: a name, and optionally a phone and a note).
+ */
 const subscribeSchema = z.union([
   z.object({ p: z.uuid(), b: z.uuid(), email: emailField, hp: z.string().max(200) }).strict(),
+  z.object({ p: z.uuid(), c: z.literal("button"), email: emailField, hp: z.string().max(200) }).strict(),
   z
     .object({
       p: z.uuid(),
@@ -159,8 +163,9 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
   const accepted = json(202, { ok: true });
   const { p: profileId, hp, email } = parsed.data;
   const blockId = "b" in parsed.data ? parsed.data.b : null;
+  const source = "b" in parsed.data ? "block" : parsed.data.c;
   const visitorName = "name" in parsed.data ? plainName(parsed.data.name) : undefined;
-  const details = "c" in parsed.data ? { phone: parsed.data.phone || undefined, note: parsed.data.note || undefined } : {};
+  const details = "name" in parsed.data ? { phone: parsed.data.phone || undefined, note: parsed.data.note || undefined } : {};
 
   if (hp || isBot(request.headers.get("user-agent"))) return accepted;
   const L = SUBSCRIBE_LIMITS;
@@ -177,8 +182,10 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
 
   // The card's form is open only while its share-back switch is on; its consent line names the card. Like the checks
   // above these only read, so a request that can't sign anyone up writes nothing.
-  const card = blockId ? null : await getCard(live.id, published.header.displayName);
-  if (blockId) {
+  const card = source === "card" ? await getCard(live.id, published.header.displayName) : null;
+  if (source === "button") {
+    if (!published.settings.subscribeButton) return accepted;
+  } else if (blockId) {
     const block = published.blocks.find((b) => b.id === blockId);
     if (!block || block.type !== "subscribe" || !isPublicNow(block, published.blocks, Date.now())) return accepted;
   } else if (!card?.shareBack || !visitorName) return accepted;
@@ -254,7 +261,7 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
   try {
     const name = plainName(card ? card.displayName : published.header.displayName);
     const consent = card ? cardConsentText(name) : consentText(name);
-    const tokens = await recordSignup({ profileId: live.id, blockId, name: visitorName, ...details, email, consentText: consent, rotate: send });
+    const tokens = await recordSignup({ profileId: live.id, source, blockId, name: visitorName, ...details, email, consentText: consent, rotate: send });
     if (tokens && send) {
       const confirmUrl = tokenLink("/auth/subscribe/confirm", tokens.confirmToken);
       const removeUrl = tokenLink("/auth/subscribe/remove", tokens.removeToken);

@@ -236,11 +236,12 @@ function readIncomplete(storedDraft: unknown): IncompleteDraft | null {
  * draft is unfinished, those are the kept ones, not the last valid ones, so
  * an unfinished part is never dropped or published by leaving it out.
  */
-function withKept<P extends { showBranding?: boolean; followers?: Followers | null; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
+function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; followers?: Followers | null; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
   if (!kept) return patch;
   return {
     ...patch,
     showBranding: patch.showBranding ?? kept.showBranding,
+    subscribeButton: patch.subscribeButton ?? kept.subscribeButton,
     followers: patch.followers === undefined ? kept.followers : patch.followers,
     blocks: patch.blocks ?? kept.blocks,
     theme: patch.theme ?? (patch.replaceTheme === undefined ? kept.theme : undefined),
@@ -283,6 +284,7 @@ async function keepIncomplete(
     header: patch.header,
     seo: patch.seo,
     ...(patch.showBranding !== undefined ? { showBranding: patch.showBranding } : {}),
+    ...(patch.subscribeButton !== undefined ? { subscribeButton: patch.subscribeButton } : {}),
     ...(patch.followers !== undefined ? { followers: patch.followers } : {}),
     ...(blocks ? { blocks: blocks.draft } : {}),
     ...(theme ? { theme } : {}),
@@ -395,6 +397,7 @@ function mergePatch(storedDraft: unknown, storedPublished: unknown, patch: Draft
 
   const changed = {
     ...(patch.showBranding === undefined ? {} : { showBranding: patch.showBranding }),
+    ...(patch.subscribeButton === undefined ? {} : { subscribeButton: patch.subscribeButton }),
     ...(patch.followers === undefined ? {} : { followers: patch.followers ?? undefined }),
   };
   const merged = { ...raw, header: patch.header, settings: { ...settings, seo: patch.seo, ...changed }, blocks, theme };
@@ -516,7 +519,7 @@ export async function publishProfile(ownerId: string, profileId: string, input: 
     const patch = sent
       ? withKept(sent, kept)
       : kept
-        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
+        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
         : undefined;
     if (patch) assertExternalAvatar(patch.header.avatarUrl);
     const merged = patch

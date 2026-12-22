@@ -512,7 +512,8 @@ const MusicEditor = embedEditor(
   "https://open.spotify.com/track/…",
 );
 
-function SubscribeEditor(props: BlockEditorProps) {
+/** Why visitors don't see a Subscribe block or the Subscribe button yet, if they don't. */
+export function SubscribeNotes() {
   const { emailReady, visitorsKnown, subscribeEnabled, admin, ownerVerified } = useContext(AudienceContext);
   return (
     <>
@@ -520,10 +521,18 @@ function SubscribeEditor(props: BlockEditorProps) {
       {emailReady && !visitorsKnown && <VisitorAddressNote admin={admin} />}
       {emailReady && visitorsKnown && !subscribeEnabled && (
         <p role="note" className="rounded-cl-md bg-cl-inset p-3 text-sm text-cl-ink-2">
-          Subscribe blocks are turned off on this server, so visitors don&apos;t see this block.
+          Subscribe is turned off on this server, so visitors don&apos;t see it.
         </p>
       )}
       {emailReady && visitorsKnown && subscribeEnabled && !ownerVerified && <VerifyToCollectNote />}
+    </>
+  );
+}
+
+function SubscribeEditor(props: BlockEditorProps) {
+  return (
+    <>
+      <SubscribeNotes />
       <Text {...props} field="title" label="Title" />
       <Text {...props} field="description" label="Description (optional)" hint="One line under the title." />
       <Text {...props} field="buttonLabel" label="Button label" />

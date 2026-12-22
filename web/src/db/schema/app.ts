@@ -313,8 +313,8 @@ export const audienceContacts = pgTable(
     email: text("email").notNull(),
     status: text("status", { enum: ["pending", "confirmed"] }).notNull(),
     consentText: text("consent_text").notNull(),
-    // Where they signed up: a Subscribe block, or the business card's share-back form (features/cards).
-    source: text("source", { enum: ["block", "card"] }).notNull().default("block"),
+    // Where they signed up: a Subscribe block, the page's Subscribe button, or the business card's share-back form (features/cards).
+    source: text("source", { enum: ["block", "card", "button"] }).notNull().default("block"),
     // Not a foreign key: blocks live inside the profile document. Set only for `block` sign-ups.
     blockId: uuid("block_id"),
     // What a card sign-up shared besides the email; Subscribe blocks ask only for the email.
@@ -330,7 +330,7 @@ export const audienceContacts = pgTable(
     // The latest sign-up for this address, which the owner's list shows for a pending row. Kept apart from the link's
     // own fields so a repeat that sends no email (recipient over quota) looks the same to the owner without changing them.
     lastSignupAt: timestamp("last_signup_at", { withTimezone: true }).notNull().defaultNow(),
-    lastSource: text("last_source", { enum: ["block", "card"] }).notNull().default("block"),
+    lastSource: text("last_source", { enum: ["block", "card", "button"] }).notNull().default("block"),
   },
   (t) => [
     unique("audience_contacts_profile_email_key").on(t.profileId, t.email),
@@ -338,10 +338,10 @@ export const audienceContacts = pgTable(
     // For the sweep of expired pending sign-ups across all profiles.
     index("audience_contacts_pending_last_signup_idx").on(t.lastSignupAt).where(sql`${t.status} = 'pending'`),
     check("audience_contacts_status_valid", sql`${t.status} in ('pending', 'confirmed')`),
-    check("audience_contacts_last_source_valid", sql`${t.lastSource} in ('block', 'card')`),
+    check("audience_contacts_last_source_valid", sql`${t.lastSource} in ('block', 'card', 'button')`),
     check(
       "audience_contacts_source_valid",
-      sql`(${t.source} = 'block' and ${t.blockId} is not null) or (${t.source} = 'card' and ${t.blockId} is null)`,
+      sql`(${t.source} = 'block' and ${t.blockId} is not null) or (${t.source} in ('card', 'button') and ${t.blockId} is null)`,
     ),
     check("audience_contacts_name_length", sql`${t.name} is null or char_length(${t.name}) between 1 and 100`),
     check("audience_contacts_phone_format", sql`${t.phone} is null or ${t.phone} ~ '^[+]?[0-9]{4,15}$'`),

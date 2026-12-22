@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { Block } from "@/features/blocks/block";
 import {
   BLOCK_DEFINITIONS,
@@ -7,11 +7,12 @@ import {
   type BlockType,
   type RenderableBlockType,
 } from "@/features/blocks/definitions";
-import { clickPath, socialClickPath } from "@/features/analytics/paths";
+import { clickPath, SHARED_LINK, socialClickPath, SOURCE_PARAM } from "@/features/analytics/paths";
 import { mailtoHref, telHref } from "@/features/blocks/contact-points";
 import { embedFrameAttributes, parseEmbed, type EmbedInfo } from "@/features/blocks/embeds";
 import { getSocialPlatform, socialDestination, socialLinkName } from "@/features/blocks/social-platforms";
 import { vcardDataUrl, vcardFileNames, vcardPath } from "@/features/blocks/vcard";
+import { stillUrl } from "@/features/media/layout.mjs";
 import { Markdown, type MarkdownLinkProps } from "@/lib/markdown";
 import { isMediaUrl } from "@/lib/validation/media";
 import { consentText } from "@/features/audience/consent";
@@ -20,6 +21,7 @@ import { Carousel } from "./carousel";
 import { EmbedPlayer } from "./embed-player";
 import { LINK_ICON_COMPONENTS } from "./link-icons";
 import { LockedLink } from "./locked-link";
+import { ShareMenu } from "./page-share";
 import { Picture } from "./picture";
 import { SocialMark } from "./social-mark";
 import { SubscribeForm } from "./subscribe-form";
@@ -31,8 +33,16 @@ import { SubscribeForm } from "./subscribe-form";
  * Pure and client-safe: no server-only imports.
  */
 
+/** The live page, for its share buttons: its address and its profile's id. */
+export interface SharePlace {
+  pageUrl: string;
+  profileId: string;
+}
+
 export interface RenderContext {
   mode: "public" | "preview";
+  /** Adds a share menu to links and contact buttons. */
+  share?: SharePlace;
   openLinksInNewTab: boolean;
   /**
    * Public page only: the live profile's id. Link blocks then point at the
@@ -48,8 +58,9 @@ export interface RenderContext {
   /** The profile's display name, quoted in the Subscribe block's consent line. */
   displayName?: string;
   /**
-   * Public page only: Subscribe blocks are rendered only when true (email is
-   * configured and the operator allows them). The preview always shows them, inert.
+   * Public page only: Subscribe blocks and the Subscribe button at the top are
+   * rendered only when true (email is configured and the operator allows them).
+   * The preview always shows them, inert.
    */
   subscribeLive?: boolean;
   /** Who is looking, for link rules. Without it (the preview, until "View as" sets one) no rule applies. */
@@ -91,6 +102,26 @@ export function linkProps(ctx: RenderContext): MarkdownLinkProps {
 function linkBlockHref(block: { id: string }, url: string, ctx: RenderContext, rule?: number): string {
   if (ctx.mode !== "public" || !ctx.clickTrackingProfileId) return url;
   return clickPath(ctx.clickTrackingProfileId, block.id, rule);
+}
+
+/**
+ * A link or contact button with its share menu. `path` is a link's own counted
+ * address; without it (a locked link, a contact button) its place on the page
+ * is shared, so a locked link's address never leaves the server.
+ */
+function WithShare({ blockId, name, image, path, motion, ctx, children }: { blockId: string; name: string; image?: string; path?: string; motion?: string; ctx: RenderContext; children: ReactNode }) {
+  if (!ctx.share && !motion) return children;
+  const page = ctx.share?.pageUrl;
+  return (
+    <div className={[ctx.share && "pp-link", motion && "pp-motion-link"].filter(Boolean).join(" ")} data-motion={motion}>
+      {children}
+      {page && (
+        <ShareMenu
+          item={{ name, image: isMediaUrl(image) ? stillUrl(image) : undefined, pageUrl: page, url: path ? new URL(path, page).toString() : `${page}#profile-block-${blockId}`, preview: ctx.mode === "preview" }}
+        />
+      )}
+    </div>
+  );
 }
 
 /** The picture, icon and text inside a link. A card always shows a picture area, so a grid stays even. */
@@ -150,12 +181,12 @@ const LinkRenderer = ({ block, config: stored, ctx, card: inCards = false }: Blo
       {face}
     </a>
   );
-  return config.animation ? (
-    <div className="pp-motion-link" data-motion={config.animation}>
+  // The link as everyone gets it: a rule fits this visitor, not the person they share it with.
+  const path = ctx.share && !config.lock ? `${clickPath(ctx.share.profileId, block.id)}?${SOURCE_PARAM}=${SHARED_LINK}` : undefined;
+  return (
+    <WithShare blockId={block.id} name={config.title} image={config.thumbnail} path={path} motion={config.animation} ctx={ctx}>
       {link}
-    </div>
-  ) : (
-    link
+    </WithShare>
   );
 };
 
@@ -212,22 +243,24 @@ const SocialRenderer = ({ block, config, ctx }: BlockRendererProps<"social">) =>
 };
 
 /** A button-styled action link; email and phone actions are direct and never counted. */
-const ActionButton = ({ href, label, download }: { href: string; label: string; download?: string }) => (
-  <a className="pp-btn" href={href} download={download}>
-    <span className="pp-btn-label">
-      <span className="pp-btn-title">{label}</span>
-    </span>
-  </a>
+const ActionButton = ({ blockId, ctx, href, label, download }: { blockId: string; ctx: RenderContext; href: string; label: string; download?: string }) => (
+  <WithShare blockId={blockId} name={label} ctx={ctx}>
+    <a className="pp-btn" href={href} download={download}>
+      <span className="pp-btn-label">
+        <span className="pp-btn-title">{label}</span>
+      </span>
+    </a>
+  </WithShare>
 );
 
-const EmailRenderer = ({ config }: BlockRendererProps<"email">) => {
+const EmailRenderer = ({ block, config, ctx }: BlockRendererProps<"email">) => {
   const href = mailtoHref(config.email, config.subject);
-  return href ? <ActionButton href={href} label={config.label} /> : null;
+  return href ? <ActionButton blockId={block.id} ctx={ctx} href={href} label={config.label} /> : null;
 };
 
-const PhoneRenderer = ({ config }: BlockRendererProps<"phone">) => {
+const PhoneRenderer = ({ block, config, ctx }: BlockRendererProps<"phone">) => {
   const href = telHref(config.phone);
-  return href ? <ActionButton href={href} label={config.label} /> : null;
+  return href ? <ActionButton blockId={block.id} ctx={ctx} href={href} label={config.label} /> : null;
 };
 
 /**
@@ -238,7 +271,7 @@ const PhoneRenderer = ({ config }: BlockRendererProps<"phone">) => {
 const ContactRenderer = ({ block, config, ctx }: BlockRendererProps<"contact">) => {
   const href =
     ctx.mode === "public" && ctx.clickTrackingProfileId ? vcardPath(ctx.clickTrackingProfileId, block.id) : vcardDataUrl(config);
-  return href ? <ActionButton href={href} label={config.label} download={vcardFileNames(config).ascii} /> : null;
+  return href ? <ActionButton blockId={block.id} ctx={ctx} href={href} label={config.label} download={vcardFileNames(config).ascii} /> : null;
 };
 
 /**

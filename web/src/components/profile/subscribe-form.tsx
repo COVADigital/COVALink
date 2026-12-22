@@ -8,12 +8,14 @@ import { SUBSCRIBE_PATH } from "@/features/audience/consent";
  * profile and block ids; every accepted request gets the same answer, so the
  * page never reveals whether an address was already on the list. The hidden
  * `website` field is a honeypot. In the editor preview the form is inert.
- * Without a `blockId` it is the business card's share-back form, which also
- * asks for a name and, optionally, a phone number and a note.
+ * With `card` it is the business card's share-back form, which also asks for a
+ * name and, optionally, a phone number and a note; with neither, the form
+ * behind the Subscribe button at the top of the page.
  */
 export function SubscribeForm({
   profileId,
   blockId,
+  card = false,
   title,
   description,
   buttonLabel,
@@ -21,8 +23,10 @@ export function SubscribeForm({
   inert = false,
 }: {
   profileId?: string;
-  /** A Subscribe block's id; without one, the business card's form (name and email). */
+  /** A Subscribe block's id. */
   blockId?: string;
+  /** The business card's form. */
+  card?: boolean;
   title: string;
   description?: string;
   buttonLabel: string;
@@ -45,7 +49,7 @@ export function SubscribeForm({
       const res = await fetch(SUBSCRIBE_PATH, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ p: profileId, ...(blockId ? { b: blockId } : { c: "card", name: name.trim(), phone: phone.trim(), note: note.trim() }), email: email.trim(), hp }),
+        body: JSON.stringify({ p: profileId, ...(blockId ? { b: blockId } : card ? { c: "card", name: name.trim(), phone: phone.trim(), note: note.trim() } : { c: "button" }), email: email.trim(), hp }),
         credentials: "same-origin",
         cache: "no-store",
       });
@@ -71,8 +75,8 @@ export function SubscribeForm({
       </p>
       {description && <p className="pp-subscribe-note">{description}</p>}
       {state === "done" ? null : (
-        <div className={blockId ? "pp-subscribe-row" : "pp-subscribe-row pp-subscribe-stack"}>
-          {!blockId && (
+        <div className={card ? "pp-subscribe-row pp-subscribe-stack" : "pp-subscribe-row"}>
+          {card && (
             <>
               <label htmlFor={`${id}-name`} className="sr-only">
                 Your name
@@ -109,7 +113,7 @@ export function SubscribeForm({
             disabled={inert}
             aria-describedby={`${id}-consent ${id}-status`}
           />
-          {!blockId && (
+          {card && (
             <>
               <label htmlFor={`${id}-phone`} className="sr-only">
                 Phone number (optional)

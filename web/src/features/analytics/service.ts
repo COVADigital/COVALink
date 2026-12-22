@@ -203,7 +203,7 @@ export async function getInsights(ownerId: string, profileId: string, input: Ran
       .select({
         all: sql<number>`count(*)::int`,
         total: confirmed(data.range),
-        block: sql<number>`count(*) filter (where ${audienceContacts.source} = 'block' and ${audienceContacts.confirmedAt} >= ${data.range.start.toISOString()}::timestamptz and ${audienceContacts.confirmedAt} < ${data.range.end.toISOString()}::timestamptz)::int`,
+        card: sql<number>`count(*) filter (where ${audienceContacts.source} = 'card' and ${audienceContacts.confirmedAt} >= ${data.range.start.toISOString()}::timestamptz and ${audienceContacts.confirmedAt} < ${data.range.end.toISOString()}::timestamptz)::int`,
         earlier: before ? confirmed(before) : sql<number>`0`,
       })
       .from(audienceContacts)
@@ -217,7 +217,7 @@ export async function getInsights(ownerId: string, profileId: string, input: Ran
   return {
     shortLinks: { clicks: shortRows.reduce((n, r) => n + r.clicks, 0), top: shortRows.slice(0, 3).map((r) => ({ slug: r.slug, label: r.label, clicks: r.clicks })) },
     ...data,
-    contacts: { total: contacts.total, card: contacts.total - contacts.block },
+    contacts: { total: contacts.total, card: contacts.card },
     previous: earlier && { views: earlier.views, clicks: earlier.clicks, contacts: contacts.earlier },
     lifetime: { views: all.views, clicks: all.clicks, contacts: contacts.all },
   };

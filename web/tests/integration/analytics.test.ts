@@ -488,21 +488,22 @@ describe("dashboard aggregation and tenant isolation", () => {
       { type: "view", at: "2026-10-30T10:00:00Z", profile: bobProfileId },
     ]);
     const token = (n: number) => String(n).padStart(64, "a");
-    const contact = (email: string, at: string | null, source: "block" | "card", profile = profileId) =>
+    const contact = (email: string, at: string | null, source: "block" | "card" | "button", profile = profileId) =>
       testSql()`insert into audience_contacts (profile_id, email, status, consent_text, source, block_id, confirm_token_hash, remove_token_hash, confirmed_at)
         values (${profile}, ${email}, ${at ? "confirmed" : "pending"}, 'Yes', ${source}, ${source === "block" ? ID(1) : null}, ${at ? null : token(email.length)}, ${token(email.length + 50)}, ${at})`;
     await contact("a@example.com", "2026-10-28T09:00:00Z", "block");
     await contact("bb@example.com", "2026-10-29T09:00:00Z", "card");
     await contact("ccc@example.com", "2026-10-22T09:00:00Z", "block"); // the 7 days before
+    await contact("ffffff@example.com", "2026-10-29T09:00:00Z", "button");
     await contact("dddd@example.com", null, "block"); // not confirmed
     await contact("eeeee@example.com", "2026-10-28T09:00:00Z", "card", bobProfileId);
 
     const o = await getInsights(alice, profileId, { range: "7" }, NOW);
     expect(o.totals).toMatchObject({ views: 3, clicks: 2 });
     expect(o.daily.find((d) => d.day === "2026-10-27")).toMatchObject({ clicks: 2, clickers: 1 });
-    expect(o.contacts).toEqual({ total: 2, card: 1 });
+    expect(o.contacts).toEqual({ total: 3, card: 1 });
     expect(o.previous).toEqual({ views: 2, clicks: 1, contacts: 1 });
-    expect(o.lifetime).toEqual({ views: 5, clicks: 3, contacts: 3 });
+    expect(o.lifetime).toEqual({ views: 5, clicks: 3, contacts: 4 });
     // Nothing kept before "all kept", so nothing to compare with.
     expect((await getInsights(alice, profileId, { range: "all" }, NOW)).previous).toBeNull();
 
@@ -510,7 +511,7 @@ describe("dashboard aggregation and tenant isolation", () => {
     expect(c.contactsDaily).toHaveLength(7);
     expect(c.contactsDaily.filter((d) => d.contacts > 0)).toEqual([
       { day: "2026-10-28", contacts: 1 },
-      { day: "2026-10-29", contacts: 1 },
+      { day: "2026-10-29", contacts: 2 },
     ]);
   });
 

@@ -17,6 +17,8 @@ const headerSchema = z.object({
 const settingsSchema = z.object({
   openLinksInNewTab: z.boolean().default(false),
   showBranding: z.boolean().default(true),
+  /** A Subscribe button at the top of the page. Off until the owner turns it on, because it collects email addresses. */
+  subscribeButton: z.boolean().default(false),
   seo: z.object({
     title: z.string().trim().max(70).optional().transform((v) => v || undefined),
     description: z.string().trim().max(160).optional().transform((v) => v || undefined),
@@ -53,7 +55,7 @@ export function createDefaultDocument(displayName: string): ProfileDocument {
     header: { displayName, bio: "", avatarUrl: undefined },
     blocks: [],
     theme: DEFAULT_THEME,
-    settings: { openLinksInNewTab: false, showBranding: true, seo: { title: undefined, description: undefined, noindex: false } },
+    settings: { openLinksInNewTab: false, showBranding: true, subscribeButton: false, seo: { title: undefined, description: undefined, noindex: false } },
   };
 }
 

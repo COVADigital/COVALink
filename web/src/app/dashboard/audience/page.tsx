@@ -28,7 +28,7 @@ async function AudienceIndex() {
       <main className="mx-auto grid w-full max-w-5xl gap-4 px-4 py-8 sm:px-6">
         <h1 className="text-2xl font-semibold tracking-tight">Audience</h1>
         <div className="grid gap-3 rounded-xl border border-dashed p-6 text-sm text-muted-foreground" data-testid="audience-no-profile">
-          <p>Create a profile and add a Subscribe block to start collecting email addresses.</p>
+          <p>Create a profile and turn on Subscribe to start collecting email addresses.</p>
           <Button asChild size="sm" className="w-fit">
             <Link href="/dashboard/profiles">Create a profile</Link>
           </Button>

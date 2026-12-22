@@ -193,6 +193,51 @@ describe("subscribe", () => {
     expect((await confirm(tokenFrom(sent[1], "confirm"))).status).toBe(200);
   });
 
+  it("takes sign-ups from the Subscribe button only while it is on, with the same consent and confirmation", async () => {
+    const viaButton = (extra: object = {}) =>
+      signedUp(handleSubscribe(post("/api/subscribe", { p: profileId, c: "button", hp: "", email: "v@example.com", ...extra }, { ip: "198.51.100.1" }), { ...mail, trustProxy: true }));
+    expect((await viaButton()).status).toBe(202); // Off: the same answer, and nothing stored or sent.
+    expect(await rows()).toEqual([]);
+    expect(sent).toEqual([]);
+
+    const patch = { header: { displayName: "Alice Ames", bio: "" }, seo: { noindex: false }, subscribeButton: true };
+    await svc.publishProfile(alice, profileId, { expectedRevision: 1, patch });
+    expect((await viaButton({ name: "Mallory" })).status).toBe(400); // Only an address.
+    expect((await viaButton()).status).toBe(202);
+    expect(await rows()).toEqual([expect.objectContaining({ status: "pending", consent_text: "By subscribing, you agree to share your email with Alice Ames. You can remove it at any time." })]);
+    expect((await confirm(tokenFrom(sent[0], "confirm"))).status).toBe(200);
+    expect(await listContacts(alice, profileId)).toEqual([expect.objectContaining({ email: "v@example.com", status: "confirmed", source: "button" })]);
+    expect(await exportContacts(alice, profileId)).toEqual([expect.objectContaining({ source: "button" })]);
+  });
+
+  it("holds the Subscribe button to a block's rules: the hidden field, a verified owner and the per-visitor limit", async () => {
+    const patch = { header: { displayName: "Alice Ames", bio: "" }, seo: { noindex: false }, subscribeButton: true };
+    await svc.publishProfile(alice, profileId, { expectedRevision: 1, patch });
+    const viaButton = (n: number, extra: object = {}) =>
+      signedUp(handleSubscribe(post("/api/subscribe", { p: profileId, c: "button", hp: "", email: `v${n}@example.com`, ...extra }, { ip: "198.51.100.1" }), { ...mail, trustProxy: true }));
+    expect((await viaButton(0, { hp: "x" })).status).toBe(202);
+    await testSql()`update users set email_verified = false where id = ${alice}`;
+    expect((await viaButton(0)).status).toBe(202);
+    expect(await rows()).toEqual([]);
+    await testSql()`update users set email_verified = true where id = ${alice}`;
+    for (let n = 1; n <= SUBSCRIBE_LIMITS.perClient; n++) expect((await viaButton(n)).status).toBe(202);
+    expect((await viaButton(99)).status).toBe(429);
+    expect((await subscribe({ email: "v100@example.com" })).status).toBe(429); // One limit for both.
+  });
+
+  it("a repeat through the button replaces a pending block sign-up, its block included", async () => {
+    await subscribe({ email: "v@example.com" });
+    const patch = { header: { displayName: "Alice Ames", bio: "" }, seo: { noindex: false }, subscribeButton: true };
+    await svc.publishProfile(alice, profileId, { expectedRevision: 1, patch });
+    await new Promise((r) => setTimeout(r, 5)); // Distinct sign-up times.
+    await signedUp(handleSubscribe(post("/api/subscribe", { p: profileId, c: "button", hp: "", email: "v@example.com" }, { ip: "198.51.100.1" }), { ...mail, trustProxy: true }));
+    expect((await confirm(tokenFrom(sent[0], "confirm"))).status).toBe(410);
+    expect((await confirm(tokenFrom(sent[1], "confirm"))).status).toBe(200);
+    expect(await testSql()`select status, source, block_id from audience_contacts`).toEqual([{ status: "confirmed", source: "button", block_id: null }]);
+    // The database refuses a button sign-up that names a block.
+    await expect(testSql()`update audience_contacts set block_id = ${ID(1)}`).rejects.toThrow(/audience_contacts_source_valid/);
+  });
+
   it("a repeat whose email isn't accepted keeps the earlier link and what it confirms, and gives the quota back", async () => {
     await subscribe({ email: "v@example.com" });
     const first = sent[0];
