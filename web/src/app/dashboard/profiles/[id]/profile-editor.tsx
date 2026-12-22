@@ -5,13 +5,14 @@ import { ChartLine, CircleAlert, CircleCheck, Dot, Eye, LayoutList, LoaderCircle
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { createContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition, type ContextType, type ReactNode } from "react";
+import { createContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition, type ContextType, type CSSProperties, type ReactNode } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { z } from "zod";
 import { FormField } from "@/components/auth/form-field";
 import { AppearanceEditor, useAppearance, type AppearanceInfo } from "@/components/editor/appearance-editor";
 import { AudienceContext } from "@/components/editor/block-editors";
 import { ContentPanel } from "@/components/editor/content/content-panel";
+import { PREVIEW_SIZES, PreviewSizeMenu, SIZE_OF_DEVICE, type PreviewSize } from "@/components/editor/content/preview-size";
 import { SharePage } from "@/components/editor/content/share";
 import type { BlockClicks } from "@/features/analytics/service";
 import { ViewAs, visitorLabel } from "@/components/editor/content/view-as";
@@ -195,6 +196,9 @@ const onTick = (notify: () => void) => {
 };
 const useNow = () => useSyncExternalStore(onTick, () => Math.floor(Date.now() / TICK) * TICK, () => 0);
 
+/** The most the preview is magnified: the desktop phone, 390 px wide drawn at 307 px. */
+const PHONE_SCALE = 0.7872;
+
 /** Whether the sections are the vertical rail, so the arrow keys follow what is shown. */
 const useWide = () => useSyncExternalStore(onWideChange, () => window.matchMedia(WIDE).matches, () => false);
 
@@ -301,6 +305,22 @@ export function ProfileEditor({
   // Set when Enhance put tips into the draft; the next operation clears it.
   const [tipsApplied, setTipsApplied] = useState(false);
   const paneRef = useRef<HTMLDivElement>(null);
+  // How large the preview lays the page out. View state only: nothing about the page changes.
+  const [size, setSize] = useState<PreviewSize>("phone");
+  // The width the preview has to draw in; 0 until measured (or while it is hidden).
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) setRoom(entry.contentRect.width);
+    });
+    observer.observe(stageRef.current!);
+    return () => observer.disconnect();
+  }, []);
+  const { width: pageWidth, label: sizeLabel } = PREVIEW_SIZES[size];
+  const scale = room ? Math.min(PHONE_SCALE, room / pageWidth) : PHONE_SCALE;
+  // Below 75rem the phone preview flows with the page; the other sizes are a screen of their own.
+  const framed = size !== "phone";
 
   // False during SSR/hydration, true once hydrated; browser tests wait for it before typing.
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
@@ -402,7 +422,7 @@ export function ProfileEditor({
     // The desktop phone is drawn smaller than it's laid out; scrolling counts laid-out pixels.
     const scale = p.height / pane.offsetHeight;
     if (r.top < p.top + 16 || r.bottom > p.bottom - 16) pane.scrollTop += (r.top - p.top - p.height / 3) / scale;
-  }, [blocks.selected, blocks.open, blocks.viewBlocks, tab, view, visitor, now]);
+  }, [blocks.selected, blocks.open, blocks.viewBlocks, tab, view, visitor, now, size, scale]);
 
   /** Shows a section of the editor (and the editor itself on small screens). */
   function show(next: Tab) {
@@ -978,23 +998,57 @@ export function ProfileEditor({
             <h2 id="preview-heading" className="text-sm font-semibold ed-lg:sr-only">
               Preview
             </h2>
-            <span className="truncate text-sm text-cl-ink-2 ed-lg:text-xs">
+            <span className="min-w-0 text-sm text-cl-ink-2 ed-lg:truncate ed-lg:text-xs">
               Draft
+              {/* "Viewing as" already names a size chosen as the visitor's device. */}
+              {framed && !(visitor?.device && SIZE_OF_DEVICE[visitor.device as keyof typeof SIZE_OF_DEVICE] === size) && ` · ${sizeLabel}`}
               {notShown > 0 && ` · ${notShown} ${notShown === 1 ? "block" : "blocks"} not shown`}
               {viewingAs && ` · Viewing as ${viewingAs}`}
             </span>
-            <Button type="button" variant="ghost" className="ml-auto h-11 ed-lg:hidden" onClick={() => setViewAsOpen(true)}>
+            <PreviewSizeMenu size={size} onChange={setSize} className={`${previewAction} ml-auto size-11 shrink-0 ed-lg:hidden`} />
+            <Button type="button" variant="ghost" className="h-11 ed-lg:hidden" onClick={() => setViewAsOpen(true)}>
               <ScanEye aria-hidden="true" />
               View as
             </Button>
           </div>
-          {/* On desktop a 390 px wide phone, drawn at 307 px, so text wraps as it does on a real one. */}
-          <div className="relative ed-lg:h-[min(41.4375rem,calc(100dvh-8.5rem))] ed-lg:w-76.75">
-            <div className="mx-auto max-w-sm overflow-hidden rounded-3xl ring-1 ring-cl-line ed-lg:h-full ed-lg:max-w-none ed-lg:shadow-[0_8px_32px_rgb(0_0_0/0.08)]">
+          {/* The page is laid out at the chosen size and drawn smaller, so text wraps as it does on that screen. */}
+          <div ref={stageRef} className={`w-full min-w-0 ${framed ? "ed-lg:pr-20 ed-lg:pl-4" : ""}`}>
+          <div
+            className={`relative mx-auto ed-lg:h-[min(41.4375rem,calc(100dvh-8.5rem))] ed-lg:w-(--preview-box) ${framed ? "h-[min(41rem,70dvh)] w-(--preview-box)" : ""}`}
+            style={{ "--preview-box": `${pageWidth * scale}px`, "--preview-width": `${pageWidth}px`, "--preview-scale": scale } as CSSProperties}
+          >
+            {/* Before the page, so the keyboard reaches it without passing every link. */}
+            <div className="absolute top-1/2 left-full ml-6 hidden -translate-y-1/2 rounded-full bg-cl-inset ed-lg:grid">
+              <PreviewSizeMenu size={size} onChange={setSize} className={previewAction} />
+              <button type="button" aria-label="View as a certain visitor" title="View as…" data-on={visitor ? "" : undefined} className={previewAction} onClick={() => setViewAsOpen(true)}>
+                <ScanEye className="size-4" aria-hidden="true" />
+              </button>
+              {state.isPublished && (
+                <a href={`/${profile.handle}`} target="_blank" rel="noopener" aria-label="Open public page in a new tab" title="Open public page" className={previewAction}>
+                  <SquareArrowOutUpRight className="size-4" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+            <div
+              data-testid="preview-frame"
+              className={`overflow-clip has-[>:focus-visible]:outline-2 has-[>:focus-visible]:outline-offset-8 has-[>:focus-visible]:outline-cl-accent ed-lg:h-full ed-lg:shadow-[0_8px_32px_rgb(0_0_0/0.08)] ${
+                size === "computer"
+                  ? "h-full rounded-lg ring-1 ring-cl-line-strong"
+                  : size === "tablet"
+                    ? "h-full rounded-[1.75rem] ring-[5px] ring-cl-line-strong"
+                    : "mx-auto max-w-sm rounded-3xl ring-1 ring-cl-line ed-lg:max-w-none ed-lg:rounded-[2.25rem] ed-lg:ring-[5px] ed-lg:ring-cl-line-strong"
+              }`}
+            >
               <div
                 ref={paneRef}
                 data-testid="profile-preview"
-                className="ed-lg:h-[calc(100%/0.7872)] ed-lg:w-97.5 ed-lg:origin-top-left ed-lg:scale-[0.7872] ed-lg:overflow-y-auto ed-lg:[scrollbar-width:thin]"
+                role="region"
+                aria-label="Page preview"
+                // It scrolls without a visible bar, so the keyboard must be able to reach it.
+                tabIndex={wide || framed ? 0 : undefined}
+                className={`outline-none ed-lg:h-[calc(100%/var(--preview-scale))] ed-lg:w-(--preview-width) ed-lg:origin-top-left ed-lg:scale-(--preview-scale) ed-lg:overflow-y-auto ed-lg:[scrollbar-width:none] ${
+                  framed ? "h-[calc(100%/var(--preview-scale))] w-(--preview-width) origin-top-left scale-(--preview-scale) overflow-y-auto [scrollbar-width:none]" : ""
+                }`}
               >
                 <ProfileView
                   document={page}
@@ -1007,17 +1061,19 @@ export function ProfileEditor({
                 />
               </div>
             </div>
-            <div className="absolute top-1/2 left-full ml-6 hidden -translate-y-1/2 rounded-full bg-cl-inset ed-lg:grid">
-              <button type="button" aria-label="View as a certain visitor" title="View as…" data-on={visitor ? "" : undefined} className={previewAction} onClick={() => setViewAsOpen(true)}>
-                <ScanEye className="size-4" aria-hidden="true" />
-              </button>
-              {state.isPublished && (
-                <a href={`/${profile.handle}`} target="_blank" rel="noopener" aria-label="Open public page in a new tab" title="Open public page" className={previewAction}>
-                  <SquareArrowOutUpRight className="size-4" aria-hidden="true" />
-                </a>
-              )}
-            </div>
-            {viewAsOpen && <ViewAs visitor={visitor} countryKnown={profile.countryKnown} onApply={setVisitor} onClose={() => setViewAsOpen(false)} />}
+            {viewAsOpen && (
+              <ViewAs
+                visitor={visitor}
+                countryKnown={profile.countryKnown}
+                onApply={(next) => {
+                  setVisitor(next);
+                  // Only a newly chosen device: a size picked since then stays.
+                  if (next?.device && next.device !== visitor?.device) setSize(SIZE_OF_DEVICE[next.device as keyof typeof SIZE_OF_DEVICE]);
+                }}
+                onClose={() => setViewAsOpen(false)}
+              />
+            )}
+          </div>
           </div>
         </aside>
       </main>

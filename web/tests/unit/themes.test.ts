@@ -654,6 +654,14 @@ describe("themeToStyle: wallpaper options and shadow draw only fixed values", ()
     expect(style({}, MEDIA)).not.toHaveProperty("--pp-blur-image");
   });
 
+  it("takes the backdrop's photo from an upload only", () => {
+    const photo = (url?: string) => themeToStyle(canonicalTheme(input()), { photo: url }) as Record<string, string>;
+    expect(photo(MEDIA)["--pp-photo"]).toBe(`url("${MEDIA}?still=1")`);
+    for (const other of ["https://img.example.com/me.png", "javascript:alert(1)", '/media/x.webp");}body{', undefined]) {
+      expect(photo(other), String(other)).not.toHaveProperty("--pp-photo");
+    }
+  });
+
   it("maps the strong shadow to a fixed, distinct value", () => {
     const shadows = SHADOWS.map((s) => (themeToStyle(canonicalTheme({ ...input(), button: { ...input().button, shadow: s } })) as Record<string, string>)["--pp-btn-shadow"]);
     expect(new Set(shadows).size).toBe(SHADOWS.length);

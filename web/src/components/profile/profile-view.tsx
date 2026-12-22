@@ -126,6 +126,10 @@ export function ProfileView({
   const Root = mode === "public" ? "main" : "div";
   // A blur background draws the avatar, only when it is an uploaded image (an external address never reaches CSS).
   const blurImage = document.theme.background.type === "blur" && isMediaUrl(document.header.avatarUrl) ? document.header.avatarUrl : undefined;
+  // Beside a plain or gradient column, wide pages show the header's large picture blurred.
+  const look = headerOf(document.theme);
+  const large = look.layout === "hero" ? document.header.avatarUrl : look.layout === "banner" ? look.bannerUrl : undefined;
+  const photo = ["solid", "gradient"].includes(document.theme.background.type) && isMediaUrl(large) ? large : undefined;
   const animate = document.theme.background.type === "gradient" && document.theme.background.animate;
   const { avatarUrl, displayName } = document.header;
   const ink = document.theme.text.color;
@@ -133,7 +137,7 @@ export function ProfileView({
   const message = messages && share && { profileId: share.profileId, name: displayName, image, intro: messages, inert: mode === "preview" };
   return (
     <div className="pp-root" data-mode={mode} data-blur={blurImage ? "" : undefined}
-      data-animate={animate ? "" : undefined} style={themeToStyle(document.theme, { blurImage })}>
+      data-animate={animate ? "" : undefined} data-photo={photo ? "" : undefined} style={themeToStyle(document.theme, { blurImage, photo })}>
       <Root className="pp-container">
         {share && (
           <TopBar
@@ -144,7 +148,7 @@ export function ProfileView({
             dark={contrastRatio(ink, "#000000") > contrastRatio(ink, "#ffffff")}
           />
         )}
-        <ProfileHeader header={document.header} look={headerOf(document.theme)} followers={document.settings.followers} verified={verified} mode={mode} />
+        <ProfileHeader header={document.header} look={look} followers={document.settings.followers} verified={verified} mode={mode} />
         {intro}
         <ProfileBlocks
           blocks={document.blocks}

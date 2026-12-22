@@ -33,6 +33,8 @@ Open **Profiles** in the dashboard to create a profile and to see them all.
 
 The editor has four sections, **Content**, **Header**, **Design** and **Settings**, with a live preview beside them, and **Enhance**, which suggests improvements (see below).
 
+The button with a screen icon beside the preview (next to **View as** on a smaller screen) chooses how wide the preview lays your page out: **Phone**, **Tablet** or **Computer**. It changes only what the preview looks like, never which links show or what is saved. Choosing a **Device** under **View as** also switches to that size. On screens wide enough for it, your public page is a rounded column over a darkened copy of its own background, or of the large photo at its top (the **Hero** and **Banner** header layouts, on a plain or gradient background); on a phone it fills the screen.
+
 - **Save draft** keeps your changes in the profile's **draft**. Visitors never see the draft.
 - A draft doesn't have to be finished to be saved. Missing or invalid details (an empty name, a link without a valid address, an image background with no image chosen) are saved as you typed them and marked **Saved · needs attention**, with each problem shown on its field. They are still there when you come back.
 - **Publish** saves the draft and makes it the public page. Publishing waits until every highlighted problem is fixed, and is refused if the theme doesn't have enough contrast to be readable. Until then your public page stays as it was.
