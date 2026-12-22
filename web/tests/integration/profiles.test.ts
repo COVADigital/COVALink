@@ -225,6 +225,35 @@ describe("footer branding flag", () => {
   });
 });
 
+describe("Subscribe button flag", () => {
+  it("is off by default, kept by a save that leaves it out, and published", async () => {
+    const { id } = await createFor(alice, "alice");
+    const flag = async (doc: "draft" | "published") => (await testSql()`select draft->'settings'->'subscribeButton' as draft, published->'settings'->'subscribeButton' as published from profiles where id = ${id}`)[0][doc];
+    expect(await flag("draft")).toBe(false);
+    await svc.saveDraft(alice, id, { expectedRevision: 0, patch: { ...patch("A"), subscribeButton: true } });
+    await svc.saveDraft(alice, id, { expectedRevision: 1, patch: patch("B") });
+    await svc.publishProfile(alice, id, { expectedRevision: 2 });
+    expect(await flag("published")).toBe(true);
+    expect(await code(svc.saveDraft(alice, id, { expectedRevision: 2, patch: { ...patch("A"), subscribeButton: "yes" } }))).toBe("VALIDATION");
+  });
+
+  it("reads as off on a page saved before the setting existed", async () => {
+    const { id } = await createFor(alice, "alice");
+    await testSql()`update profiles set draft = draft #- '{settings,subscribeButton}' where id = ${id}`;
+    expect((await svc.getOwnedProfile(alice, id)).draft.settings.subscribeButton).toBe(false);
+  });
+
+  it("is kept with an unfinished draft and published once the problems are fixed", async () => {
+    const { id } = await createFor(alice, "alice");
+    const link = (url: string) => ({ id: "00000000-0000-4000-8000-000000000001", type: "link", visible: true, config: { title: "Shop", url } });
+    await svc.saveDraft(alice, id, { expectedRevision: 0, patch: { ...patch("A"), subscribeButton: true, blocks: [link("")] } });
+    expect((await svc.getOwnedProfile(alice, id)).incomplete?.subscribeButton).toBe(true);
+    await svc.publishProfile(alice, id, { expectedRevision: 1, patch: { ...patch("A"), blocks: [link("https://example.com")] } });
+    const [row] = await testSql()`select published->'settings'->'subscribeButton' as on from profiles where id = ${id}`;
+    expect(row.on).toBe(true);
+  });
+});
+
 describe("follower total", () => {
   const followers = { count: 12_500, asOf: "2025-12-04" };
   const draftTotal = async (id: string) => ((await row(id)).draft.settings as { followers?: unknown }).followers;

@@ -55,9 +55,9 @@ async function visit() {
 export default async function PublicProfilePage({ params }: PageProps<"/[handle]">) {
   const { live, published } = await load((await params).handle);
   const { now, visitor } = await visit();
-  const hasSubscribe = published.blocks.some((b) => b.type === "subscribe" && isPublicNow(b, published.blocks, now));
+  const hasSubscribe = published.settings.subscribeButton || published.blocks.some((b) => b.type === "subscribe" && isPublicNow(b, published.blocks, now));
   const card = await getCard(live.id, published.header.displayName);
-  // Sign-ups (Subscribe blocks and the card's share-back form) need email, a trusted client address, the admin setting and a verified owner.
+  // Sign-ups (Subscribe blocks, the Subscribe button and the card's share-back form) need email, a trusted client address, the admin setting and a verified owner.
   const signupsLive = (hasSubscribe || card.shareBack) && (await subscribeStatus()).live && (await ownerVerified(live.ownerId));
   // Only switches and the card's name reach the page, and only while an extra is on; contact details are served by the card's vCard route.
   const shareBack = card.shareBack && signupsLive;
@@ -72,6 +72,7 @@ export default async function PublicProfilePage({ params }: PageProps<"/[handle]
         mode="public"
         clickTrackingProfileId={live.id}
         subscribeLive={hasSubscribe && signupsLive}
+        share={{ pageUrl: new URL(`/${live.handle}`, env().APP_URL).toString(), profileId: live.id }}
         visitor={visitor}
         now={now}
         intro={intro}

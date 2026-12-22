@@ -2,6 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { collectionOf, createItem, duplicateItem, imageSources, putBack, serializeItems, setAside, toBlockInput, toEditorItems, toViewBlocks } from "@/components/editor/block-items";
+import { ProfileBlocks } from "@/components/profile/blocks";
+import { LockedLink } from "@/components/profile/locked-link";
+import { ShareMenu } from "@/components/profile/page-share";
 import { ProfileView, type ViewDocument } from "@/components/profile/profile-view";
 import { parseBlock, type Block } from "@/features/blocks/block";
 import { BLOCK_INPUT_SCHEMAS } from "@/features/blocks/definitions";
@@ -202,6 +205,57 @@ describe("rendered links", () => {
     expect(plain).toContain("Shop");
     expect(plain).not.toContain("Insta deal");
     expect(plain).toContain("Not for phones");
+  });
+
+  const share = { pageUrl: "https://bio.example/alice", profileId: PROFILE };
+
+  it("adds a share menu to links and contact buttons only where the page's address is given", () => {
+    const blocks = stored(input(1, base), input(2, { label: "Email me", email: "a@example.com" }, {}, "email"), input(3, { text: "News" }, {}, "heading"));
+    expect(html(blocks)).not.toMatch(/pp-link|pp-bar/);
+    const out = html(blocks, { share });
+    expect(out.match(/class="pp-link-share"/g)).toHaveLength(2);
+    expect(out).toContain('aria-label="Share Shop"');
+    // The menu is beside the link, never inside it.
+    expect(out).toMatch(/<\/a><button[^>]*class="pp-link-share"/);
+  });
+
+  it("gives the share menu a link's counted address, but only a locked link's place on the page", () => {
+    const items = (over: object, visitor?: object) => {
+      const found: { url: string }[] = [];
+      const walk = (node: unknown): void => {
+        if (Array.isArray(node)) return node.forEach(walk);
+        const el = node as { type?: unknown; props?: Record<string, unknown> } | null;
+        if (!el?.props) return;
+        if (el.type === ShareMenu) found.push(el.props.item as { url: string });
+        if (typeof el.type === "function" && el.type !== ShareMenu && el.type !== LockedLink) walk((el.type as (p: unknown) => unknown)(el.props));
+        walk(el.props.children);
+      };
+      walk(createElement(ProfileBlocks, { blocks: stored(input(1, { ...base, ...over })), ctx: { mode: "public", openLinksInNewTab: false, clickTrackingProfileId: PROFILE, share, visitor, now: NOW } }));
+      return found;
+    };
+    expect(items({})).toEqual([expect.objectContaining({ url: `https://bio.example/go/${PROFILE}/${ID(1)}?src=share` })]);
+    const change = { rules: [rule({ then: "change", title: "Insta deal", url: "https://deal.example.com/" })] };
+    // A rule fits the visitor who shares, not the person they share with, so the link goes out as everyone gets it.
+    expect(items(change, { platform: "instagram" })[0]).toMatchObject({ name: "Insta deal", url: `https://bio.example/go/${PROFILE}/${ID(1)}?src=share` });
+    for (const lock of [{ lock: "code", lockSecret: "864210" }, { lock: "password", lockSecret: "open sesame" }, { lock: "birthdate", lockAge: "18" }, { lock: "sensitive" }]) {
+      const [item] = items({ ...lock, url: "https://secret.example.com/vip" });
+      expect(item.url).toBe(`https://bio.example/alice#profile-block-${ID(1)}`);
+      expect(JSON.stringify(item)).not.toMatch(/secret\.example\.com|864210|open sesame|\/go\//);
+    }
+  });
+
+  it("shows the Subscribe button only when it is on and sign-ups work, and always in the preview", () => {
+    const page = (subscribeButton: boolean, over: object) => {
+      const doc = createDefaultDocument("Alice");
+      return html([], { document: { ...doc, settings: { ...doc.settings, subscribeButton } } as ViewDocument, share, ...over });
+    };
+    const button = />Subscribe<\/button>/;
+    expect(createDefaultDocument("Alice").settings.subscribeButton).toBe(false);
+    expect(page(false, { subscribeLive: true })).not.toMatch(button);
+    expect(page(false, { subscribeLive: true })).toContain('aria-label="Share this page"');
+    expect(page(true, { subscribeLive: false })).not.toMatch(button);
+    expect(page(true, { subscribeLive: true })).toMatch(button);
+    expect(page(true, { mode: "preview" })).toMatch(button);
   });
 
   it("groups links under their collection in list order and leaves empty collections out", () => {

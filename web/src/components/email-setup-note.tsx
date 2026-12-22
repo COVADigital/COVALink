@@ -10,8 +10,8 @@ import Link from "next/link";
 export function VisitorAddressNote({ admin = false, className = "" }: { admin?: boolean; className?: string }) {
   return (
     <p role="note" className={`rounded-cl-md bg-cl-inset p-3 text-sm text-cl-ink-2 ${className}`}>
-      Subscribe blocks need this server to see each visitor&apos;s own address, so sign-ups can be limited per visitor.
-      Until then, visitors don&apos;t see Subscribe blocks.{" "}
+      Subscribe needs this server to see each visitor&apos;s own address, so sign-ups can be limited per visitor. Until then, visitors
+      don&apos;t see it.{" "}
       {admin ? (
         <>
           Set <code>TRUST_PROXY=true</code> after the check in the deployment guide.
@@ -27,7 +27,7 @@ export function VisitorAddressNote({ admin = false, className = "" }: { admin?: 
 export function VerifyToCollectNote({ className = "" }: { className?: string }) {
   return (
     <p role="note" className={`rounded-cl-md bg-cl-inset p-3 text-sm text-cl-ink-2 ${className}`}>
-      Verify your email address to collect sign-ups. Until then, visitors don&apos;t see Subscribe blocks.{" "}
+      Verify your email address to collect sign-ups. Until then, visitors don&apos;t see Subscribe on your page.{" "}
       <Link href="/dashboard/account" className="font-medium text-cl-ink underline underline-offset-2">
         Verify on the Account page
       </Link>

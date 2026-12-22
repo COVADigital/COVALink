@@ -101,6 +101,7 @@ const formSchema = z.object({
   seoDescription: z.string().trim().max(160, "Use at most 160 characters"),
   noindex: z.boolean(),
   showBranding: z.boolean(),
+  subscribeButton: z.boolean(),
   // The total and its date, or both empty. Set only by a dialog that has checked them.
   followers: z.string(),
   followersAsOf: z.string(),
@@ -108,7 +109,7 @@ const formSchema = z.object({
 type Values = z.infer<typeof formSchema>;
 
 /** Form values of a stored draft, or of an unfinished one exactly as it was typed. */
-function toValues({ header, seo, showBranding, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "followers">, stored?: ProfileDocument["settings"]): Values {
+function toValues({ header, seo, showBranding, subscribeButton, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "followers">, stored?: ProfileDocument["settings"]): Values {
   const total = followers === undefined ? stored?.followers : followers;
   return {
     displayName: header.displayName,
@@ -118,6 +119,7 @@ function toValues({ header, seo, showBranding, followers }: Pick<IncompleteDraft
     seoDescription: seo.description ?? "",
     noindex: seo.noindex,
     showBranding: showBranding ?? stored?.showBranding ?? true,
+    subscribeButton: subscribeButton ?? stored?.subscribeButton ?? false,
     followers: total ? String(total.count) : "",
     followersAsOf: total?.asOf ?? "",
   };
@@ -125,17 +127,18 @@ function toValues({ header, seo, showBranding, followers }: Pick<IncompleteDraft
 
 const followersOf = ({ followers, followersAsOf }: Partial<Values>): Followers | null => (followers && followersAsOf ? { count: Number(followers), asOf: followersAsOf } : null);
 
-const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, followers: doc.settings.followers });
+const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, followers: doc.settings.followers });
 
 /**
  * `theme` is sent only when the appearance changed: an omitted theme keeps
  * the stored one exactly, so a content save never rewrites it.
  */
-function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; followers?: Followers | null }): DraftPatchInput {
+function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; followers?: Followers | null }): DraftPatchInput {
   return {
     header: { displayName: v.displayName, bio: v.bio, avatarUrl: v.avatarUrl || undefined },
     seo: { title: v.seoTitle || undefined, description: v.seoDescription || undefined, noindex: v.noindex },
     ...(extra.showBranding !== undefined ? { showBranding: extra.showBranding } : {}),
+    ...(extra.subscribeButton !== undefined ? { subscribeButton: extra.subscribeButton } : {}),
     ...(extra.followers !== undefined ? { followers: extra.followers } : {}),
     ...(extra.blocks ? { blocks: extra.blocks } : {}),
     ...(extra.theme ? { theme: extra.theme } : {}),
@@ -147,7 +150,7 @@ function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; 
 function previewDocument(base: ProfileDocument, v: Partial<Values>, blocks: ViewBlock[], theme: ThemeConfig): ViewDocument {
   return {
     ...base,
-    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding, followers: followersOf(v) ?? undefined },
+    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding, subscribeButton: v.subscribeButton ?? base.settings.subscribeButton, followers: followersOf(v) ?? undefined },
     header: {
       displayName: v.displayName?.trim() || "Your name",
       bio: v.bio?.trim() ?? "",
@@ -248,9 +251,11 @@ export function ProfileEditor({
   const live = useWatch({ control });
   const noindex = useWatch({ control, name: "noindex" });
   const showBranding = useWatch({ control, name: "showBranding" });
-  // The footer flag and the follower total are sent only once they were changed; otherwise the stored (or kept) ones stand.
+  const subscribeButton = useWatch({ control, name: "subscribeButton" });
+  // The footer and Subscribe button flags and the follower total are sent only once they were changed; otherwise the stored (or kept) ones stand.
   const settingsPatch = {
     ...(dirtyFields.showBranding ? { showBranding } : {}),
+    ...(dirtyFields.subscribeButton ? { subscribeButton } : {}),
     ...(dirtyFields.followers || dirtyFields.followersAsOf ? { followers: followersOf(live) } : {}),
   };
   const blocks = useBlockList(
@@ -638,6 +643,7 @@ export function ProfileEditor({
   const notShown = blocks.viewBlocks.length - blocksFor(blocks.viewBlocks, { mode: "preview", now, visitor: visitor ?? undefined }).length;
   const viewingAs = visitor && (["country", "platform", "device", "language"] as const).flatMap((on) => (visitor[on] ? [visitorLabel(on, visitor[on])] : [])).join(", ");
   const page = previewDocument(profile.draft, live, blocks.viewBlocks, appearance.previewTheme);
+  const share = { pageUrl: `${profile.origin}/${profile.handle}`, profileId: profile.id };
   // The profile header, edited in the Header section and from the top of Content.
   const header: HeaderFields = {
     displayName: live.displayName ?? "",
@@ -675,7 +681,7 @@ export function ProfileEditor({
   }
   const draftBar = (
     <DraftBar
-      dirty={lookDirty || HEADER_FIELDS.some((k) => dirtyFields[k])}
+      dirty={lookDirty || dirtyFields.subscribeButton || HEADER_FIELDS.some((k) => dirtyFields[k])}
       canUndo={appearance.canUndo && !controlsOff}
       canRedo={appearance.canRedo && !controlsOff}
       canSave={st.canSave}
@@ -685,6 +691,7 @@ export function ProfileEditor({
       onCancel={() => {
         appearance.revert();
         for (const k of HEADER_FIELDS) setValue(k, defaultValues?.[k] ?? "", { shouldDirty: true, shouldValidate: true });
+        setValue("subscribeButton", defaultValues?.subscribeButton ?? false, { shouldDirty: true });
       }}
     />
   );
@@ -879,15 +886,19 @@ export function ProfileEditor({
                 <SectionHeading title="Header">{draftBar}</SectionHeading>
               <form id="header-form" onSubmit={save} noValidate>
                 <fieldset disabled={busy} className="grid min-w-0 gap-5">
-                  <HeaderPanel
-                    fields={header}
-                    inputs={{ displayName: register("displayName"), bio: register("bio") }}
-                    list={appearance}
-                    media={{ library: media, selectedInEditor }}
-                    disabled={controlsOff}
-                    page={page}
-                    now={now}
-                  />
+                  <AudienceContext value={audience}>
+                    <HeaderPanel
+                      fields={header}
+                      inputs={{ displayName: register("displayName"), bio: register("bio") }}
+                      list={appearance}
+                      media={{ library: media, selectedInEditor }}
+                      disabled={controlsOff}
+                      page={page}
+                      now={now}
+                      subscribeButton={subscribeButton}
+                      onSubscribeButton={(v) => setValue("subscribeButton", v, { shouldDirty: true })}
+                    />
+                  </AudienceContext>
                 </fieldset>
               </form>
             </TabsContent>
@@ -989,6 +1000,7 @@ export function ProfileEditor({
                   document={page}
                   verified={profile.verified}
                   mode="preview"
+                  share={share}
                   now={now}
                   visitor={visitor ?? undefined}
                 />

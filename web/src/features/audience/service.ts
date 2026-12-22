@@ -22,7 +22,9 @@ const pendingCutoff = () => new Date(Date.now() - PENDING_TTL_HOURS * 3600_000);
  */
 export async function recordSignup(input: {
   profileId: string;
-  /** A Subscribe block's id, or null for the business card's share-back form. */
+  /** Where they signed up: a Subscribe block, the business card's share-back form, or the page's Subscribe button. */
+  source: "block" | "card" | "button";
+  /** The Subscribe block's id; null for the other two. */
   blockId: string | null;
   /** What a card sign-up shared besides the email. */
   name?: string;
@@ -45,12 +47,11 @@ export async function recordSignup(input: {
     // shortcut: swept on each sign-up (at most the global limit per hour), not on a timer; an install with no sign-ups
     // keeps its last expired rows until the next one. Move to a scheduled job if one is added.
     await tx.delete(audienceContacts).where(and(eq(audienceContacts.status, "pending"), lt(audienceContacts.lastSignupAt, pendingCutoff())));
-    const source = input.blockId ? ("block" as const) : ("card" as const);
     const now = new Date();
-    const seen = { lastSignupAt: now, lastSource: source };
+    const seen = { lastSignupAt: now, lastSource: input.source };
     // What the emailed link confirms; `seen` is only what the owner's list shows.
     const bound = {
-      source,
+      source: input.source,
       blockId: input.blockId,
       name: input.name ?? null,
       phone: input.phone ?? null,
@@ -136,7 +137,7 @@ export interface AudienceContact {
   name: string | null;
   phone: string | null;
   note: string | null;
-  source: "block" | "card";
+  source: "block" | "card" | "button";
   status: "pending" | "confirmed";
   /** The latest sign-up for this address. */
   createdAt: Date;
@@ -162,7 +163,7 @@ export async function listContacts(ownerId: string, profileId: string): Promise<
       name: onceConfirmed(audienceContacts.name),
       phone: onceConfirmed(audienceContacts.phone),
       note: onceConfirmed(audienceContacts.note),
-      source: sql<"block" | "card">`case when ${audienceContacts.status} = 'confirmed' then ${audienceContacts.source} else ${audienceContacts.lastSource} end`,
+      source: sql<"block" | "card" | "button">`case when ${audienceContacts.status} = 'confirmed' then ${audienceContacts.source} else ${audienceContacts.lastSource} end`,
       status: audienceContacts.status,
       createdAt: audienceContacts.lastSignupAt,
       confirmedAt: audienceContacts.confirmedAt,

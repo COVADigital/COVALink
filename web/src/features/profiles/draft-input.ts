@@ -6,7 +6,7 @@ import { followersInputSchema, followersSchema } from "./followers";
 
 /**
  * The only profile-content fields a client may change: the header, SEO
- * settings, the footer branding flag, the follower total, the block list and the theme. `.strict()` rejects any
+ * settings, the footer branding and Subscribe button flags, the follower total, the block list and the theme. `.strict()` rejects any
  * other key, so unrelated settings can't be written through this contract;
  * the server merges the patch into the stored draft. `blocks` is
  * checked by `resolveBlockList` against the stored blocks. `theme` is
@@ -47,6 +47,7 @@ export const draftPatchSchema = z
     seo: seoFieldsSchema,
     // The only page settings besides SEO a client may write; omitted keeps the stored one.
     showBranding: z.boolean().optional(),
+    subscribeButton: z.boolean().optional(),
     // `null` removes the total.
     followers: followersInputSchema.nullable().optional(),
     blocks: z.array(z.unknown()).optional(),
@@ -80,6 +81,7 @@ export const savablePatchSchema = z
     header: draftHeader,
     seo: draftSeo,
     showBranding: z.boolean().optional(),
+    subscribeButton: z.boolean().optional(),
     // The editor's dialog never holds an invalid total, so there is nothing to keep as typed.
     followers: followersInputSchema.nullable().optional(),
     blocks: z.array(z.unknown()).optional(),
@@ -101,6 +103,7 @@ export const incompleteDraftSchema = z.object({
   header: draftHeader,
   seo: draftSeo,
   showBranding: z.boolean().optional(),
+  subscribeButton: z.boolean().optional(),
   followers: followersSchema.nullable().optional(),
   blocks: z.array(draftBlockSchema).max(MAX_BLOCKS).optional(),
   theme: draftThemeSchema.optional(),

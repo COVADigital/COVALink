@@ -1,28 +1,18 @@
 "use client";
 
-import { Check, ChevronLeft, Download, Mail, QrCode, Share, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, Download, QrCode, Share, X } from "lucide-react";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { clickPath, SHARED_LINK, SOURCE_PARAM } from "@/features/analytics/paths";
 import { getSocialPlatform, socialDestination } from "@/features/blocks/social-platforms";
+import { SHARE_TARGETS, useCopy } from "@/components/profile/share-targets";
 import { SocialMark } from "@/components/profile/social-mark";
 import { itemLabel, type EditableItem } from "../block-items";
 import type { PanelProfile } from "./types";
 import { EditorDialog, IconCircle, PILL_INK, ROW } from "./ui";
 
-/** Sites and apps an address can be shared to. Each opens in a new tab with the address filled in. */
-const TARGETS: { name: string; platform?: string; Icon?: LucideIcon; href: (url: string) => string }[] = [
-  { name: "WhatsApp", platform: "whatsapp", href: (u) => `https://wa.me/?text=${u}` },
-  { name: "Facebook", platform: "facebook", href: (u) => `https://www.facebook.com/sharer/sharer.php?u=${u}` },
-  { name: "LinkedIn", platform: "linkedin", href: (u) => `https://www.linkedin.com/sharing/share-offsite/?url=${u}` },
-  { name: "X", platform: "x", href: (u) => `https://x.com/intent/post?url=${u}` },
-  { name: "Telegram", platform: "telegram", href: (u) => `https://t.me/share/url?url=${u}` },
-  { name: "Reddit", platform: "reddit", href: (u) => `https://www.reddit.com/submit?url=${u}` },
-  { name: "Email", Icon: Mail, href: (u) => `mailto:?body=${u}` },
-];
-
 function CopyAddress({ url, label }: { url: string; label: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const { state, copy } = useCopy(url);
   return (
     <div className="grid gap-1.5">
       <div className="flex min-h-12 items-center gap-2 rounded-2xl border border-cl-line py-1 pr-1.5 pl-4 focus-within:ring-2 focus-within:ring-cl-accent/40">
@@ -37,14 +27,7 @@ function CopyAddress({ url, label }: { url: string; label: string }) {
         <button
           type="button"
           className={`${PILL_INK} px-3.5`}
-          onClick={() =>
-            void Promise.resolve()
-              .then(() => navigator.clipboard.writeText(url))
-              .then(
-                () => setState("copied"),
-                () => setState("failed"),
-              )
-          }
+          onClick={copy}
         >
           {state === "copied" && <Check aria-hidden="true" />}
           {state === "copied" ? "Copied" : "Copy"}
@@ -79,7 +62,7 @@ function Targets({ url }: { url: string }) {
   const encoded = encodeURIComponent(url);
   return (
     <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-      {TARGETS.map(({ name, platform, Icon, href }) => (
+      {SHARE_TARGETS.map(({ name, platform, Icon, href }) => (
         <li key={name} className="shrink-0">
           <Circle href={href(encoded)} label={`Share with ${name}`} name={name}>
             {Icon ? <Icon className="size-4.5" /> : <SocialMark platform={platform!} className="size-6" />}

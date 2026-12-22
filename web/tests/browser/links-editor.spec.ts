@@ -293,7 +293,7 @@ test("a password lock keeps the address off the page until the visitor types the
   expect(html).not.toContain("open sesame");
   expect(id).not.toBeNull();
 
-  await visitor.getByRole("button", { name: /Members/ }).click();
+  await visitor.getByRole("button", { name: /^Members/ }).click();
   const ask = visitor.getByRole("dialog", { name: "Enter the password" });
   await expect(ask).toContainText("Ask me for it.");
   await ask.getByLabel("Password").fill("wrong");

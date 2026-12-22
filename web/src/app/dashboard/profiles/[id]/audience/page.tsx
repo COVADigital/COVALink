@@ -31,7 +31,7 @@ export default function AudiencePage({ params }: PageProps<"/dashboard/profiles/
 const DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 
 /**
- * The people who signed up through a profile's Subscribe block. Owner only:
+ * The people who signed up through a profile's Subscribe block or button. Owner only:
  * the profile and its contacts are read through owner-scoped queries, so any
  * other id is a 404. Nothing here is cached.
  */
@@ -47,9 +47,9 @@ async function Audience({ params }: Pick<PageProps<"/dashboard/profiles/[id]/aud
   }
   const [contacts, status, owned] = await Promise.all([listContacts(user.id, profile.id), subscribeStatus(), listOwnedProfiles(user.id)]);
   const sub = profileLinks(owned, (pid) => `/dashboard/profiles/${pid}/audience`, profile.id);
-  const hasBlock = profile.draft.blocks.some((b) => b.type === "subscribe");
+  const hasSubscribe = profile.draft.settings.subscribeButton || profile.draft.blocks.some((b) => b.type === "subscribe");
   // Sign-ups also come from the business card's share-back form.
-  const collecting = hasBlock || readCard(profile.card, profile.draft.header.displayName).shareBack;
+  const collecting = hasSubscribe || readCard(profile.card, profile.draft.header.displayName).shareBack;
   const confirmed = contacts.filter((c) => c.status === "confirmed").length;
   const card = "grid gap-3 rounded-cl-lg border border-cl-line bg-cl-surface p-5";
 
@@ -67,7 +67,7 @@ async function Audience({ params }: Pick<PageProps<"/dashboard/profiles/[id]/aud
         {status.emailReady && !status.visitorsKnown && <VisitorAddressNote admin={can(user.role, "admin.access")} className="p-4" />}
         {status.emailReady && status.visitorsKnown && !status.subscribeEnabled && (
           <p role="note" className="rounded-cl-md bg-cl-inset p-4 text-sm text-cl-ink-2">
-            Subscribe blocks are turned off on this server, so visitors can&apos;t sign up right now. Your contacts are kept.
+            Subscribe is turned off on this server, so visitors can&apos;t sign up right now. Your contacts are kept.
           </p>
         )}
         {status.live && !user.emailVerified && <VerifyToCollectNote className="p-4" />}
@@ -77,8 +77,8 @@ async function Audience({ params }: Pick<PageProps<"/dashboard/profiles/[id]/aud
             <Users aria-hidden="true" className="size-6 text-cl-ink-2" />
             <h2 className="text-base font-medium">Collect subscribers on your page</h2>
             <p className="max-w-prose text-sm text-cl-ink-2">
-              Add a Subscribe block, or turn on sharing details back on your business card, and visitors can leave their email address. Each one
-              confirms by email before they appear here, and you can export the list to your own email tool.
+              Add a Subscribe block, turn on the Subscribe button in the Header section, or turn on sharing details back on your business card, and
+              visitors can leave their email address. Each one confirms by email before they appear here, and you can export the list to your own email tool.
             </p>
             {status.subscribeEnabled && (
               <Button asChild className="min-h-11 rounded-full sm:min-h-0">
@@ -87,9 +87,9 @@ async function Audience({ params }: Pick<PageProps<"/dashboard/profiles/[id]/aud
             )}
           </section>
         ) : (
-          !profile.isPublished && hasBlock && (
+          !profile.isPublished && hasSubscribe && (
             <p role="note" className="rounded-cl-md bg-cl-inset p-4 text-sm text-cl-ink-2">
-              This profile has a Subscribe block but isn&apos;t published. Publish it so visitors can sign up.
+              This profile collects subscribers but isn&apos;t published. Publish it so visitors can sign up.
             </p>
           )
         )}

@@ -1,0 +1,4 @@
+ALTER TABLE "audience_contacts" DROP CONSTRAINT "audience_contacts_last_source_valid";--> statement-breakpoint
+ALTER TABLE "audience_contacts" DROP CONSTRAINT "audience_contacts_source_valid";--> statement-breakpoint
+ALTER TABLE "audience_contacts" ADD CONSTRAINT "audience_contacts_last_source_valid" CHECK ("audience_contacts"."last_source" in ('block', 'card', 'button'));--> statement-breakpoint
+ALTER TABLE "audience_contacts" ADD CONSTRAINT "audience_contacts_source_valid" CHECK (("audience_contacts"."source" = 'block' and "audience_contacts"."block_id" is not null) or ("audience_contacts"."source" in ('card', 'button') and "audience_contacts"."block_id" is null));

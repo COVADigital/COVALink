@@ -58,6 +58,7 @@ The editor has four sections, **Content**, **Header**, **Design** and **Settings
 - These three draw the image large. An image you upload while one of them is chosen is kept at a larger size than usual. If yours is too small, the panel says so.
 - **Match the page to this photo** suggests a background in a color from your photo, with text and buttons that stay readable. Nothing changes until you accept, and **Undo** takes it back.
 - **Title style** shows the title as text, or an uploaded logo in its place. Screen readers and search engines still get the title.
+- **Subscribe button** puts a Subscribe button at the top right of your page, beside the share button. It's off until you turn it on. It opens the same sign-up as a [Subscribe block](#audience) and needs the same things, which the panel lists if one is missing.
 - **Alternative title font** gives the title a font of its own. **Title color** has a color picker, also by keyboard, with the colors your page already uses.
 
 ### Enhance
@@ -86,6 +87,8 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 - **Archive:** sets a block aside. Archived blocks aren't on your page; open the archive at the top of the list to restore one or delete it for good. They count towards the limit of 100 blocks.
 - **Several at once:** the checklist button at the top lets you hide, move or archive several blocks together.
 - **Share:** gives the address of one block on your page. Clicks on a link that was opened this way are also counted separately under its **Insights**.
+
+**Sharing by visitors:** your page has a share button at its top right, and each link and contact button has a ⋮ menu. Both offer **Copy link** and places to post it, and nothing is sent anywhere until the visitor picks one. A link shared this way counts like one you share yourself, and opens the address everyone gets, even if a rule showed the visitor another one. For a locked link, only its place on your page is shared, never the address behind it.
 
 | Block | What it shows |
 |---|---|
@@ -150,7 +153,7 @@ Each profile has an **Insights** page, visible only to you. The button at the to
 - **Top traffic sources** opens the websites your views came from. The checkboxes choose which of the biggest ones are drawn.
 - **Most clicked** opens every link, image and group of social icons that was clicked, in order.
 - **Visitors** opens the devices, an estimate of how many people visited, and how many opened your page with a QR code.
-- **Contacts** opens the people who signed up and confirmed, by day, and whether they used a Subscribe block or your business card. **See all contacts** opens the Audience page.
+- **Contacts** opens the people who signed up and confirmed, by day, and whether they signed up on your page or with your business card. **See all contacts** opens the Audience page.
 - **Short links** shows the clicks on the profile's [short links](#link-shortener) in the period, most clicked first. They're counted apart from your page's views and clicks, because a short link sends people straight to its destination without opening your page.
 - **Lifetime totals** count everything that is still kept, whatever the period.
 
@@ -170,7 +173,7 @@ Each profile has a **Business card** page with a card showing a display name, th
 - **Style:** pick the display name (up to 60 characters) and one of the background colours. The preview updates as you change them; **Save**, then **Download SVG** to print or share the saved card.
 - **QR code:** the card's code opens your page with `?src=card`, so these visits appear as "Business card" under **Visitors** on the Insights page. As with the QR code there, a printed card is tied to your handle: if you change the handle, download a new card.
 - **When someone scans your card:** two switches add a panel at the top of your page, shown only to visitors who opened it from the card's QR code. Other visits show your normal page, and a reload or a shared link doesn't show the panel again. The card link isn't secret, though: anyone can open your page with it, so treat what you turn on here as public.
-  - **Let visitors share their details back** shows a form for their name and email, plus an optional phone number and note. Each person confirms by email and then appears on your Audience page as "Business card"; their name, phone and note show once they've confirmed. The same rules as Subscribe blocks apply: email must be set up, the server must be able to tell visitors apart, Subscribe blocks must be allowed, and your email address must be verified. The card page says when one of these is missing.
+  - **Let visitors share their details back** shows a form for their name and email, plus an optional phone number and note. Each person confirms by email and then appears on your Audience page as "Business card"; their name, phone and note show once they've confirmed. The same rules as for Subscribe apply: email must be set up, the server must be able to tell visitors apart, Subscribe blocks must be allowed, and your email address must be verified. The card page says when one of these is missing.
   - **Let visitors save your contact** shows a **Save contact** button that downloads your contact details as a vCard, which the visitor's phone offers to add to their contacts. Turning it on asks for your contact details first (a name or organization, and optionally job title, email, phone and website). While the switch is on, anyone who visits your page can download these details, not only people with the card. **Edit contact details** changes the details without changing the switch, so details saved while it's off stay private.
 - Nothing is read from a visitor's phone: they type or autofill the form and choose to send it.
 
@@ -199,15 +202,15 @@ Each profile has a **Media kit** page under Tools: one page to send brands, with
 
 ## Audience
 
-Each profile has an **Audience** page listing the people who signed up through its Subscribe block or its [business card](#business-card).
+Each profile has an **Audience** page listing the people who signed up through its Subscribe block, its Subscribe button (turned on under [Header](#header)) or its [business card](#business-card). The list says which.
 
 - **Double opt-in:** a visitor enters their address and gets an email with a confirmation link. The confirmation page shows what they're about to share (your page's address and, from a business card, their name, phone and note) before they confirm. They appear as a contact only after confirming. Unconfirmed sign-ups show as Pending with the email address partly hidden (`v•••@example.com`), stop working after 48 hours, and are then removed.
 - **Limits:** to keep the form from being used to flood inboxes, each profile takes up to 60 sign-ups an hour, and all of one owner's profiles together up to 60 an hour and 200 a day. One email address gets at most three confirmation emails an hour and ten a day, however many pages it signs up on. Because these limits are shared, a flood of fake sign-ups can use them up for a while; your existing contacts are never affected.
 - **Consent:** the form shows a fixed line saying the visitor shares their email with you and can remove it at any time. That wording is saved with each contact.
 - **Removal:** every confirmation email has a link that removes the address. You can also delete any contact from the Audience page.
-- **Export:** **Export CSV** downloads your confirmed contacts (email, name, phone, note, where they signed up, confirmation time and the consent wording; Subscribe block sign-ups have only an email). COVALink doesn't send newsletters; use the file with your own email tool.
-- **Email is required:** sign-ups are confirmed by email, so the Subscribe block isn't shown to visitors while the installation has no email configured, while the server can't tell visitors apart (the administrator hasn't set `TRUST_PROXY`, see [Deployment](DEPLOYMENT.md#trust_proxy)), or while the administrator has turned Subscribe blocks off. The dashboard says so on the Audience page and in the block's editor. Existing contacts are kept either way.
-- **Verify your email first:** a profile collects sign-ups only while its owner's email address is verified. If yours isn't, the Audience page and the block's editor say so, and **Account → Send verification link** emails you a link.
+- **Export:** **Export CSV** downloads your confirmed contacts (email, name, phone, note, where they signed up, confirmation time and the consent wording; sign-ups on your page have only an email). COVALink doesn't send newsletters; use the file with your own email tool.
+- **Email is required:** sign-ups are confirmed by email, so the Subscribe block and button aren't shown to visitors while the installation has no email configured, while the server can't tell visitors apart (the administrator hasn't set `TRUST_PROXY`, see [Deployment](DEPLOYMENT.md#trust_proxy)), or while the administrator has turned Subscribe off. The dashboard says so on the Audience page, in the block's editor and under **Header**. Existing contacts are kept either way.
+- **Verify your email first:** a profile collects sign-ups only while its owner's email address is verified. If yours isn't, the Audience page, the block's editor and **Header** say so, and **Account → Send verification link** emails you a link.
 - Deleting a profile deletes its contacts.
 
 ## Administration

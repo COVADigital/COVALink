@@ -23,7 +23,7 @@ export interface ContactRow {
   name: string | null;
   phone: string | null;
   note: string | null;
-  source: "block" | "card";
+  source: "block" | "card" | "button";
   status: "pending" | "confirmed";
   /** Already formatted on the server, so the table renders the same everywhere. */
   date: string;
@@ -82,7 +82,7 @@ export function ContactsTable({ profileId, contacts, empty }: { profileId: strin
                 <td className="max-w-48 truncate px-4 py-2" title={c.name ?? undefined}>{c.name ?? <span className="text-cl-ink-2">—</span>}</td>
                 <td className="whitespace-nowrap px-4 py-2">{c.phone ?? <span className="text-cl-ink-2">—</span>}</td>
                 <td className="max-w-56 truncate px-4 py-2" title={c.note ?? undefined}>{c.note ?? <span className="text-cl-ink-2">—</span>}</td>
-                <td className="whitespace-nowrap px-4 py-2 text-cl-ink-2">{c.source === "card" ? "Business card" : "Subscribe block"}</td>
+                <td className="whitespace-nowrap px-4 py-2 text-cl-ink-2">{{ card: "Business card", block: "Subscribe block", button: "Subscribe button" }[c.source]}</td>
                 <td className="px-4 py-2">
                   {c.status === "confirmed" ? (
                     <span className="rounded-full bg-cl-ok-wash px-2 py-0.5 text-xs text-cl-ok">Confirmed</span>

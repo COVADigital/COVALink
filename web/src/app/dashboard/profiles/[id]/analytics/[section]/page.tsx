@@ -122,7 +122,7 @@ function Links({ data }: { data: ProfileAnalytics }) {
 
 function Contacts({ data }: { data: ContactInsights }) {
   const { contacts, previous, range } = data;
-  const block = contacts.total - contacts.card;
+  const page = contacts.total - contacts.card;
   return (
     <>
       <section aria-labelledby="growth-heading" className="grid gap-5">
@@ -147,7 +147,7 @@ function Contacts({ data }: { data: ContactInsights }) {
           Where they signed up
         </h2>
         {contacts.total === 0 ? (
-          <p className="text-sm text-cl-ink-2">No new contacts in this period. People who sign up with a Subscribe block or your business card and confirm their email show here.</p>
+          <p className="text-sm text-cl-ink-2">No new contacts in this period. People who sign up on your page or with your business card and confirm their email show here.</p>
         ) : (
           <table className="w-full text-sm" data-testid="contacts-table">
             <caption className="sr-only">Where they signed up</caption>
@@ -160,7 +160,7 @@ function Contacts({ data }: { data: ContactInsights }) {
             <tbody>
               {(
                 [
-                  ["Subscribe form on your page", block],
+                  ["Subscribe form on your page", page],
                   ["Business card", contacts.card],
                 ] as const
               ).map(([where, n]) => (

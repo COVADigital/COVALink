@@ -3,7 +3,7 @@
 import { ChevronDown, ImageIcon, Info, Pencil, Plus, Type } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { AppearanceList } from "@/components/editor/appearance-editor";
-import type { BlockEditorProps } from "@/components/editor/block-editors";
+import { SubscribeNotes, type BlockEditorProps } from "@/components/editor/block-editors";
 import { ImageDialog, type HeaderFields } from "@/components/editor/content/profile-summary";
 import { EditorDialog, PILL_INK, PILL_LINE } from "@/components/editor/content/ui";
 import { ChoiceGroup, PANEL_ROW } from "@/components/editor/design/choice-tiles";
@@ -138,6 +138,8 @@ export function HeaderPanel({
   disabled,
   page,
   now,
+  subscribeButton,
+  onSubscribeButton,
 }: {
   fields: HeaderFields;
   /** The form's bindings of the two text fields. */
@@ -148,6 +150,8 @@ export function HeaderPanel({
   /** The page as the preview shows it. */
   page: ViewDocument;
   now: number;
+  subscribeButton: boolean;
+  onSubscribeButton: (on: boolean) => void;
 }) {
   const { theme } = list;
   const [open, setOpen] = useState<"image" | "banner" | "logo" | "font" | null>(null);
@@ -347,6 +351,15 @@ export function HeaderPanel({
           )}
         </>
       )}
+
+      <SwitchRow
+        id="subscribe-button"
+        label="Subscribe button"
+        hint="At the top right of your page, beside Share. People confirm by email, then appear under Audience."
+        checked={subscribeButton}
+        onChange={onSubscribeButton}
+      />
+      {subscribeButton && <SubscribeNotes />}
 
       {open === "image" && (
         <ImageDialog
