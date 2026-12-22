@@ -83,9 +83,9 @@ const pendingBy = (token: string) =>
   and(eq(conversations.confirmTokenHash, hashToken(token)), eq(conversations.status, "pending"), gt(conversations.createdAt, pendingCutoff()));
 
 /** What confirming would send, for the confirm page. Null when the token is unknown, used or expired. */
-export async function previewMessage(token: string): Promise<{ handle: string; name: string | null; body: string } | null> {
+export async function previewMessage(token: string): Promise<{ handle: string; email: string; name: string | null; body: string } | null> {
   const [row] = await db
-    .select({ handle: profiles.handle, name: conversations.name, body: messages.body })
+    .select({ handle: profiles.handle, email: conversations.email, name: conversations.name, body: messages.body })
     .from(conversations)
     .innerJoin(profiles, eq(profiles.id, conversations.profileId))
     .innerJoin(messages, eq(messages.conversationId, conversations.id))
@@ -106,7 +106,7 @@ export async function confirmMessage(token: string, browserToken: string): Promi
     // Two messages confirmed at once must not start two conversations.
     await tx.execute(sql`select pg_advisory_xact_lock(${CONFIRM_LOCK_CLASS}::int, hashtext(${`${found.profileId} ${found.key}`}))`);
     const [pending] = await tx.select().from(conversations).where(pendingBy(token)).for("update");
-    if (!pending || !(await writable(tx, pending.id))) return null;
+    if (!pending || !(await writable(tx, pending.id, "visitor"))) return null;
     const now = new Date();
     const [open] = await tx
       .select({ id: conversations.id, name: conversations.name })
@@ -128,14 +128,24 @@ export async function confirmMessage(token: string, browserToken: string): Promi
 
 /* ---------- Writing ---------- */
 
-/** Whether either side can write now: messaging is on, the owner isn't banned and the visitor isn't blocked. */
-async function writable(exec: Pick<Exec, "select">, conversationId: string): Promise<boolean> {
+/**
+ * Whether `sender` can write now: messaging is on, the owner isn't banned and the visitor isn't blocked. A visitor also
+ * needs the page to be published and its owner's email verified, as for a first message; the owner can still answer.
+ */
+async function writable(exec: Pick<Exec, "select">, conversationId: string, sender: "visitor" | "owner"): Promise<boolean> {
   const [row] = await exec
     .select({ messaging: profiles.messaging })
     .from(conversations)
     .innerJoin(profiles, eq(profiles.id, conversations.profileId))
     .innerJoin(users, eq(users.id, profiles.ownerId))
-    .where(and(eq(conversations.id, conversationId), eq(users.banned, false), notExists(blockRow)));
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        eq(users.banned, false),
+        notExists(blockRow),
+        ...(sender === "visitor" ? [eq(profiles.isPublished, true), eq(users.emailVerified, true)] : []),
+      ),
+    );
   return !!row && readMessaging(row.messaging).enabled;
 }
 
@@ -154,7 +164,7 @@ async function noteMessage(tx: Exec, id: string, sender: "visitor" | "owner", at
 export async function addMessage(conversationId: string, sender: "visitor" | "owner", body: string): Promise<{ notify: boolean } | null> {
   return db.transaction(async (tx) => {
     const [open] = await tx.select({ id: conversations.id }).from(conversations).where(and(eq(conversations.id, conversationId), notClosed())).for("update");
-    if (!open || !(await writable(tx, conversationId))) return null;
+    if (!open || !(await writable(tx, conversationId, sender))) return null;
     const now = new Date();
     await tx.insert(messages).values({ conversationId, sender, body, createdAt: now });
     return { notify: await noteMessage(tx, conversationId, sender, now) };
@@ -269,10 +279,23 @@ export async function visitorConversation(conversationId: string, browserToken: 
       .innerJoin(profiles, eq(profiles.id, conversations.profileId))
       .where(eq(conversations.id, conversationId)),
     newest(conversationId),
-    writable(db, conversationId),
+    writable(db, conversationId, "visitor"),
     db.select({ id: conversations.id }).from(conversations).where(and(eq(conversations.id, conversationId), notClosed())),
   ]);
   return page ? { ...page, ...list, open: writes && !!notYetClosed } : null;
+}
+
+/**
+ * The page a conversation belongs to, for saving it to a device: no access needed, because only the visitor's emails
+ * carry the conversation's address, and they already name the page. Null for an unconfirmed one.
+ */
+export async function conversationApp(conversationId: string): Promise<{ profileId: string; handle: string } | null> {
+  const [page] = await db
+    .select({ profileId: profiles.id, handle: profiles.handle })
+    .from(conversations)
+    .innerJoin(profiles, eq(profiles.id, conversations.profileId))
+    .where(and(eq(conversations.id, conversationId), eq(conversations.status, "open"), notClosed()));
+  return page ?? null;
 }
 
 /** Keyed with a sub-key of the server secret: a plain hash of six digits could be looked up. Bound to the browser that asked. */
