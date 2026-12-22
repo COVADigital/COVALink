@@ -213,7 +213,7 @@ test("Load works from the keyboard with Enter and Space", async ({ browser, base
 });
 
 test("the player replaces the placeholder with no layout shift", async ({ browser, baseURL }) => {
-  const { context, page, violations } = await visitor(browser, baseURL, { viewport: { width: 1280, height: 900 } });
+  const { context, page, violations } = await visitor(browser, baseURL, { viewport: { width: 1280, height: 1000 } });
   await page.addInitScript(() => {
     const w = window as unknown as { __shifts: number };
     w.__shifts = 0;

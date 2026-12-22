@@ -122,9 +122,12 @@ function logoColor(theme: ThemeConfig): string {
  * is used only as an exact uploaded-media URL, so an external avatar never
  * reaches CSS and the page then shows the overlaid color.
  *
- * Both use the image's still first frame: a wallpaper never moves.
+ * On a wide page `photo` (the large picture of the header) is drawn blurred beside the
+ * column, through `--pp-photo` and the `.pp-root[data-photo]` rules; the same URL rule applies.
+ *
+ * All use the image's still first frame: a wallpaper never moves.
  */
-export function themeToStyle(theme: ThemeConfig, opts: { blurImage?: string } = {}): CSSProperties {
+export function themeToStyle(theme: ThemeConfig, opts: { blurImage?: string; photo?: string } = {}): CSSProperties {
   const { background: bg, button: btn } = theme;
   const image = renderedImage(bg);
   const overlay = `rgb(0 0 0 / ${Number(bg.overlayOpacity.toFixed(4))})`;
@@ -173,6 +176,9 @@ export function themeToStyle(theme: ThemeConfig, opts: { blurImage?: string } = 
     "--pp-bg": background,
     ...(bg.type === "blur" ? { "--pp-blur-overlay": overlay } : {}),
     ...(blurImage ? { "--pp-blur-image": `url("${stillUrl(blurImage)}")` } : {}),
+    ...(isMediaUrl(opts.photo) ? { "--pp-photo": `url("${stillUrl(opts.photo)}")` } : {}),
+    // Only a picture looks different blurred; other backdrops skip the cost.
+    ...(image || (bg.type === "pattern" && bg.pattern) ? { "--pp-backdrop": "blur(40px)" } : {}),
     "--pp-text": theme.text.color,
     "--pp-title": theme.text.title ?? theme.text.color,
     ...(bg.type === "gradient" && bg.animate ? { "--pp-bg-size": bg.noise ? "160px 160px, 200% 200%" : "200% 200%" } : {}),

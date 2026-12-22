@@ -357,6 +357,12 @@
  */
 @layer components {
   .pp-root {
+    /* Its own width, not the window's, decides the wide layout, so the editor preview follows. */
+    container: pp-page / inline-size;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
     min-height: 100%;
     background: var(--pp-bg, #fafafa);
     color: var(--pp-text, #18181b);
@@ -405,9 +411,7 @@
       background-position: 100% 100%;
     }
   }
-  .pp-root[data-blur] {
-    position: relative;
-    isolation: isolate;
+  .pp-root:is([data-blur], [data-photo]) {
     overflow: clip;
   }
   .pp-root[data-blur]::before {
@@ -575,14 +579,66 @@
     height: 5rem;
     object-fit: contain;
   }
-  /* On a page wider than its column the images would end in a hard edge. */
-  @media (min-width: 45rem) {
-    .pp-root[data-mode="public"] .pp-banner {
-      border-radius: 0 0 1.25rem 1.25rem;
-    }
-    .pp-root[data-mode="public"] .pp-header[data-layout="hero"] .pp-avatar {
-      mask-image: linear-gradient(#000 45%, rgb(0 0 0 / 0.15) calc(100% - 2.4em), transparent), linear-gradient(90deg, transparent, #000 18% 82%, transparent);
-      mask-composite: intersect;
+  /*
+   * Wide pages: the page is a rounded column carrying the theme's own background, over a darkened and
+   * blurred copy of it, or of the header's large picture. Below 45rem, and on paper, the page is the background itself.
+   */
+  @media screen {
+    @container pp-page (min-width: 45rem) {
+      .pp-root::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: rgb(0 0 0 / 0.3);
+        backdrop-filter: var(--pp-backdrop, none);
+      }
+      /* As tall as a large window at most, so a long page neither stretches the picture nor blurs its whole length. */
+      .pp-root[data-photo]::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: min(100%, 90rem);
+        z-index: -1;
+        background: var(--pp-photo) center / cover no-repeat;
+        filter: blur(40px);
+        transform: scale(1.2);
+        mask-image: linear-gradient(#000 60%, transparent);
+      }
+      .pp-container {
+        flex-grow: 1;
+        isolation: isolate;
+        margin-top: 2.5rem;
+        overflow: clip;
+        border-radius: 1.5rem 1.5rem 0 0;
+        background: var(--pp-bg, #fafafa);
+        box-shadow: 0 8px 40px rgb(0 0 0 / 0.25);
+      }
+      .pp-root[data-blur] .pp-container::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(var(--pp-blur-overlay), var(--pp-blur-overlay)), var(--pp-blur-image) center / cover no-repeat;
+        filter: blur(40px);
+        transform: scale(1.2);
+      }
+      .pp-root[data-animate] .pp-container {
+        background-size: var(--pp-bg-size);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .pp-root[data-animate] .pp-container {
+          animation: pp-drift 24s ease-in-out infinite alternate;
+        }
+        .pp-root[data-animate]:has(.pp-motion-input:checked) .pp-container {
+          animation-play-state: paused;
+        }
+      }
+      @media (forced-colors: active) {
+        .pp-container {
+          outline: 1px solid CanvasText;
+        }
+      }
     }
   }
   .pp-name {
