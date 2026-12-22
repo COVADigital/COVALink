@@ -3,15 +3,24 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
-import { visitorConversation } from "@/features/messaging/service";
+import { conversationApp, visitorConversation } from "@/features/messaging/service";
 import { messagingStatus } from "@/features/messaging/status";
-import { visitorCookieName, visitorToken } from "@/features/messaging/visitor";
+import { chatIconPath, conversationPage, visitorCookieName, visitorToken } from "@/features/messaging/visitor";
 import { z } from "zod";
 import { CodeGate } from "./code-gate";
 import { VisitorConversation } from "./visitor-conversation";
 
-export const metadata: Metadata = { title: "Your conversation", robots: { index: false, follow: false }, referrer: "no-referrer" };
+const base: Metadata = { title: "Your conversation", robots: { index: false, follow: false }, referrer: "no-referrer" };
+
+/** The head's links for saving the chat to a device: browsers read them only there. */
+export async function generateMetadata({ params }: PageProps<"/auth/messages/[id]">): Promise<Metadata> {
+  await connection();
+  const { id } = await params;
+  const app = z.uuid().safeParse(id).success ? await conversationApp(id) : null;
+  if (!app) return base;
+  const { name } = await conversationPage(app.profileId, app.handle);
+  return { ...base, manifest: `/api/messages/${id}/manifest`, icons: { apple: chatIconPath(app.profileId, 180) }, appleWebApp: { capable: true, title: name } };
+}
 
 export default function ConversationPage({ params }: PageProps<"/auth/messages/[id]">) {
   return (
@@ -34,8 +43,7 @@ async function Conversation({ params }: Pick<PageProps<"/auth/messages/[id]">, "
   if (!z.uuid().safeParse(id).success) notFound();
   const found = await visitorConversation(id, token);
   if (!found) return <CodeGate id={id} />;
-  const live = await getLiveProfileById(found.profileId);
-  const name = (live && (await getPublishedDocument(live))?.header.displayName) || found.handle;
+  const { name, href } = await conversationPage(found.profileId, found.handle);
   const open = found.open && (await messagingStatus()).live;
-  return <VisitorConversation id={id} name={name} href={live ? `/${live.handle}` : null} messages={found.messages} total={found.total} open={open} />;
+  return <VisitorConversation id={id} name={name} href={href} icon={chatIconPath(found.profileId, 192)} messages={found.messages} total={found.total} open={open} />;
 }

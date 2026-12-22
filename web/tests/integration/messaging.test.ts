@@ -15,7 +15,9 @@ vi.mock("@/features/messaging/status", () => ({
 
 import * as inbox from "@/features/messaging/service";
 import { notify } from "@/features/messaging/notify";
-import { handleConversation, handleMessage, handleMessageConfirm, MESSAGE_LIMITS } from "@/features/messaging/visitor";
+import sharp from "sharp";
+import { GET as iconRoute } from "@/app/api/messages/icon/[profile]/route";
+import { appManifest, handleConversation, handleMessage, handleMessageConfirm, MESSAGE_LIMITS } from "@/features/messaging/visitor";
 import { SUBSCRIBE_LIMITS } from "@/features/audience/subscribe";
 import * as svc from "@/features/profiles/service";
 import { bootstrapSuperAdmin } from "@/features/setup/service";
@@ -106,7 +108,7 @@ describe("a first message", () => {
     expect(JSON.stringify(await testSql()`select * from conversations`)).not.toContain(token);
 
     const preview = await confirm(token, "", true);
-    expect(await preview.json()).toEqual({ ok: true, page: `${new URL(TEST_APP_URL).host}/alice`, name: "Mia", message: "Do you ship to Canada?" });
+    expect(await preview.json()).toEqual({ ok: true, page: `${new URL(TEST_APP_URL).host}/alice`, email: VISITOR, name: "Mia", message: "Do you ship to Canada?" });
     expect(await inbox.listConversations(alice, profileId)).toEqual([]);
 
     const res = await confirm(token);
@@ -379,6 +381,23 @@ describe("the emailed code", () => {
     expect((await act(id, { do: "verify", code: codeFrom(sent[1]) }, cookie)).status).toBe(403);
   });
 
+  it("a visitor can't write while the page is unpublished or its owner's email unverified; the owner can still answer", async () => {
+    const { id, cookie } = await start();
+    sent = [];
+    await write({ message: "Second thought" });
+    const pendingToken = tokenFrom(sent[0]);
+    for (const off of [testSql()`update profiles set is_published = false where id = ${profileId}`, testSql()`update users set email_verified = false where id = ${alice}`]) {
+      await off;
+      expect((await act(id, { do: "send", message: "Hi" }, cookie)).status).toBe(409);
+      expect(await inbox.visitorConversation(id, cookie.split("=")[1])).toMatchObject({ open: false });
+      expect((await confirm(pendingToken)).status).toBe(410);
+      expect(await inbox.addMessage(id, "owner", "Still here")).toEqual(expect.objectContaining({ notify: expect.any(Boolean) }));
+      await testSql()`update profiles set is_published = true where id = ${profileId}`;
+      await testSql()`update users set email_verified = true`;
+    }
+    expect((await act(id, { do: "send", message: "Hi" }, cookie)).status).toBe(200);
+  });
+
   it("stops working once the owner blocks the visitor", async () => {
     const { id } = await start();
     sent = [];
@@ -464,5 +483,41 @@ describe("the owner's inbox", () => {
     await inbox.blockVisitor(alice, profileId, id);
     await testSql()`delete from profiles where id = ${profileId}`;
     expect([await count("conversations"), await count("messages"), await count("conversation_access")]).toEqual([0, 0, 0]);
+  });
+});
+
+describe("a conversation saved to a device", () => {
+  const manifest = async (id: string) => {
+    const res = await appManifest(id);
+    return { res, body: res.status === 200 ? ((await res.json()) as { short_name: string; icons: { src: string }[] } & Record<string, unknown>) : null };
+  };
+  const icon = (profile: string, s: string) => iconRoute(new Request(`${TEST_APP_URL}/api/messages/icon/${profile}?s=${s}`), { params: Promise.resolve({ profile }) });
+
+  it("names the page by the conversation's address, as its emails do, and opens straight into it", async () => {
+    const { id } = await start();
+    const mine = await manifest(id);
+    expect(mine.res.headers.get("content-type")).toBe("application/manifest+json");
+    expect(mine.body).toMatchObject({ id: `/auth/messages/${id}`, start_url: `/auth/messages/${id}`, scope: `/auth/messages/${id}`, display: "standalone", name: "Messages with Alice Ames", short_name: "Alice Ames" });
+    expect(mine.body!.icons.map((i) => i.src)).toEqual(["s=192", "s=512", "s=512&m=1"].map((s) => `/api/messages/icon/${profileId}?${s}`));
+    // An unconfirmed message or an unknown address gets a plain name and icon.
+    sent = [];
+    await write({ email: "new@example.com" }, { ip: "198.51.100.7" });
+    const [pending] = (await testSql()`select id from conversations where status = 'pending'`) as { id: string }[];
+    for (const other of [await manifest(pending.id), await manifest(ID(99))]) {
+      expect(other.body).toMatchObject({ name: "Your conversation", short_name: "Messages" });
+      expect(JSON.stringify(other.body)).not.toContain(profileId);
+    }
+    expect((await manifest("not-a-conversation")).res.status).toBe(404);
+  });
+
+  it("has a square icon in the sizes devices ask for, and no other", async () => {
+    for (const [profile, s] of [[profileId, "192"], [profileId, "512"], ["default", "180"]] as const) {
+      const res = await icon(profile, s);
+      expect(res.headers.get("content-type")).toBe("image/png");
+      const { width, height, format } = await sharp(Buffer.from(await res.arrayBuffer())).metadata();
+      expect([format, width, height]).toEqual(["png", Number(s), Number(s)]);
+    }
+    expect((await icon(profileId, "1024")).status).toBe(404);
+    expect((await icon(profileId, "")).status).toBe(404);
   });
 });

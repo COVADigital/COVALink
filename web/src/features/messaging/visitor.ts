@@ -27,6 +27,7 @@ import {
   redeemCode,
   renewAccess,
   storePending,
+  conversationApp,
   visitorSaw,
 } from "./service";
 import { ACCESS_DAYS, messageText, visitorNameField } from "./settings";
@@ -105,7 +106,7 @@ export async function handleMessage(request: Request, deps: Partial<SubscribeDep
       const at = new Date();
       const content = actionEmail({
         heading: "Confirm your message",
-        body: `Someone, hopefully you, wrote a message to the owner of the COVALink page ${pageName(live.handle)}. Open the link to read it once more and send it. The link works for 48 hours.`,
+        body: `Someone, hopefully you, wrote a message to the owner of the COVALink page ${pageName(live.handle)}. Open the link to read it once more and send it. The link works for 48 hours. Once it's sent, you can save the conversation to your phone or computer, to come back to it with one tap.`,
         actionLabel: "Review and send",
         url: tokenLink("/auth/messages/confirm", token),
       });
@@ -137,7 +138,7 @@ export async function handleMessageConfirm(request: Request, deps: Partial<Subsc
     if (!(await consumeAttempt(`message:confirm:${limitKey(ipv6Site(address) ?? address)}`, MESSAGE_LIMITS.windowSeconds, MESSAGE_LIMITS.confirmsPerClient, fixed))) return json(429, { ok: false });
     if (parsed.data.preview) {
       const found = await previewMessage(parsed.data.token);
-      return found ? json(200, { ok: true, page: pageName(found.handle), name: found.name, message: found.body }) : json(410, { ok: false });
+      return found ? json(200, { ok: true, page: pageName(found.handle), email: found.email, name: found.name, message: found.body }) : json(410, { ok: false });
     }
     if (!(await messagingStatus()).live) return json(410, { ok: false });
     const browser = browserToken(request) ?? newToken();
@@ -217,4 +218,38 @@ async function sendCode(id: string, browser: string, deps: Partial<SubscribeDeps
   } catch (err) {
     logger.error({ kind: "message-code", error: scrubMailError(err) }, "Email delivery failed");
   }
+}
+
+/** The name and address of the page a conversation belongs to; the handle when the page isn't published. */
+export async function conversationPage(profileId: string, handle: string): Promise<{ name: string; href: string | null }> {
+  const live = await getLiveProfileById(profileId);
+  return { name: (live && (await getPublishedDocument(live))?.header.displayName) || handle, href: live ? `/${live.handle}` : null };
+}
+
+/** The icon of a saved conversation, in one of ICON_SIZES. */
+export const chatIconPath = (profileId: string | undefined, size: number, maskable = false) =>
+  `/api/messages/icon/${profileId ?? "default"}?s=${size}${maskable ? "&m=1" : ""}`;
+
+/**
+ * `GET /api/messages/{id}/manifest`: how a conversation saved to a device is called, looks and opens. Browsers fetch it
+ * without cookies, so it goes by the address (see conversationApp); an unknown one gets a plain name and icon.
+ */
+export async function appManifest(id: string): Promise<Response> {
+  if (!z.uuid().safeParse(id).success) return new Response("Not found", { status: 404 });
+  const found = await conversationApp(id);
+  const page = found && (await conversationPage(found.profileId, found.handle));
+  const path = `/auth/messages/${id}`;
+  const icon = (size: number, maskable = false) => ({ src: chatIconPath(found?.profileId, size, maskable), sizes: `${size}x${size}`, type: "image/png", purpose: maskable ? "maskable" : "any" });
+  const manifest = {
+    id: path,
+    start_url: path,
+    scope: path,
+    name: page ? `Messages with ${page.name}` : "Your conversation",
+    short_name: page?.name ?? "Messages",
+    display: "standalone",
+    background_color: "#ffffff",
+    theme_color: "#ffffff",
+    icons: [icon(192), icon(512), icon(512, true)],
+  };
+  return new Response(JSON.stringify(manifest), { headers: { "content-type": "application/manifest+json", "cache-control": "private, no-cache" } });
 }

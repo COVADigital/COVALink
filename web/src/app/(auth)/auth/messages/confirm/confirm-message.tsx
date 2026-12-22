@@ -7,7 +7,7 @@ import { useFragmentToken } from "@/components/auth/use-fragment-token";
 import { Button } from "@/components/ui/button";
 import { MESSAGE_CONFIRM_PATH } from "@/features/messaging/settings";
 
-type Preview = { page: string; name: string | null; message: string };
+type Preview = { page: string; email: string; name: string | null; message: string };
 
 const post = (body: object) =>
   fetch(MESSAGE_CONFIRM_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin", cache: "no-store" });
@@ -73,6 +73,9 @@ export function ConfirmMessage() {
             {preview.message}
           </blockquote>
           {preview.name && <p className="text-muted-foreground">Signed: {preview.name}</p>}
+          <p className="text-muted-foreground">
+            From: <span className="[overflow-wrap:anywhere] text-foreground" data-testid="message-from">{preview.email}</span>
+          </p>
         </>
       ) : (
         error !== "load" && (

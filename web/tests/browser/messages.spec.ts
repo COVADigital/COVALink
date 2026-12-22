@@ -163,6 +163,24 @@ test("a visitor writes from the page and sends it from the emailed link; the tex
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(log(page)).toContainText("In blue, please.");
   await expect(composer(page, "Message Mona")).toHaveValue("");
+  // Saving the chat: the manifest names the page; without the browser's own offer, the steps; with it, the offer.
+  const manifest = await page.evaluate(async () => (await fetch(document.querySelector<HTMLLinkElement>("link[rel=manifest]")!.href, { credentials: "include" })).json());
+  expect(manifest).toMatchObject({ short_name: "Mona", start_url: `/auth/messages/${conversation}`, display: "standalone" });
+  await page.getByRole("button", { name: "Save this chat to your device" }).click();
+  const steps = page.getByRole("dialog", { name: "Save this chat to your device" });
+  await expect(steps).toContainText("Install this site as an app");
+  await expect(steps).toContainText("Mona");
+  await expect.poll(() => steps.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192);
+  expect(await page.locator("head link[rel=manifest]").count()).toBe(1);
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.evaluate(() => {
+    const offer = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: async () => void ((window as unknown as { asked: number }).asked = 1) });
+    window.dispatchEvent(offer);
+  });
+  await page.getByRole("button", { name: "Conversation options" }).click();
+  await page.getByRole("menuitem", { name: "Save to your device…" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { asked?: number }).asked)).toBe(1);
+  await expect(page.getByRole("dialog", { name: "Save this chat to your device" })).toHaveCount(0);
   // Back on the page, the pop-up leads to the conversation; the form is still there for another address.
   await page.goto(`${MAIL}/${HANDLE}`);
   await page.getByRole("button", { name: "Message", exact: true }).click();
@@ -220,7 +238,7 @@ test("the visitor opens the answer in another browser with an emailed code, and 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(log(page)).toContainText("Thank you!");
   await page.getByRole("button", { name: "Conversation options" }).click();
-  await page.getByRole("menuitem", { name: "Sign out in this browser" }).click();
+  await page.getByRole("menuitem", { name: "Sign out of this conversation here" }).click();
   await page.waitForURL(`${MAIL}/${HANDLE}`);
   await page.getByRole("button", { name: "Message", exact: true }).click();
   await expect(page.getByLabel("Your message")).toBeVisible();
