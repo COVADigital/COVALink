@@ -1,6 +1,6 @@
 # Email delivery
 
-COVALink can run without an email provider, but email delivery is required for password recovery, for registrations that require email verification, and for the Subscribe block, the Subscribe button and the business card's share-back form, whose sign-ups are confirmed by email. Without email, profile pages, links and analytics work as normal, and the dashboard shows a note wherever a feature needs email. COVALink sends account email through standard SMTP.
+COVALink can run without an email provider, but email delivery is required for password recovery, for registrations that require email verification, and for the Subscribe block, the Subscribe button and the business card's share-back form, whose sign-ups are confirmed by email, and for messages from visitors. Without email, profile pages, links and analytics work as normal, and the dashboard shows a note wherever a feature needs email. COVALink sends account email through standard SMTP.
 
 This guide covers:
 
@@ -21,6 +21,8 @@ It doesn't add useSend, Amazon SES, Redis or another database to the COVALink st
 | Running without email | Supported when `REQUIRE_EMAIL_VERIFICATION=false`; password recovery is then unavailable |
 | Sending through useSend's REST API directly | Not implemented |
 | Subscriber confirmation for the Subscribe block, the Subscribe button and the business card's share-back form (double opt-in) | Supported through SMTP; all are hidden from visitors while email isn't configured, `TRUST_PROXY` is off, or the profile owner's email isn't verified |
+| Messages from visitors: confirming a message, telling each side about new ones, and the code that opens a conversation in another browser | Supported through SMTP; hidden from visitors under the same conditions as sign-ups. Emails to visitors use the page's name as the sender's name, as in "Mona via COVALink", and always the `SMTP_FROM` address |
+| Answering a message by replying to its email | Not implemented: both sides answer through the link in it |
 | Sending newsletters or campaigns to subscribers | Not implemented: owners export confirmed contacts as CSV for their own email tool |
 
 Verifying an email address proves control of the address. It isn't consent to receive marketing email.

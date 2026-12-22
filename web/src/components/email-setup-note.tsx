@@ -6,12 +6,12 @@ import Link from "next/link";
  * decides when (`smtpConfigured()` on the server); this only renders the note,
  * so the editor can show it too. Administrators get a pointer to the fix.
  */
-/** Subscribe sign-ups are limited per visitor, so they need `TRUST_PROXY`; shown while it's off. */
-export function VisitorAddressNote({ admin = false, className = "" }: { admin?: boolean; className?: string }) {
+/** Sign-ups and messages are limited per visitor, so they need `TRUST_PROXY`; shown while it's off. */
+export function VisitorAddressNote({ admin = false, className = "", messages = false }: { admin?: boolean; className?: string; messages?: boolean }) {
   return (
     <p role="note" className={`rounded-cl-md bg-cl-inset p-3 text-sm text-cl-ink-2 ${className}`}>
-      Subscribe needs this server to see each visitor&apos;s own address, so sign-ups can be limited per visitor. Until then, visitors
-      don&apos;t see it.{" "}
+      {messages ? "Messages need" : "Subscribe needs"} this server to see each visitor&apos;s own address, so {messages ? "they" : "sign-ups"} can be limited per
+      visitor. Until then, visitors don&apos;t see {messages ? "them" : "it"}.{" "}
       {admin ? (
         <>
           Set <code>TRUST_PROXY=true</code> after the check in the deployment guide.
@@ -23,11 +23,11 @@ export function VisitorAddressNote({ admin = false, className = "" }: { admin?: 
   );
 }
 
-/** Subscribe sign-ups need the owner's email verified; points to the Account page, which can send the link. */
-export function VerifyToCollectNote({ className = "" }: { className?: string }) {
+/** Sign-ups and messages need the owner's email verified; points to the Account page, which can send the link. */
+export function VerifyToCollectNote({ className = "", messages = false }: { className?: string; messages?: boolean }) {
   return (
     <p role="note" className={`rounded-cl-md bg-cl-inset p-3 text-sm text-cl-ink-2 ${className}`}>
-      Verify your email address to collect sign-ups. Until then, visitors don&apos;t see Subscribe on your page.{" "}
+      Verify your email address to {messages ? "receive messages" : "collect sign-ups"}. Until then, visitors don&apos;t see {messages ? "Message" : "Subscribe"} on your page.{" "}
       <Link href="/dashboard/account" className="font-medium text-cl-ink underline underline-offset-2">
         Verify on the Account page
       </Link>
@@ -42,8 +42,9 @@ export function EmailSetupNote({ admin = false, className = "" }: { admin?: bool
       <div className="grid gap-1">
         <p className="font-medium">Email isn&apos;t set up on this server</p>
         <p className="text-cl-ink-2">
-          Features that send email won&apos;t work until it&apos;s configured: confirming subscribers, password reset and email
-          verification. Your profile pages, links and analytics keep working as normal.{" "}
+          Features that send email won&apos;t work until it&apos;s configured: confirming subscribers, messages, password reset and email
+          verification. Until then, visitors don&apos;t see Subscribe or Message on your pages. Your profile pages, links and analytics keep
+          working as normal.{" "}
           {admin ? (
             <>
               Set the <code>SMTP_*</code> environment variables; <Link href="/admin" className="underline underline-offset-2">the Overview</Link>{" "}

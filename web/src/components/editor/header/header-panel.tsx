@@ -1,9 +1,10 @@
 "use client";
 
 import { ChevronDown, ImageIcon, Info, Pencil, Plus, Type } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import type { AppearanceList } from "@/components/editor/appearance-editor";
-import { SubscribeNotes, type BlockEditorProps } from "@/components/editor/block-editors";
+import { AudienceContext, SubscribeNotes, type BlockEditorProps } from "@/components/editor/block-editors";
 import { ImageDialog, type HeaderFields } from "@/components/editor/content/profile-summary";
 import { EditorDialog, PILL_INK, PILL_LINE } from "@/components/editor/content/ui";
 import { ChoiceGroup, PANEL_ROW } from "@/components/editor/design/choice-tiles";
@@ -154,6 +155,7 @@ export function HeaderPanel({
   onSubscribeButton: (on: boolean) => void;
 }) {
   const { theme } = list;
+  const { messagesAllowed, messages, messagesHref } = useContext(AudienceContext);
   const [open, setOpen] = useState<"image" | "banner" | "logo" | "font" | null>(null);
   // The look offered after Hero is chosen, with a background taken from the photo.
   const [match, setMatch] = useState<ThemeInput | null>(null);
@@ -360,6 +362,14 @@ export function HeaderPanel({
         onChange={onSubscribeButton}
       />
       {subscribeButton && <SubscribeNotes />}
+      {messagesAllowed && (
+        <p className="text-xs text-cl-ink-2">
+          {messages?.button ? "Your page also has a Message button." : "Your page can have a Message button too."}{" "}
+          <Link href={messagesHref} className="font-medium text-cl-ink underline underline-offset-2">
+            Configure messages
+          </Link>
+        </p>
+      )}
 
       {open === "image" && (
         <ImageDialog

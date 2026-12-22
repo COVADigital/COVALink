@@ -9,6 +9,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getBlockClicks } from "@/features/analytics/service";
 import { subscribeStatus } from "@/features/audience/status";
+import { introOf, readMessaging } from "@/features/messaging/settings";
+import { messagingStatus } from "@/features/messaging/status";
+import { menuUnread, totalUnread } from "@/features/messaging/unread";
 import { stillUrl } from "@/features/media/layout.mjs";
 import { listMedia } from "@/features/media/service";
 import { getActiveProfile } from "@/features/profiles/active";
@@ -66,8 +69,9 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
   // As in the dashboard header: the profile being edited is shown as active and remembered.
   const { active, all, sync } = await getActiveProfile(user.id, profile.id);
   const admin = can(user.role, "admin.access");
-  const links = workspaceLinks(admin, active?.id ?? null);
-  const { emailReady, visitorsKnown, subscribeEnabled } = await subscribeStatus();
+  const [{ emailReady, visitorsKnown, subscribeEnabled }, { allowed: messagesAllowed }, unread] = await Promise.all([subscribeStatus(), messagingStatus(), menuUnread(user.id)]);
+  const links = workspaceLinks(admin, active?.id ?? null, totalUnread(unread));
+  const messaging = readMessaging(profile.messaging);
   // The editor builds its own shell (its top bar holds Save/Publish); other pages use AppShell.
   return (
     <div className="editor-scope flex min-h-dvh flex-1">
@@ -111,7 +115,16 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
             </p>
           )
         }
-        audience={{ emailReady, visitorsKnown, subscribeEnabled, admin, ownerVerified: user.emailVerified }}
+        audience={{
+          emailReady,
+          visitorsKnown,
+          subscribeEnabled,
+          admin,
+          ownerVerified: user.emailVerified,
+          messagesAllowed,
+          messages: messaging.enabled ? introOf(messaging) : null,
+          messagesHref: `/dashboard/profiles/${profile.id}/messages/configure`,
+        }}
         manage={
           <>
             <ProfileSettingsForm profileId={profile.id} handle={profile.handle} label={profile.label} />

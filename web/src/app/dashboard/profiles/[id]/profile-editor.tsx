@@ -5,7 +5,7 @@ import { ChartLine, CircleAlert, CircleCheck, Dot, Eye, LayoutList, LoaderCircle
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { createContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { createContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition, type ContextType, type ReactNode } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { z } from "zod";
 import { FormField } from "@/components/auth/form-field";
@@ -216,7 +216,7 @@ export function ProfileEditor({
   /** Address, name and deletion forms, shown at the end of the Profile section. */
   manage: ReactNode;
   /** Whether the Subscribe block can work here (email, the operator setting) and who is asking. */
-  audience: { emailReady: boolean; visitorsKnown: boolean; subscribeEnabled: boolean; admin: boolean; ownerVerified: boolean };
+  audience: ContextType<typeof AudienceContext>;
   /** The section to open first. */
   start?: string;
 }) {
@@ -1000,6 +1000,7 @@ export function ProfileEditor({
                   document={page}
                   verified={profile.verified}
                   mode="preview"
+                  messages={(audience.messagesAllowed && audience.messages) || undefined}
                   share={share}
                   now={now}
                   visitor={visitor ?? undefined}

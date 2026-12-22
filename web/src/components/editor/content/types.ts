@@ -7,6 +7,7 @@ import {
   Link2,
   Mail,
   MailPlus,
+  MessageCircle,
   Minus,
   MoveVertical,
   Music,
@@ -49,6 +50,7 @@ export const TYPE_ICONS: Record<EditableBlockType, LucideIcon> = {
   video: Video,
   music: Music,
   subscribe: MailPlus,
+  message: MessageCircle,
 };
 
 export const clickText = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "click" : "clicks"}`;

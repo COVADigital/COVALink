@@ -21,6 +21,7 @@ import { Carousel } from "./carousel";
 import { EmbedPlayer } from "./embed-player";
 import { LINK_ICON_COMPONENTS } from "./link-icons";
 import { LockedLink } from "./locked-link";
+import { MessageButton, type MessagePlace } from "./message-button";
 import { ShareMenu } from "./page-share";
 import { Picture } from "./picture";
 import { SocialMark } from "./social-mark";
@@ -63,6 +64,8 @@ export interface RenderContext {
    * The preview always shows them, inert.
    */
   subscribeLive?: boolean;
+  /** What Message blocks open. Without it visitors don't get them; the preview shows a button that does nothing. */
+  message?: MessagePlace;
   /** Who is looking, for link rules. Without it (the preview, until "View as" sets one) no rule applies. */
   visitor?: Visitor;
   /** The time schedules are checked against. The public page passes the request's time. */
@@ -346,6 +349,18 @@ const SubscribeRenderer = ({ block, config, ctx }: BlockRendererProps<"subscribe
   />
 );
 
+const MessageRenderer = ({ block, config, ctx }: BlockRendererProps<"message">) => (
+  <WithShare blockId={block.id} name={config.title} ctx={ctx}>
+    {ctx.message ? (
+      <MessageButton place={ctx.message} blockId={block.id} label={config.title} className="pp-btn" />
+    ) : (
+      <button type="button" className="pp-btn" disabled>
+        {config.title}
+      </button>
+    )}
+  </WithShare>
+);
+
 /** A collection's title and links. `ProfileBlocks` passes the links; an empty collection isn't shown to visitors. */
 const CollectionRenderer = ({ block, config, ctx, links = [] }: BlockRendererProps<"collection"> & { links?: readonly ViewBlock[] }) => {
   if (links.length === 0) {
@@ -390,6 +405,7 @@ export const BLOCK_RENDERERS: RendererMap = {
   video: VideoRenderer,
   music: MusicRenderer,
   subscribe: SubscribeRenderer,
+  message: MessageRenderer,
   collection: CollectionRenderer,
 };
 
@@ -416,7 +432,7 @@ function BlockContent({ block, ctx, ...rest }: { block: ViewBlock; ctx: RenderCo
  * (`isPublicNow`) and not hidden from them by a rule. The preview also keeps
  * visible unfinished blocks, as placeholders.
  */
-export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext, "mode" | "now" | "visitor" | "subscribeLive">): ViewBlock[] {
+export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext, "mode" | "now" | "visitor" | "subscribeLive" | "message">): ViewBlock[] {
   const complete = blocks.filter((b): b is Block => !isIncomplete(b));
   return blocks.filter((b) => {
     if (isIncomplete(b)) {
@@ -425,6 +441,7 @@ export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext,
     }
     if (!isPublicNow(b, complete, ctx.now)) return false;
     if (b.type === "subscribe") return ctx.mode === "preview" || Boolean(ctx.subscribeLive);
+    if (b.type === "message") return ctx.mode === "preview" || Boolean(ctx.message);
     return b.type !== "link" || !ctx.visitor || matchingRule(b.config.rules, ctx.visitor)?.rule.then !== "hide";
   });
 }

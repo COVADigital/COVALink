@@ -478,6 +478,17 @@ const subscribeBlock = define({
   defaults: () => ({ title: "Join my list", description: "", buttonLabel: "Subscribe" }),
 });
 
+/** A button that opens the page's message form (features/messaging). Shown to visitors only while messaging works. */
+const messageBlock = define({
+  type: "message",
+  version: 1,
+  label: "Message",
+  description: "Lets visitors message you from your page.",
+  category: "contact",
+  schema: z.object({ title: plainText(80, "Add a button label") }).strict(),
+  defaults: () => ({ title: "Message" }),
+});
+
 export const BLOCK_DEFINITIONS = {
   link: linkBlock,
   heading: headingBlock,
@@ -492,6 +503,7 @@ export const BLOCK_DEFINITIONS = {
   phone: phoneBlock,
   contact: contactBlock,
   subscribe: subscribeBlock,
+  message: messageBlock,
   collection: collectionBlock,
 } as const;
 
@@ -524,6 +536,7 @@ export const EDITABLE_BLOCK_TYPES = [
   "video",
   "music",
   "subscribe",
+  "message",
   "collection",
 ] as const satisfies readonly BlockType[];
 export type EditableBlockType = (typeof EDITABLE_BLOCK_TYPES)[number];
@@ -543,6 +556,7 @@ export const RENDERABLE_BLOCK_TYPES = [
   "video",
   "music",
   "subscribe",
+  "message",
   "collection",
 ] as const satisfies readonly BlockType[];
 export type RenderableBlockType = (typeof RENDERABLE_BLOCK_TYPES)[number];
@@ -576,5 +590,6 @@ export const BLOCK_INPUT_SCHEMAS = {
   video: videoBlock.schema,
   music: musicBlock.schema,
   subscribe: subscribeBlock.schema,
+  message: messageBlock.schema,
   collection: collectionBlock.schema,
 } satisfies Record<EditableBlockType, z.ZodType>;

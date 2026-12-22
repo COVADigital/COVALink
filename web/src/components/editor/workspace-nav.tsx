@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartLine, House, IdCard, LayoutGrid, Link2, LogOut, Menu, Monitor, Moon, Newspaper, Shield, Sun, User, Users, X, type LucideIcon } from "lucide-react";
+import { ChartLine, House, IdCard, LayoutGrid, Link2, LogOut, Menu, Monitor, Moon, Newspaper, Send, Shield, Sun, User, Users, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useState, useTransition, type ReactElement, type ReactNode } from "react";
@@ -29,7 +29,18 @@ export type { WorkspaceLink };
  * sign-out.
  */
 
-export const WORKSPACE_ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { home: House, profiles: LayoutGrid, analytics: ChartLine, audience: Users, card: IdCard, mediaKit: Newspaper, shortLinks: Link2, account: User, admin: Shield };
+export const WORKSPACE_ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { home: House, profiles: LayoutGrid, analytics: ChartLine, audience: Users, messages: Send, card: IdCard, mediaKit: Newspaper, shortLinks: Link2, account: User, admin: Shield };
+
+/** A dot, read out as a count, on a menu entry with something new. */
+export function UnreadDot({ count = 0 }: { count?: number }) {
+  if (count < 1) return null;
+  return (
+    <>
+      <span aria-hidden="true" className="ml-auto size-2 shrink-0 rounded-full bg-cl-accent" />
+      <span className="sr-only">, {count} unread</span>
+    </>
+  );
+}
 
 export function Mark() {
   return (
@@ -114,6 +125,7 @@ export function WorkspaceDrawer({ links, current }: { links: WorkspaceLink[]; cu
                 >
                   <Icon aria-hidden="true" />
                   {l.label}
+                  <UnreadDot count={l.unread} />
                 </Link>
               );
             })}
@@ -190,6 +202,7 @@ export function WorkspaceMenu({
                   <Link href={l.href}>
                     <Icon aria-hidden="true" />
                     {l.label}
+                    <UnreadDot count={l.unread} />
                   </Link>
                 </DropdownMenuItem>
               );

@@ -621,7 +621,7 @@
     color: var(--pp-muted, #52525b);
   }
 
-  /* Blocks: link, heading, text, divider, social, email, phone, contact, spacer, image, video, music, subscribe and collection. */
+  /* Blocks: link, heading, text, divider, social, email, phone, contact, spacer, image, video, music, subscribe, message and collection. */
   .pp-blocks {
     display: flex;
     flex-direction: column;
@@ -1340,6 +1340,53 @@
     width: 1px;
     height: 1px;
     overflow: hidden;
+  }
+  /* The message form's welcome message and questions, as the owner's side of a chat. */
+  .pp-chat {
+    display: flex;
+    align-items: end;
+    gap: 0.5rem;
+  }
+  .pp-chat > img {
+    width: 2rem;
+    height: 2rem;
+    flex: none;
+    border-radius: 999px;
+    object-fit: cover;
+  }
+  .pp-chat > div {
+    display: grid;
+    gap: 0.35rem;
+    justify-items: start;
+    min-width: 0;
+  }
+  .pp-chat-bubble {
+    max-width: 100%;
+    margin: 0;
+    padding: 0.7rem 1rem;
+    border-radius: 1.1rem;
+    background: #f4f4f5;
+    color: #18181b;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    text-align: left;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .pp-chat-bubble > summary {
+    min-height: 1.5rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .pp-chat-bubble > p {
+    margin: 0.4rem 0 0;
+  }
+  .pp-chat-other > summary {
+    min-height: 2.75rem;
+    padding: 0.75rem 0;
+    font-size: 0.875rem;
+    text-align: center;
+    cursor: pointer;
   }
   /* Business card welcome: for visitors who scanned the card; a framed panel in the page colors. */
   .pp-card-welcome {

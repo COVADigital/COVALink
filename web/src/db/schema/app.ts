@@ -56,6 +56,8 @@ export const profiles = pgTable(
     card: jsonb("card"),
     // Media kit settings (`mediaKitSchema` in features/media-kit/kit.ts); null until first saved. Not part of the page.
     mediaKit: jsonb("media_kit"),
+    // Messaging settings (`messagingSchema` in features/messaging/settings.ts); null until first saved. Not part of the page.
+    messaging: jsonb("messaging"),
     createdAt,
     updatedAt,
   },
@@ -353,4 +355,101 @@ export const audienceContacts = pgTable(
     ),
     check("audience_contacts_token_format", sql`${t.removeTokenHash} ~ '^[0-9a-f]{64}$' and (${t.confirmTokenHash} is null or ${t.confirmTokenHash} ~ '^[0-9a-f]{64}$')`),
   ],
+);
+
+/**
+ * A visitor's conversation with a profile's owner. It starts `pending`, holding one message, until the visitor
+ * confirms it through the emailed link (48 hours from `created_at`); the owner sees only `open` ones. Closed to both
+ * sides 90 days after `last_message_at` and deleted 12 months after it (features/messaging/service.ts).
+ */
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    profileId: uuid("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    // The address without its aliases (`recipientKey`), which blocking matches.
+    emailKey: text("email_key").notNull(),
+    name: text("name"),
+    status: text("status", { enum: ["pending", "open"] }).notNull(),
+    confirmTokenHash: text("confirm_token_hash").unique(),
+    starred: boolean("starred").notNull().default(false),
+    ownerUnread: boolean("owner_unread").notNull().default(false),
+    // An email about new messages went out and that side hasn't opened the conversation since.
+    ownerNotified: boolean("owner_notified").notNull().default(false),
+    visitorNotified: boolean("visitor_notified").notNull().default(false),
+    createdAt,
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("conversations_profile_last_idx").on(t.profileId, t.lastMessageAt),
+    // One unconfirmed message per address and page.
+    uniqueIndex("conversations_pending_idx").on(t.profileId, t.email).where(sql`${t.status} = 'pending'`),
+    // The unread count shown on every dashboard page.
+    index("conversations_unread_idx").on(t.profileId).where(sql`${t.ownerUnread}`),
+    // For the sweep of expired conversations across all profiles.
+    index("conversations_last_message_idx").on(t.lastMessageAt),
+    check("conversations_status_valid", sql`(${t.status} = 'pending' and ${t.confirmTokenHash} is not null) or (${t.status} = 'open' and ${t.confirmTokenHash} is null)`),
+    check("conversations_token_format", sql`${t.confirmTokenHash} is null or ${t.confirmTokenHash} ~ '^[0-9a-f]{64}$'`),
+    check("conversations_email_format", sql`char_length(${t.email}) <= 254 and ${t.email} = lower(${t.email})`),
+    check("conversations_name_length", sql`${t.name} is null or char_length(${t.name}) between 1 and 100`),
+  ],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    sender: text("sender", { enum: ["visitor", "owner"] }).notNull(),
+    // Plain text, never rendered as anything else.
+    body: text("body").notNull(),
+    createdAt,
+  },
+  (t) => [
+    index("messages_conversation_idx").on(t.conversationId, t.createdAt),
+    check("messages_sender_valid", sql`${t.sender} in ('visitor', 'owner')`),
+    check("messages_body_length", sql`char_length(${t.body}) between 1 and 2000`),
+  ],
+);
+
+/**
+ * Browsers a visitor opened a conversation in. With `code_hash` set the browser is still waiting for the emailed code
+ * and has no access. Only hashes of the browser's cookie and of the code are stored.
+ */
+export const conversationAccess = pgTable(
+  "conversation_access",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    codeHash: text("code_hash"),
+    tries: integer("tries").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversationId, t.tokenHash] }),
+    index("conversation_access_expires_idx").on(t.expiresAt),
+    check("conversation_access_hash_format", sql`${t.tokenHash} ~ '^[0-9a-f]{64}$' and (${t.codeHash} is null or ${t.codeHash} ~ '^[0-9a-f]{64}$')`),
+  ],
+);
+
+/** Visitors a profile's owner blocked from messaging that profile. */
+export const blockedVisitors = pgTable(
+  "blocked_visitors",
+  {
+    profileId: uuid("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    emailKey: text("email_key").notNull(),
+    // As the visitor typed it, for the owner's list.
+    email: text("email").notNull(),
+    createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.emailKey] })],
 );

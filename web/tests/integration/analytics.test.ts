@@ -602,6 +602,21 @@ describe("analytics:purge", () => {
     expect(first.out + first.err).not.toMatch(/[0-9a-f]{64}|aaaa|alice|postgres(ql)?:\/\//i);
   });
 
+  it("deletes conversations a year after their last message and messages unconfirmed for 48 hours", async () => {
+    const hash = "a".repeat(64);
+    await testSql()`
+      insert into conversations (profile_id, email, email_key, status, confirm_token_hash, created_at, last_message_at) values
+        (${profileId}, 'old@example.com', 'old@example.com', 'open', null, now() - interval '400 days', now() - interval '366 days'),
+        (${profileId}, 'kept@example.com', 'kept@example.com', 'open', null, now() - interval '400 days', now() - interval '364 days'),
+        (${profileId}, 'late@example.com', 'late@example.com', 'pending', ${hash}, now() - interval '49 hours', now() - interval '49 hours'),
+        (${profileId}, 'new@example.com', 'new@example.com', 'pending', ${"b".repeat(64)}, now(), now())`;
+    expect((await purge(["--dry-run"])).out).toMatch(/would delete 2 old conversations/);
+    const run = await purge();
+    expect(run.out).toMatch(/deleted 2 old conversations/);
+    expect(run.out).not.toContain("@");
+    expect((await testSql()`select email from conversations order by 1`).map((r) => r.email)).toEqual(["kept@example.com", "new@example.com"]);
+  });
+
   it("two concurrent purges together delete each row once", async () => {
     await seed();
     const [a, b] = await Promise.all([purge(), purge()]);

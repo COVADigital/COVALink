@@ -471,7 +471,7 @@ describe("CSP split", () => {
       expect(rules(p), p).toBe(1);
     }
     for (const f of ["qr", "card/download", "audience/export"]) expect(rules(`/dashboard/profiles/${ID(1)}/${f}`), f).toBe(1); // The download rule only.
-    for (const p of ["/auth/subscribe/confirm", "/auth/subscribe/remove", `/dashboard/profiles/${ID(1)}/audience`]) expect(rules(p), p).toBe(1);
+    for (const p of ["/auth/subscribe/confirm", "/auth/subscribe/remove", "/auth/messages/confirm", `/auth/messages/${ID(1)}`, `/dashboard/profiles/${ID(1)}/messages`, `/dashboard/profiles/${ID(1)}/audience`]) expect(rules(p), p).toBe(1);
   });
 
   it("requires every generated frameSrc to match a source", () => {

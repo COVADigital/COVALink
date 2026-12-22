@@ -15,7 +15,8 @@ export function TabBar({ links, current }: { links: WorkspaceLink[]; current?: W
     <nav aria-label="Main" data-tab-bar className="sticky bottom-0 z-30 mt-auto border-t border-cl-line bg-cl-surface pb-[env(safe-area-inset-bottom)] ed-lg:hidden">
       <ul className="mx-auto grid max-w-2xl grid-cols-5 px-1">
         {links
-          .filter((l) => !l.group)
+          // Four fit beside More; phones open Messages from the top of the page.
+          .filter((l) => !l.group && l.icon !== "messages")
           .map((l) => {
             const Icon = WORKSPACE_ICONS[l.icon];
             return (

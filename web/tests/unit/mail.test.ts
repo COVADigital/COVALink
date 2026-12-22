@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { mailRefused } from "@/lib/mail";
+import { mailRefused, senderAddress } from "@/lib/mail";
+
+describe("senderAddress", () => {
+  it("keeps only the address, so another sender name can be put before it", () => {
+    for (const from of ["COVALink <no-reply@example.com>", '"Links, Inc." <no-reply@example.com>', "no-reply@example.com", " <no-reply@example.com> "]) expect(senderAddress(from), from).toBe("no-reply@example.com");
+  });
+});
 
 describe("mailRefused", () => {
   it("counts only failures where the server certainly didn't take the message", () => {

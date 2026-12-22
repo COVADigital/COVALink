@@ -3,15 +3,17 @@
 import { Share } from "lucide-react";
 import { useState } from "react";
 import { consentText } from "@/features/audience/consent";
+import { MessageButton, type MessagePlace } from "./message-button";
 import { PageDialog, ShareDialog, type Shared } from "./page-share";
 import { SubscribeForm } from "./subscribe-form";
 
-/** The buttons at the top right of the page: Subscribe (when the owner turned it on) and Share. */
-export function TopBar({ page, subscribe, profileId, dark }: { page: Shared; subscribe: boolean; profileId: string; /** The page's text is light, so the buttons are dark. */ dark: boolean }) {
+/** The buttons at the top right of the page: Message and Subscribe (when the owner turned them on) and Share. */
+export function TopBar({ page, message, subscribe, profileId, dark }: { page: Shared; message?: MessagePlace; subscribe: boolean; profileId: string; /** The page's text is light, so the buttons are dark. */ dark: boolean }) {
   const [open, setOpen] = useState<"subscribe" | "share" | null>(null);
   const close = () => setOpen(null);
   return (
     <div className="pp-bar" data-dark={dark ? "" : undefined}>
+      {message && <MessageButton place={message} label="Message" />}
       {subscribe && (
         <button type="button" aria-haspopup="dialog" onClick={() => setOpen("subscribe")}>
           Subscribe
