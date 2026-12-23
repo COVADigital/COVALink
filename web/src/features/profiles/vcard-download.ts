@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { buildVCard, vcardFileNames } from "@/features/blocks/vcard";
 import { isPublicNow } from "@/features/blocks/visibility";
+import { recordClick } from "@/features/analytics/click";
 import { getCard } from "@/features/cards/service";
 import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import { vcardResponseHeaders } from "@/lib/security/headers";
@@ -11,8 +12,9 @@ import { vcardResponseHeaders } from "@/lib/security/headers";
  * visible contact block in a live profile's *current* published document.
  * Draft-only, hidden, unpublished, banned-owner, unknown, malformed,
  * other-profile, other-type and invalid cases are all the same plain 404.
- * Nothing is recorded (contact downloads aren't counted), and no cookie is
- * set. HEAD returns the GET status and headers without a body.
+ * A GET that sends the card counts as one click on its block (`recordClick`);
+ * HEAD never does, and no cookie is set. HEAD returns the GET status and
+ * headers without a body. The business card's vCard isn't counted.
  */
 
 const uuid = z.uuid();
@@ -54,6 +56,7 @@ export async function handleVcard(request: Request, profileId: string, blockId: 
   if (!published || !block || block.type !== "contact" || !isPublicNow(block, published.blocks, Date.now())) return notFound(request);
   const card = buildVCard(block.config);
   if (!card) return notFound(request);
+  if (request.method === "GET") await recordClick(request, live, block.id);
   return respond(request, 200, card, vcardResponseHeaders(vcardFileNames(block.config)));
 }
 

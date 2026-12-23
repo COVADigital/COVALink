@@ -132,10 +132,10 @@ test.describe("mobile viewport", () => {
     await signIn(page, MEMBER.email, MEMBER.password);
     await expect(page).toHaveURL(/\/dashboard$/);
     expect(await noOverflow()).toBe(true);
-    // Below 75rem the main pages are in a tab bar, with every destination and sign-out under More.
+    // Below 75rem the main pages are in a tab bar, with every other destination and sign-out on the More page.
     const tabs = page.getByRole("navigation", { name: "Main" });
     await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    await expect(tabs.getByRole("button", { name: "Workspace menu" })).toBeInViewport();
+    await expect(tabs.getByRole("link", { name: "More" })).toBeInViewport();
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(page.getByTestId("user-email")).toContainText(MEMBER.email);
   });

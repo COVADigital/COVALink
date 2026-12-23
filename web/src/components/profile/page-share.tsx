@@ -2,6 +2,7 @@
 
 import { Check, EllipsisVertical, Link2, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { sendPress, type Press } from "./press";
 import { SHARE_TARGETS, useCopy } from "./share-targets";
 import { SocialMark } from "./social-mark";
 
@@ -85,12 +86,16 @@ export function ShareDialog({ title, item, onClose }: { title: string; item: Sha
   );
 }
 
-/** The three dots on a link. */
-export function ShareMenu({ item }: { item: Shared }) {
+/** The three dots on a link. `press` (public page only) counts each time a visitor opens it. */
+export function ShareMenu({ item, press }: { item: Shared; press?: Omit<Press, "target"> }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="pp-link-share" aria-label={`Share ${item.name}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button type="button" className="pp-link-share" aria-label={`Share ${item.name}`} aria-haspopup="dialog" onClick={() => {
+          if (press) sendPress({ ...press, target: "share" });
+          setOpen(true);
+        }}
+      >
         <EllipsisVertical aria-hidden="true" />
       </button>
       {open && <ShareDialog title="Share link" item={item} onClose={() => setOpen(false)} />}

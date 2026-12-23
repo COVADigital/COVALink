@@ -12,7 +12,7 @@ import { assertExternalAvatar, assertMediaReferences, lockImageSizes, type Refer
 import { contrastFieldErrors, themeContrastIssues } from "@/features/themes/contrast";
 import { draftThemeSchema, themeInputSchema } from "@/features/themes/schema";
 import { assessStoredTheme, canonicalTheme, DEFAULT_THEME, presetTheme, type StoredTheme } from "@/features/themes/theme";
-import { createDefaultDocument, profileDocumentSchema, readDocument, type ProfileDocument } from "./document";
+import { createDefaultDocument, profileDocumentSchema, readDocument, type ProfileDocument, type ShopSettings } from "./document";
 import { handleSchema } from "./handle";
 import {
   draftPatchSchema,
@@ -237,12 +237,13 @@ function readIncomplete(storedDraft: unknown): IncompleteDraft | null {
  * draft is unfinished, those are the kept ones, not the last valid ones, so
  * an unfinished part is never dropped or published by leaving it out.
  */
-function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; followers?: Followers | null; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
+function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; shop?: ShopSettings; followers?: Followers | null; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
   if (!kept) return patch;
   return {
     ...patch,
     showBranding: patch.showBranding ?? kept.showBranding,
     subscribeButton: patch.subscribeButton ?? kept.subscribeButton,
+    shop: patch.shop ?? kept.shop,
     followers: patch.followers === undefined ? kept.followers : patch.followers,
     blocks: patch.blocks ?? kept.blocks,
     theme: patch.theme ?? (patch.replaceTheme === undefined ? kept.theme : undefined),
@@ -286,6 +287,7 @@ async function keepIncomplete(
     seo: patch.seo,
     ...(patch.showBranding !== undefined ? { showBranding: patch.showBranding } : {}),
     ...(patch.subscribeButton !== undefined ? { subscribeButton: patch.subscribeButton } : {}),
+    ...(patch.shop !== undefined ? { shop: patch.shop } : {}),
     ...(patch.followers !== undefined ? { followers: patch.followers } : {}),
     ...(blocks ? { blocks: blocks.draft } : {}),
     ...(theme ? { theme } : {}),
@@ -308,7 +310,7 @@ async function keepIncomplete(
  * `doc` is the validated, parsed view (returned to the editor); `write` is
  * what gets stored: the stored JSON with only the parts the client changed
  * replaced. Stored blocks the client didn't edit, the theme when the client
- * didn't send one, settings other than SEO, the branding flag and the follower total, and unrelated fields are kept
+ * didn't send one, settings other than SEO, the branding flag, the shop settings and the follower total, and unrelated fields are kept
  * exactly as stored. Parsing is a canonical view that can strip unknown keys,
  * so it never stands in for stored data. `theme` classifies
  * the theme being written.
@@ -399,6 +401,7 @@ function mergePatch(storedDraft: unknown, storedPublished: unknown, patch: Draft
   const changed = {
     ...(patch.showBranding === undefined ? {} : { showBranding: patch.showBranding }),
     ...(patch.subscribeButton === undefined ? {} : { subscribeButton: patch.subscribeButton }),
+    ...(patch.shop === undefined ? {} : { shop: patch.shop }),
     ...(patch.followers === undefined ? {} : { followers: patch.followers ?? undefined }),
   };
   const merged = { ...raw, header: patch.header, settings: { ...settings, seo: patch.seo, ...changed }, blocks, theme };
@@ -458,11 +461,13 @@ function touchedMedia(patch: DraftPatch): ReferenceScope {
   };
 }
 
-/** The `src` of every image block a patch submits (stamped from the locked rows). */
+/** The `src` of every image block, and every product photo, a patch submits (checked against the locked rows). */
 function imageSources(patch: { blocks?: unknown[] } | undefined): string[] {
   return (patch?.blocks ?? []).flatMap((entry) => {
-    const e = entry as { type?: unknown; config?: { src?: unknown } } | null;
-    return e && e.type === "image" && typeof e.config?.src === "string" ? [e.config.src] : [];
+    const e = entry as { type?: unknown; config?: { src?: unknown; photos?: unknown } } | null;
+    if (e?.type === "image" && typeof e.config?.src === "string") return [e.config.src];
+    if (e?.type !== "product" || !Array.isArray(e.config?.photos)) return [];
+    return e.config.photos.flatMap((p: { src?: unknown } | null) => (typeof p?.src === "string" ? [p.src] : []));
   });
 }
 
@@ -520,7 +525,7 @@ export async function publishProfile(ownerId: string, profileId: string, input: 
     const patch = sent
       ? withKept(sent, kept)
       : kept
-        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
+        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, shop: kept.shop, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
         : undefined;
     if (patch) assertExternalAvatar(patch.header.avatarUrl);
     const merged = patch

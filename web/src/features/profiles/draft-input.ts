@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COLLECTION_LAYOUTS } from "@/features/blocks/definitions";
 import { draftBlockSchema, MAX_BLOCKS, type BlockInput } from "@/features/blocks/input";
 import { draftThemeSchema, PRESET_IDS, type ThemeInput } from "@/features/themes/schema";
 import { optionalImageSrcSchema } from "@/lib/validation/media";
@@ -6,7 +7,7 @@ import { followersInputSchema, followersSchema } from "./followers";
 
 /**
  * The only profile-content fields a client may change: the header, SEO
- * settings, the footer branding and Subscribe button flags, the follower total, the block list and the theme. `.strict()` rejects any
+ * settings, the footer branding, Subscribe button and shop settings, the follower total, the block list and the theme. `.strict()` rejects any
  * other key, so unrelated settings can't be written through this contract;
  * the server merges the patch into the stored draft. `blocks` is
  * checked by `resolveBlockList` against the stored blocks. `theme` is
@@ -41,6 +42,13 @@ export const seoFieldsSchema = z
   })
   .strict();
 
+/** The shop switches as a client sends them: all three together, or the stored ones are kept. */
+export const shopInputSchema = z.strictObject({
+  published: z.boolean(),
+  layout: z.enum(COLLECTION_LAYOUTS),
+  onHome: z.boolean(),
+});
+
 export const draftPatchSchema = z
   .object({
     header: headerFieldsSchema,
@@ -48,6 +56,7 @@ export const draftPatchSchema = z
     // The only page settings besides SEO a client may write; omitted keeps the stored one.
     showBranding: z.boolean().optional(),
     subscribeButton: z.boolean().optional(),
+    shop: shopInputSchema.optional(),
     // `null` removes the total.
     followers: followersInputSchema.nullable().optional(),
     blocks: z.array(z.unknown()).optional(),
@@ -82,6 +91,7 @@ export const savablePatchSchema = z
     seo: draftSeo,
     showBranding: z.boolean().optional(),
     subscribeButton: z.boolean().optional(),
+    shop: shopInputSchema.optional(),
     // The editor's dialog never holds an invalid total, so there is nothing to keep as typed.
     followers: followersInputSchema.nullable().optional(),
     blocks: z.array(z.unknown()).optional(),
@@ -104,6 +114,7 @@ export const incompleteDraftSchema = z.object({
   seo: draftSeo,
   showBranding: z.boolean().optional(),
   subscribeButton: z.boolean().optional(),
+  shop: shopInputSchema.optional(),
   followers: followersSchema.nullable().optional(),
   blocks: z.array(draftBlockSchema).max(MAX_BLOCKS).optional(),
   theme: draftThemeSchema.optional(),

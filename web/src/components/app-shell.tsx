@@ -24,7 +24,7 @@ import { logger } from "@/lib/logger";
  * The COVALink tokens and the light/dark choice come from the route layout
  * (`ColorModeLayout`), not from this component.
  * `profileId`: the owned profile the page is about (checked by the page); it is shown as active and remembered.
- * `current`: the sidebar section the page belongs to; `sub` its pages, listed under it (`empty` when there are none).
+ * `current`: the sidebar section the page belongs to ("more": the More page, which the tab bar marks); `sub` its pages, listed under it (`empty` when there are none).
  * An administrator's feedback address adds a line at the foot of dashboard pages, not administration ones.
  * `nav`: replaces the sidebar from 75rem (account settings shows its own sections there).
  */
@@ -39,7 +39,7 @@ export async function AppShell({
 }: {
   user: CurrentUser;
   profileId?: string;
-  current?: WorkspaceLink["icon"];
+  current?: WorkspaceLink["icon"] | "more";
   sub?: SectionLink[];
   empty?: string;
   nav?: ReactNode;
@@ -70,7 +70,7 @@ export async function AppShell({
   return (
     <div className="flex min-h-dvh flex-1">
       {nav ?? (
-        <WorkspaceSidebar links={links} current={current} sub={sub} empty={empty} account={account}>
+        <WorkspaceSidebar links={links} current={current === "more" ? undefined : current} sub={sub} empty={empty} account={account}>
           {profile && <SetupChecklist profileId={profile.id} steps={steps} />}
         </WorkspaceSidebar>
       )}

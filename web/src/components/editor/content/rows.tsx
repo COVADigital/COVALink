@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { BLOCK_DEFINITIONS, COLLECTION_LAYOUTS } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import { blockFieldId, type BlockEditorProps } from "../block-editors";
-import { itemLabel, type EditableItem } from "../block-items";
+import { countsClicks, itemLabel, type EditableItem } from "../block-items";
 import { ctrlId, type BlockListState } from "../use-block-list";
 import { MoveMenu } from "./move-menu";
 import { POWER_UPS } from "./power-ups";
@@ -32,6 +32,8 @@ export interface RowContext {
   onShare: (item: EditableItem) => void;
   onDeleteCollection: (item: EditableItem) => void;
   onAdd: (where: { before?: string; collection?: string }) => void;
+  /** Rows of the Shop tab: every product in shop order, with no collections. */
+  shop?: boolean;
 }
 
 const menuRow = "min-h-11 rounded-lg ed-lg:min-h-8";
@@ -133,8 +135,8 @@ export function BlockRow({ item, ctx, insert = false }: { item: EditableItem; ct
     list.focus(ctrlId(item.id, "toggle"));
   };
   const clicks = profile.clicks[item.id]?.total ?? 0;
-  const host = item.type === "link" ? hostOf(item) : undefined;
-  const counted = item.type === "link" || clicks > 0;
+  const host = item.type === "link" || item.type === "product" ? hostOf(item) : undefined;
+  const counted = countsClicks(item) || clicks > 0;
   const powerUps = item.type === "link" ? POWER_UPS.filter((p) => p.state(item)) : [];
   const isTicked = ticked?.has(item.id) ?? false;
   const heading = item.type === "heading";
@@ -266,7 +268,7 @@ function BlockMenu({ item, ctx }: { item: EditableItem; ctx: RowContext }) {
           <Pencil aria-hidden="true" />
           {isCollection ? "Edit title" : "Edit"}
         </DropdownMenuItem>
-        {(item.type === "link" || isCollection) && (
+        {(item.type === "link" || item.type === "product" || isCollection) && (
           <DropdownMenuItem className={menuRow} onSelect={moving(() => ctx.onShare(item))}>
             <Share aria-hidden="true" />
             Share
@@ -276,8 +278,8 @@ function BlockMenu({ item, ctx }: { item: EditableItem; ctx: RowContext }) {
           {item.visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
           {item.visible ? "Hide from page" : "Show on page"}
         </DropdownMenuItem>
-        <MoveMenu item={item} list={list} />
-        {!isCollection && (
+        <MoveMenu item={item} list={list} shop={ctx.shop} />
+        {!isCollection && item.type !== "product" && (
           <DropdownMenuItem className={menuRow} disabled={list.items.length >= MAX_BLOCKS} onSelect={moving(() => list.duplicate(item.id))}>
             <Copy aria-hidden="true" />
             Duplicate
@@ -346,6 +348,25 @@ const LAYOUT_ART: Record<(typeof COLLECTION_LAYOUTS)[number], { label: string; a
   },
 };
 
+/** The List / Grid / Carousel / Showcase choice, for a collection and for the shop. */
+export function LayoutPicker({ name, value, disabled, onChange }: { name: string; value: string; disabled: boolean; onChange: (layout: (typeof COLLECTION_LAYOUTS)[number]) => void }) {
+  return (
+    <fieldset disabled={disabled} className="grid grid-cols-4 gap-2.5">
+      <legend className="sr-only">Layout</legend>
+      {COLLECTION_LAYOUTS.map((id) => (
+        <label key={id} className={`${CARD_CHOICE} grid h-15 content-center justify-items-center gap-1 text-xs`}>
+          <input type="radio" name={name} value={id} checked={value === id} onChange={() => onChange(id)} className="peer sr-only" />
+          <span className="grid h-6 origin-bottom scale-85 place-items-center" aria-hidden="true">
+            {LAYOUT_ART[id].art}
+          </span>
+          <span className="peer-checked:font-semibold">{LAYOUT_ART[id].label}</span>
+          <Check className="absolute top-1.5 right-1.5 hidden size-3 peer-checked:block" aria-hidden="true" />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 /** A collection: its title, its layout, and the links in it. */
 export function CollectionCard({ item, ctx, insert }: { item: EditableItem; ctx: RowContext; insert: boolean }) {
   const { list, disabled, ticked, onAdd } = ctx;
@@ -405,19 +426,7 @@ export function CollectionCard({ item, ctx, insert }: { item: EditableItem; ctx:
         </p>
       )}
       <div id={bodyId} hidden={closed} className="grid grid-cols-1 gap-4 px-3.5 pb-4">
-        <fieldset disabled={disabled} className="grid grid-cols-4 gap-2.5">
-          <legend className="sr-only">Layout</legend>
-          {COLLECTION_LAYOUTS.map((id) => (
-            <label key={id} className={`${CARD_CHOICE} grid h-15 content-center justify-items-center gap-1 text-xs`}>
-              <input type="radio" name={`layout-${item.id}`} value={id} checked={item.values.layout === id} onChange={() => list.update(item.id, "layout", id)} className="peer sr-only" />
-              <span className="grid h-6 origin-bottom scale-85 place-items-center" aria-hidden="true">
-                {LAYOUT_ART[id].art}
-              </span>
-              <span className="peer-checked:font-semibold">{LAYOUT_ART[id].label}</span>
-              <Check className="absolute top-1.5 right-1.5 hidden size-3 peer-checked:block" aria-hidden="true" />
-            </label>
-          ))}
-        </fieldset>
+        <LayoutPicker name={`layout-${item.id}`} value={item.values.layout} disabled={disabled} onChange={(id) => list.update(item.id, "layout", id)} />
         <div ref={setDropNode} className={`grid grid-cols-1 gap-3 rounded-2xl ${isOver ? "outline-2 outline-offset-4 outline-cl-accent outline-dashed" : ""}`}>
           <SortableContext items={links.map((i) => i.id)} strategy={verticalListSortingStrategy}>
             {links.length > 0 ? (

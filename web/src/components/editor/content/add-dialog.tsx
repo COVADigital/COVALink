@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Contact, LayoutGrid, Lightbulb, Link2, Play, Search, Text, type LucideIcon } from "lucide-react";
+import { ChevronRight, Contact, LayoutGrid, Lightbulb, Link2, Play, Search, ShoppingBag, Text, type LucideIcon } from "lucide-react";
 import { useContext, useRef, useState } from "react";
 import { BLOCK_DEFINITIONS, EDITABLE_BLOCK_TYPES, type EditableBlockType } from "@/features/blocks/definitions";
 import { parseEmbed } from "@/features/blocks/embeds";
@@ -13,12 +13,13 @@ import { EditorDialog, ROW } from "./ui";
 const GROUPS: { id: string; label: string; Icon: LucideIcon; types: readonly EditableBlockType[] }[] = [
   { id: "suggested", label: "Suggested", Icon: Lightbulb, types: ["message", "social", "image", "video", "music", "subscribe"] },
   { id: "links", label: "Links", Icon: Link2, types: ["link", "collection", "social"] },
+  { id: "commerce", label: "Commerce", Icon: ShoppingBag, types: ["product"] },
   { id: "media", label: "Media", Icon: Play, types: ["image", "video", "music"] },
   { id: "contact", label: "Contact", Icon: Contact, types: ["message", "contact", "email", "phone", "subscribe"] },
   { id: "text", label: "Text and layout", Icon: Text, types: ["heading", "text", "divider", "spacer"] },
   { id: "all", label: "View all", Icon: LayoutGrid, types: EDITABLE_BLOCK_TYPES },
 ];
-const TILES: EditableBlockType[] = ["collection", "link", "heading", "contact"];
+const TILES: EditableBlockType[] = ["collection", "link", "product", "contact"];
 
 export type AddChoice = { type: EditableBlockType; values?: FieldValues };
 
@@ -51,7 +52,8 @@ export function AddDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (cho
   const choose = ({ type, values }: AddChoice) => {
     added.current = true;
     onClose();
-    onAdd({ type, values });
+    // A product added here is on the page; one added on the Shop tab starts on the Shop page only.
+    onAdd({ type, values: type === "product" ? { ...values, onPage: "true" } : values });
   };
   return (
     // The new block's first field takes the focus, not the button that opened this.

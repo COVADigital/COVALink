@@ -5,6 +5,7 @@ import type { BlockConfig } from "@/features/blocks/definitions";
 import { isPublicNow } from "@/features/blocks/visibility";
 import { socialDestination } from "@/features/blocks/social-platforms";
 import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
+import { productReachable } from "@/features/shop/products";
 import { parseLinkUrl } from "@/lib/validation/url";
 import { recordEvent, type EventOutcome } from "./ingest";
 import { SHARED_LINK, SOURCE_PARAM } from "./paths";
@@ -43,7 +44,7 @@ export interface ClickDeps {
   deadlineMs: number;
 }
 
-/** A block that is on a live profile's page now, from its current published document, or null. */
+/** A block that is on a live profile's page now, with its published document, or null. */
 export async function publishedBlock(profileId: string, blockId: string) {
   if (!uuid.safeParse(profileId).success || !uuid.safeParse(blockId).success) return null;
   const live = await getLiveProfileById(profileId);
@@ -51,15 +52,15 @@ export async function publishedBlock(profileId: string, blockId: string) {
   const published = await getPublishedDocument(live);
   const block = published?.blocks.find((b) => b.id === blockId);
   if (!published || !block || !isPublicNow(block, published.blocks, Date.now())) return null;
-  return { live, block };
+  return { live, block, published };
 }
 
 /** Records a click, waiting at most the deadline; a storage failure never reaches the visitor. */
-export async function recordClick(request: Request, live: { id: string; ownerId: string }, blockId: string, deps: Partial<ClickDeps> = {}) {
+export async function recordClick(request: Request, live: { id: string; ownerId: string }, blockId: string, deps: Partial<ClickDeps> = {}, target?: string) {
   const record = deps.record ?? recordEvent;
   const shared = new URL(request.url).searchParams.get(SOURCE_PARAM) === SHARED_LINK;
   await withDeadline(
-    record({ type: "click", profileId: live.id, ownerId: live.ownerId, blockId, headers: request.headers, shared }),
+    record({ type: "click", profileId: live.id, ownerId: live.ownerId, blockId, target, headers: request.headers, shared }),
     deps.deadlineMs ?? CLICK_RECORD_DEADLINE_MS,
   );
 }
@@ -70,11 +71,12 @@ async function navigate(
   blockId: string,
   destination: URL,
   deps: Partial<ClickDeps>,
+  target?: string,
 ): Promise<Response> {
   // Only a GET navigation is a click. HEAD (link checkers, previews,
   // monitors; Next.js would also answer it through GET) is validated and
   // redirected identically but never recorded.
-  if (request.method === "GET") await recordClick(request, live, blockId, deps);
+  if (request.method === "GET") await recordClick(request, live, blockId, deps, target);
   return new Response(null, {
     status: 302,
     headers: { location: destination.toString(), "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" },
@@ -88,8 +90,15 @@ export function linkDestination(config: BlockConfig<"link">, rule?: number): URL
   return r?.then === "change" ? parseLinkUrl(r.url || config.url) : null;
 }
 
-/** The revalidated destination of an unlocked link block or a linked (never decorative) image block. */
-function blockDestination(block: Block, rule?: number): URL | null {
+/**
+ * The revalidated destination of an unlocked link block, a linked (never decorative) image block, or a product
+ * the visitor can reach (on Home, or the Shop page is open; https again, and never with a rule).
+ */
+function blockDestination(block: Block, reachable: boolean, rule?: number): URL | null {
+  if (block.type === "product") {
+    const url = reachable && rule === undefined ? parseLinkUrl(block.config.url) : null;
+    return url?.protocol === "https:" ? url : null;
+  }
   if (block.type === "link") return block.config.lock ? null : linkDestination(block.config, rule);
   if (block.type === "image" && block.config.href && !block.config.decorative) return parseLinkUrl(block.config.href);
   return null;
@@ -108,7 +117,8 @@ export async function handleClick(
   // A rule that was removed since the page loaded falls back to a 404, never to another address.
   if (rule !== null && !ITEM_INDEX.test(rule)) return notFound();
   const found = await publishedBlock(profileId, blockId);
-  const destination = found ? blockDestination(found.block, rule === null ? undefined : Number(rule)) : null;
+  const reachable = found?.block.type === "product" && productReachable(found.published, found.block, Date.now());
+  const destination = found ? blockDestination(found.block, reachable, rule === null ? undefined : Number(rule)) : null;
   if (!found || !destination) return notFound();
   return navigate(request, found.live, found.block.id, destination, deps);
 }
@@ -117,7 +127,7 @@ export async function handleClick(
  * `GET /go/{profileId}/{blockId}/{index}`: one item of a
  * visible social block in the current published document. The stored
  * destination is revalidated with `socialDestination`. The click is
- * recorded against the block (aggregated per block; no per-item analytics).
+ * recorded against the block, with the item's position as its target.
  * Every other case is the same 404, with nothing recorded.
  */
 export async function handleSocialClick(
@@ -133,7 +143,7 @@ export async function handleSocialClick(
   const item = found.block.config.items[Number(index)];
   const destination = item && !item.hidden ? socialDestination(item.platform, item.url) : null;
   if (!destination) return notFound();
-  return navigate(request, found.live, found.block.id, destination, deps);
+  return navigate(request, found.live, found.block.id, destination, deps, index);
 }
 
 /** Waits for `work` at most `ms`; never rejects (a late result is ignored). */

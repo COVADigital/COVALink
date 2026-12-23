@@ -17,7 +17,7 @@ export type DesignView = "summary" | PanelId;
 export function openFor(path: string): PanelId {
   if (path.startsWith("background.")) return "wallpaper";
   if (path.startsWith("text.") || path === "accent") return "colors";
-  if (path.startsWith("button.")) return "buttons";
+  if (path.startsWith("button.") || path.startsWith("social.")) return "buttons";
   if (path.startsWith("font.")) return "text";
   if (path.startsWith("layout.") || path.startsWith("avatar.")) return "layout";
   if (path === "showBranding") return "footer";

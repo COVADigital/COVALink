@@ -18,8 +18,9 @@ import { Archive, ArchiveRestore, FolderPlus, Link2, ListChecks, Plus, Trash, Un
 import { useEffect, useId, useState } from "react";
 import { BLOCK_DEFINITIONS } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
+import type { ShopSettings } from "@/features/profiles/document";
 import type { BlockEditorProps } from "../block-editors";
-import { collectionOf, itemLabel, type EditableItem } from "../block-items";
+import { collectionOf, inLinks, itemLabel, SHOP_CONTAINER, type EditableItem } from "../block-items";
 import { ctrlId, type BlockListState } from "../use-block-list";
 import { AddDialog } from "./add-dialog";
 import { BlockDetail } from "./block-detail";
@@ -27,6 +28,7 @@ import { FooterCard } from "./power-ups";
 import { ProfileSummary, type HeaderFields } from "./profile-summary";
 import { BlockRow, CollectionCard, dropId, type RowContext } from "./rows";
 import { ShareLink } from "./share";
+import { ContentTabs, ShopTab, type ContentTab } from "./shop-tab";
 import { BlockTile } from "./thumbnail";
 import type { PanelProfile } from "./types";
 import { ConfirmDialog, IconCircle, PanelHeader, PILL_INK, PILL_LINE, PILL_QUIET } from "./ui";
@@ -41,6 +43,11 @@ export interface ContentPanelProps {
   onBranding: (on: boolean) => void;
   /** Opens with the Add dialog showing. */
   startAdding?: boolean;
+  /** Links or Shop. Held by the editor, whose preview follows it. */
+  tab: ContentTab;
+  onTab: (tab: ContentTab) => void;
+  shop: ShopSettings;
+  onShop: (patch: Partial<ShopSettings>) => void;
 }
 
 /**
@@ -94,6 +101,10 @@ function ListView({
   onArchive,
   adding,
   setAdding,
+  tab,
+  onTab,
+  shop,
+  onShop,
 }: Omit<ContentPanelProps, "startAdding"> & { onArchive: () => void; adding: Adding; setAdding: (next: Adding) => void }) {
   const [ticked, setTicked] = useState<ReadonlySet<string> | null>(null);
   const [sharing, setSharing] = useState<EditableItem | null>(null);
@@ -115,28 +126,27 @@ function ListView({
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4 pb-8 ed-lg:gap-5">
       <PanelHeader title="Content">
-        {/* One button, so focus stays on it. */}
-        <IconCircle
-          id="select-blocks"
-          Icon={ticked ? X : ListChecks}
-          label={ticked ? "Stop selecting" : "Select several blocks"}
-          disabled={!ticked && (disabled || list.items.length === list.archived.length)}
-          onClick={() => setTicked(ticked ? null : new Set())}
-        />
+        {/* One button, so focus stays on it. Several blocks are chosen on Links only. */}
+        {tab === "links" && (
+          <IconCircle
+            id="select-blocks"
+            Icon={ticked ? X : ListChecks}
+            label={ticked ? "Stop selecting" : "Select several blocks"}
+            disabled={!ticked && (disabled || list.items.every((i) => i.archived || !inLinks(i)))}
+            onClick={() => setTicked(ticked ? null : new Set())}
+          />
+        )}
         {!ticked && <IconCircle Icon={Archive} label={`Archive, ${list.archived.length} ${list.archived.length === 1 ? "block" : "blocks"}`} onClick={onArchive} />}
       </PanelHeader>
 
       <ProfileSummary header={header} list={list} media={media} disabled={disabled} />
-      <div className="grid gap-2 pt-1 ed-md:grid-cols-2">
-        <button type="button" className={`${PILL_QUIET} max-ed-md:order-2`} disabled={disabled || full} aria-describedby={full ? "blocks-full" : undefined} onClick={() => list.add("collection")}>
-          <FolderPlus aria-hidden="true" />
-          Add collection
-        </button>
-        <button id="add-block" type="button" className={PILL_INK} disabled={disabled || full} aria-describedby={full ? "blocks-full" : undefined} onClick={() => setAdding({})}>
-          <Plus aria-hidden="true" />
-          Add
-        </button>
-      </div>
+      <ContentTabs
+        tab={tab}
+        onTab={(next) => {
+          setTicked(null);
+          onTab(next);
+        }}
+      />
 
       {list.listErrors.length > 0 && (
         <ul className="grid gap-1 rounded-2xl border border-cl-danger/40 bg-cl-danger-wash px-4 py-3 text-sm text-cl-danger" data-testid="block-list-errors">
@@ -146,22 +156,42 @@ function ListView({
         </ul>
       )}
 
-      {top.length === 0 ? (
-        <div className="grid justify-items-center gap-2 rounded-3xl border border-dashed border-cl-line-strong px-6 py-12 text-center" data-testid="blocks-empty">
-          <span className="grid size-14 place-items-center rounded-2xl bg-cl-inset" aria-hidden="true">
-            <Link2 className="size-6" />
-          </span>
-          <p className="mt-2 text-base font-semibold">No blocks yet</p>
-          <p className="max-w-64 text-sm text-cl-ink-2">Choose Add, or paste an address there, to put your first link on the page.</p>
-        </div>
+      {tab === "shop" ? (
+        <ShopTab ctx={{ ...ctx, shop: true }} shop={shop} onShop={onShop} full={full}>
+          <SortableBlocks top={list.inContainer(SHOP_CONTAINER)} ctx={{ ...ctx, shop: true }} label="Products, in shop order" testId="product-list" />
+        </ShopTab>
       ) : (
-        <SortableBlocks top={top} ctx={ctx} />
+        <div role="tabpanel" id="content-panel-links" aria-labelledby="content-tab-links" className="grid gap-4 ed-lg:gap-5">
+          <div className="grid gap-2 ed-md:grid-cols-2">
+            <button type="button" className={`${PILL_QUIET} max-ed-md:order-2`} disabled={disabled || full} aria-describedby={full ? "blocks-full" : undefined} onClick={() => list.add("collection")}>
+              <FolderPlus aria-hidden="true" />
+              Add collection
+            </button>
+            <button id="add-block" type="button" className={PILL_INK} disabled={disabled || full} aria-describedby={full ? "blocks-full" : undefined} onClick={() => setAdding({})}>
+              <Plus aria-hidden="true" />
+              Add
+            </button>
+          </div>
+          {top.length === 0 ? (
+            <div className="grid justify-items-center gap-2 rounded-3xl border border-dashed border-cl-line-strong px-6 py-12 text-center" data-testid="blocks-empty">
+              <span className="grid size-14 place-items-center rounded-2xl bg-cl-inset" aria-hidden="true">
+                <Link2 className="size-6" />
+              </span>
+              <p className="mt-2 text-base font-semibold">No blocks yet</p>
+              <p className="max-w-64 text-sm text-cl-ink-2">Choose Add, or paste an address there, to put your first link on the page.</p>
+            </div>
+          ) : (
+            <SortableBlocks top={top} ctx={ctx} label="Blocks, in page order" testId="block-list" />
+          )}
+        </div>
       )}
 
       {full && <p id="blocks-full" className="text-xs text-cl-ink-2">You&apos;ve reached the limit of {MAX_BLOCKS} blocks, archived ones included.</p>}
-      <div className="mt-1 border-t border-cl-line pt-6">
-        <FooterCard on={branding} onChange={onBranding} disabled={disabled} />
-      </div>
+      {tab === "links" && (
+        <div className="mt-1 border-t border-cl-line pt-6">
+          <FooterCard on={branding} onChange={onBranding} disabled={disabled} />
+        </div>
+      )}
       {ticked && (
         <BulkActions
           list={list}
@@ -190,15 +220,18 @@ function ListView({
   );
 }
 
-/** The blocks in page order. One drag area, so links can move into and out of collections. */
-function SortableBlocks({ top, ctx }: { top: EditableItem[]; ctx: RowContext }) {
+/** The blocks in page order (or the products in shop order). One drag area, so links can move into and out of collections. */
+function SortableBlocks({ top, ctx, label, testId }: { top: EditableItem[]; ctx: RowContext; label: string; testId: string }) {
   const { list } = ctx;
   const dndId = useId();
   const find = (id: string | number) => list.items.find((i) => i.id === String(id));
+  const shop = Boolean(ctx.shop);
   const containerOf = (id: string | number) => {
     const item = find(id);
-    return item ? collectionOf(item, list.items) : "";
+    return shop ? SHOP_CONTAINER : item ? collectionOf(item, list.items) : "";
   };
+  // Where a block belongs when it isn't over a collection: the top of the page, or the shop's own list.
+  const home = shop ? SHOP_CONTAINER : "";
   const sameList = (a: string | number, b: string | number) => !String(b).startsWith("drop-") && containerOf(a) === containerOf(b);
 
   // Arrow keys step through the list the block is in, never into a collection's links on the way.
@@ -215,14 +248,15 @@ function SortableBlocks({ top, ctx }: { top: EditableItem[]; ctx: RowContext }) 
     const id = args.active.id;
     const only = (test: (id: string) => boolean) => ({ ...args, droppableContainers: args.droppableContainers.filter((c) => test(String(c.id))) });
     if (!args.pointerCoordinates) return closestCenter(only((c) => sameList(id, c)));
-    if (find(id)?.type === "link") {
+    const dragged = find(id);
+    if (!shop && dragged && (dragged.type === "link" || dragged.type === "product")) {
       const [over] = pointerWithin(only((c) => c.startsWith("drop-")));
       if (over) {
         const links = closestCenter(only((c) => !c.startsWith("drop-") && dropId(containerOf(c)) === over.id));
         return links.length ? links : [over];
       }
     }
-    return closestCenter(only((c) => !c.startsWith("drop-") && containerOf(c) === ""));
+    return closestCenter(only((c) => !c.startsWith("drop-") && containerOf(c) === home));
   };
 
   function onDragEnd({ active, over }: DragEndEvent) {
@@ -237,6 +271,7 @@ function SortableBlocks({ top, ctx }: { top: EditableItem[]; ctx: RowContext }) 
         id,
         around.findIndex((i) => i.id === target),
         "drag",
+        shop ? SHOP_CONTAINER : undefined,
       );
     }
     // Below the middle of the block it's over, the link goes after that block.
@@ -254,7 +289,7 @@ function SortableBlocks({ top, ctx }: { top: EditableItem[]; ctx: RowContext }) 
     if (String(id).startsWith("drop-")) return `in ${name(String(id).slice("drop-".length))}`;
     const container = containerOf(id);
     const around = list.inContainer(container);
-    return `position ${around.findIndex((i) => i.id === id) + 1} of ${around.length}${container ? ` in ${name(container)}` : ""}`;
+    return `position ${around.findIndex((i) => i.id === id) + 1} of ${around.length}${container && container !== SHOP_CONTAINER ? ` in ${name(container)}` : ""}`;
   };
   const announcements: Announcements = {
     onDragStart: ({ active }) => `Picked up ${name(active.id)}, ${where(active.id)}.`,
@@ -278,9 +313,9 @@ function SortableBlocks({ top, ctx }: { top: EditableItem[]; ctx: RowContext }) 
       }}
     >
       <SortableContext items={top.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-        <ol className="grid grid-cols-1 gap-4 ed-lg:mt-2.5" aria-label="Blocks, in page order" data-testid="block-list">
+        <ol className="grid grid-cols-1 gap-4 ed-lg:mt-2.5" aria-label={label} data-testid={testId}>
           {top.map((item) =>
-            item.type === "collection" ? <CollectionCard key={item.id} item={item} ctx={ctx} insert /> : <BlockRow key={item.id} item={item} ctx={ctx} insert />,
+            item.type === "collection" ? <CollectionCard key={item.id} item={item} ctx={ctx} insert /> : <BlockRow key={item.id} item={item} ctx={ctx} insert={!shop} />,
           )}
         </ol>
       </SortableContext>
@@ -291,7 +326,7 @@ function SortableBlocks({ top, ctx }: { top: EditableItem[]; ctx: RowContext }) 
 /** What can be done to the ticked blocks. */
 function BulkActions({ list, ticked, disabled, onDone }: { list: BlockListState; ticked: ReadonlySet<string>; disabled: boolean; onDone: () => void }) {
   const group = list.items.filter((i) => ticked.has(i.id));
-  const links = group.filter((i) => i.type === "link");
+  const links = group.filter((i) => i.type === "link" || i.type === "product");
   const ids = group.map((i) => i.id);
   const collections = list.inContainer("").filter((i) => i.type === "collection");
   const off = disabled || group.length === 0;

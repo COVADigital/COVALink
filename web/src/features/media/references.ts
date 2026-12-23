@@ -70,16 +70,23 @@ function isLinkThumbnail(path: (string | number)[], doc: unknown): boolean {
   return Array.isArray(blocks) && (blocks[path[1]] as { type?: unknown } | null)?.type === "link";
 }
 
+/** Whether `path` is a photo of a stored product block (`blocks.{i}.config.photos.{j}.src`); photos share the background library. */
+function isProductPhoto(path: (string | number)[], doc: unknown): boolean {
+  if (path.length !== 6 || path[0] !== "blocks" || typeof path[1] !== "number" || path[2] !== "config" || path[3] !== "photos" || typeof path[4] !== "number" || path[5] !== "src") return false;
+  const blocks = (doc as { blocks?: unknown } | null)?.blocks;
+  return Array.isArray(blocks) && (blocks[path[1]] as { type?: unknown } | null)?.type === "product";
+}
+
 /**
  * The kind a reference must have at a known position, or null for any other
  * position: the images of the theme, and the `src` of an image block or the
- * thumbnail of a link in `doc` (all share the background library). The avatar
+ * thumbnail of a link and the photos of a product in `doc` (all share the background library). The avatar
  * may be either kind, because some header layouts draw it across the page.
  */
 export function expectedKind(path: (string | number)[], doc?: unknown): MediaKind | null {
   const p = path.join(".");
   if (THEME_IMAGE_PATHS.includes(p)) return "background";
-  if (doc !== undefined && (imageBlockAt(path, doc) || isLinkThumbnail(path, doc))) return "background";
+  if (doc !== undefined && (imageBlockAt(path, doc) || isLinkThumbnail(path, doc) || isProductPhoto(path, doc))) return "background";
   return null;
 }
 

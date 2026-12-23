@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Block } from "@/features/blocks/block";
-import { BLOCK_DEFINITIONS, MAX_SOCIAL_ITEMS, type EditableBlockType } from "@/features/blocks/definitions";
+import { BLOCK_DEFINITIONS, MAX_PRODUCT_PHOTOS, MAX_SOCIAL_ITEMS, type EditableBlockType } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import type { BlockListErrors } from "@/lib/errors";
-import { blockFieldId, FIRST_FIELD, rowControlId } from "./block-editors";
+import { blockFieldId, FIRST_FIELD, photoControlId, rowControlId } from "./block-editors";
 import {
   collectionOf,
   createItem,
+  inLinks,
+  SHOP_CONTAINER,
   duplicateItem,
   imageSources,
   itemLabel,
@@ -28,6 +30,7 @@ import {
   type ImageSizes,
   type ItemValidation,
   type LoadedBlock,
+  type ProductPhotoInput,
   type RuleInput,
   type SocialRow,
 } from "./block-items";
@@ -96,6 +99,7 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
   // The block being worked on; the editor marks it in the preview.
   const [selected, setSelected] = useState<string | null>(null);
   const pendingFocus = useRef<string[] | null>(null);
+  const focusTries = useRef(0);
 
   const settleFocus = () => {
     const ids = pendingFocus.current;
@@ -104,6 +108,7 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
     for (const id of ids) {
       const el = document.getElementById(id) as HTMLButtonElement | null;
       if (!el || el.disabled) continue;
+      focusTries.current = 0;
       // Disabled only by the editor's fieldset while a request is in flight: focus it once that ends.
       if (el.matches(":disabled")) pendingFocus.current = ids;
       else {
@@ -113,6 +118,9 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
       }
       return;
     }
+    // None of them is on the page yet (the panel holding them mounts a commit later): ask again, a few times at most.
+    if (focusTries.current++ < 3) pendingFocus.current = ids;
+    else focusTries.current = 0;
   };
   // Runs after every commit: move focus once the element it targets exists.
   useEffect(settleFocus);
@@ -128,10 +136,13 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
 
   const focus = (...ids: string[]) => {
     pendingFocus.current = ids;
+    focusTries.current = 0;
   };
   const change = (ids: readonly string[], fn: (item: EditableItem) => EditableItem) =>
     setItems((xs) => xs.map((i) => (ids.includes(i.id) ? fn(i) : i)));
-  const inContainer = (container: string) => items.filter((i) => !i.archived && collectionOf(i, items) === container);
+  // The Shop tab lists every product; the Links list holds everything else, and the products shown on Home.
+  const inContainer = (container: string) =>
+    items.filter((i) => !i.archived && (container === SHOP_CONTAINER ? i.type === "product" : inLinks(i) && collectionOf(i, items) === container));
   const place = (item: EditableItem) => {
     const collection = items.find((i) => i.id === collectionOf(item, items));
     return collection ? ` in “${itemLabel(collection)}”` : "";
@@ -314,11 +325,44 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
           say(`Moved social link ${rowLabel(rows[from])} to position ${to + 1} of ${rows.length}.`);
           if (via !== "drag") focus(rowControlId(id, to, via), rowControlId(id, to, via === "up" ? "down" : "up"));
         },
-        change(index: number, field: "platform" | "url", value: string) {
-          updateRows((current) => current.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
+        change(index: number, field: "platform" | "url" | "color", value: string) {
+          updateRows((current) => current.map((r, i) => (i === index ? { ...r, [field]: field === "color" ? value || undefined : value } : r)));
         },
         show(index: number, on: boolean) {
           updateRows((current) => current.map((r, i) => (i === index ? { ...r, hidden: on ? undefined : true } : r)));
+        },
+      };
+    },
+
+    /** A product's photos: like the social rows, each move keeps focus on the control used and is announced. */
+    photos(id: string) {
+      const photos = items.find((i) => i.id === id)?.photos ?? [];
+      const updatePhotos = (fn: (current: ProductPhotoInput[]) => ProductPhotoInput[]) => {
+        setItems((xs) => xs.map((i) => (i.id === id ? { ...i, photos: fn(i.photos ?? []) } : i)));
+        clearServer(id);
+      };
+      return {
+        add(src: string) {
+          if (photos.length >= MAX_PRODUCT_PHOTOS) return;
+          updatePhotos((current) => [...current, { src, alt: "" }]);
+          say(`Added photo ${photos.length + 1} of ${photos.length + 1}. Describe it.`);
+          focus(blockFieldId(id, `photos.${photos.length}.alt`));
+        },
+        remove(index: number) {
+          if (!photos[index]) return;
+          updatePhotos((current) => current.filter((_, i) => i !== index));
+          say(`Removed photo ${index + 1}. Save to keep this change.`);
+          const target = index < photos.length - 1 ? index : index - 1;
+          focus(...(target >= 0 ? [photoControlId(id, target, "remove")] : []), blockFieldId(id, "photos"));
+        },
+        move(from: number, to: number, via: "up" | "down" | "drag") {
+          if (to < 0 || to >= photos.length || from === to) return;
+          updatePhotos((current) => moveItem(current, from, to));
+          say(`Moved photo ${from + 1} to position ${to + 1} of ${photos.length}.`);
+          if (via !== "drag") focus(photoControlId(id, to, via), photoControlId(id, to, via === "up" ? "down" : "up"));
+        },
+        alt(index: number, value: string) {
+          updatePhotos((current) => current.map((p, i) => (i === index ? { ...p, alt: value } : p)));
         },
       };
     },
@@ -344,20 +388,20 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
      * Moves a block among the blocks it is listed with and announces it. Focus stays on the control
      * used ("menu": the row's menu button, which moves with the block).
      */
-    move(id: string, to: number, via: "drag" | "menu") {
+    move(id: string, to: number, via: "drag" | "menu", container?: string) {
       const item = items.find((i) => i.id === id);
       if (!item) return;
-      const around = inContainer(collectionOf(item, items));
+      const around = inContainer(container ?? collectionOf(item, items));
       const from = around.indexOf(item);
       if (to < 0 || to >= around.length || from === to) return;
       setItems(moveItem(items, items.indexOf(item), items.indexOf(around[to])));
-      say(`Moved “${itemLabel(item)}” to position ${to + 1} of ${around.length}${place(item)}.`);
+      say(`Moved “${itemLabel(item)}” to position ${to + 1} of ${around.length}${container ? "" : place(item)}.`);
       if (via === "menu") focus(ctrlId(id, "menu"));
     },
 
-    /** Puts links at the end of a collection ("" takes them out), or before one of its links. */
+    /** Puts links, and products shown on Home, at the end of a collection ("" takes them out), or before one of its links. */
     moveTo(ids: readonly string[], collection: string, before?: string) {
-      const group = items.filter((i) => ids.includes(i.id) && i.type === "link").map((i) => ({ ...i, values: { ...i.values, collection } }));
+      const group = items.filter((i) => ids.includes(i.id) && (i.type === "link" || (i.type === "product" && inLinks(i)))).map((i) => ({ ...i, values: { ...i.values, collection } }));
       if (group.length === 0) return;
       const rest = items.filter((i) => !group.some((g) => g.id === i.id));
       const at = before ? rest.findIndex((i) => i.id === before) : -1;

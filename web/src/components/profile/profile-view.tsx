@@ -1,6 +1,7 @@
 import { BadgeCheck, ImageIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Visitor } from "@/features/blocks/visibility";
+import type { Block } from "@/features/blocks/block";
 import { ProfileBlocks, type SharePlace, type ViewBlock } from "@/components/profile/blocks";
 import { stillUrl } from "@/features/media/layout.mjs";
 import type { ProfileDocument } from "@/features/profiles/document";
@@ -8,11 +9,15 @@ import { followersText, type Followers } from "@/features/profiles/followers";
 import { contrastRatio } from "@/features/themes/contrast";
 import { themeToStyle } from "@/features/themes/css";
 import { headerOf, shownLayout, type ThemeHeader } from "@/features/themes/header";
+import { isShopOpen, shopProducts } from "@/features/shop/products";
 import { isMediaUrl } from "@/lib/validation/media";
 import type { MessageIntro } from "@/features/messaging/settings";
 import { Picture } from "./picture";
+import { ShopCard, ShopPill, ShopProducts, type ProfileViewName } from "./shop";
 import { TopBar } from "./top-bar";
 import "./theme-fonts";
+
+export type { ProfileViewName };
 
 type HeaderContent = ProfileDocument["header"];
 
@@ -105,6 +110,9 @@ export function ProfileView({
   visitor,
   now,
   intro,
+  view = "home",
+  onView,
+  handle,
 }: {
   document: ViewDocument;
   verified: boolean;
@@ -122,6 +130,12 @@ export function ProfileView({
   now: number;
   /** Public page only: shown under the header, inside the theme (the business card's welcome panel). */
   intro?: ReactNode;
+  /** Which part is shown: the blocks (`home`) or the shop's products (`shop`). The header stays in both. */
+  view?: ProfileViewName;
+  /** Preview only: called by the Home | Shop switch, which is made of buttons there. */
+  onView?: (view: ProfileViewName) => void;
+  /** Public page only: the profile's handle, so the Home | Shop switch and the Shop card are links. */
+  handle?: string;
 }) {
   const Root = mode === "public" ? "main" : "div";
   // A blur background draws the avatar, only when it is an uploaded image (an external address never reaches CSS).
@@ -134,6 +148,13 @@ export function ProfileView({
   const { avatarUrl, displayName } = document.header;
   const ink = document.theme.text.color;
   const image = avatarUrl && stillUrl(avatarUrl);
+  // Products: the unfinished ones of the editor have no photos or address yet, so they wait out of sight.
+  const complete = document.blocks.filter((b): b is Block => !("incomplete" in b));
+  const products = shopProducts({ blocks: complete }, now);
+  const shop = document.settings.shop;
+  const shopOpen = isShopOpen({ blocks: complete, settings: document.settings }, now);
+  const link = mode === "public" ? handle : undefined;
+  const env = { mode, profileId: clickTrackingProfileId, pageUrl: share?.pageUrl, newTab: document.settings.openLinksInNewTab };
   const message = messages && share && { profileId: share.profileId, name: displayName, image, intro: messages, inert: mode === "preview" };
   return (
     <div className="pp-root" data-mode={mode} data-blur={blurImage ? "" : undefined}
@@ -149,22 +170,31 @@ export function ProfileView({
           />
         )}
         <ProfileHeader header={document.header} look={look} followers={document.settings.followers} verified={verified} mode={mode} />
-        {intro}
-        <ProfileBlocks
-          blocks={document.blocks}
-          ctx={{
-            mode,
-            share,
-            openLinksInNewTab: document.settings.openLinksInNewTab,
-            clickTrackingProfileId,
-            socialStyle: document.theme.social.style,
-            displayName: document.header.displayName,
-            subscribeLive,
-            message,
-            visitor,
-            now,
-          }}
-        />
+        {shopOpen && <ShopPill view={view} handle={link} onView={onView} />}
+        {view === "shop" ? (
+          <ShopProducts products={products} layout={shop.layout} env={env} />
+        ) : (
+          <>
+            {intro}
+            <ProfileBlocks
+              blocks={document.blocks}
+              ctx={{
+                mode,
+                share,
+                openLinksInNewTab: document.settings.openLinksInNewTab,
+                clickTrackingProfileId,
+                socialStyle: document.theme.social.style,
+                socialLook: document.theme.social,
+                displayName: document.header.displayName,
+                subscribeLive,
+                message,
+                visitor,
+                now,
+              }}
+            />
+            {shopOpen && shop.onHome && <ShopCard products={products} env={env} handle={link} onView={onView} />}
+          </>
+        )}
         {document.settings.showBranding && (
           <footer className="pp-footer">
             <span>Made with COVALink</span>

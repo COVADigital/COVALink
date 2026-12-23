@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isMediaUrl, optionalImageSrcSchema } from "@/lib/validation/media";
+import { SOCIAL_COLORS } from "./social";
 
 /**
  * Theme contracts.
@@ -127,7 +128,13 @@ export const storedThemeSchema = z
         logoUrl: z.string().max(2048).optional(),
       })
       .optional(),
-    social: z.object({ style: z.enum(["icon", "pill"]) }),
+    // `color`, `customColor` and `outline` are stored only when not the default, so an unchanged theme stays as it was. Older releases still read a changed one (they ignore the keys) but their editor shows it locked.
+    social: z.object({
+      style: z.enum(["icon", "pill"]),
+      color: z.enum(SOCIAL_COLORS).optional(),
+      customColor: hexColor.optional(),
+      outline: z.boolean().optional(),
+    }),
   })
   .superRefine((t, ctx) => {
     // Same rule as other image sources: uploaded media or https.
@@ -210,6 +217,14 @@ const inputHeader = z
     }
   });
 
+const inputSocial = z
+  .strictObject({ color: z.enum(SOCIAL_COLORS, "Choose how the icons are colored").optional(), customColor: inputHex.optional(), outline: z.boolean().optional() })
+  .superRefine((s, ctx) => {
+    if ((s.color === "custom") !== (s.customColor !== undefined)) {
+      ctx.addIssue({ code: "custom", path: ["customColor"], message: s.color === "custom" ? "Choose a color" : "Only a custom color has one" });
+    }
+  });
+
 const themeInput = <B extends z.ZodType<z.output<typeof inputBackgroundFields>>>(background: B) =>
   z.strictObject({
     preset: z.enum(PRESET_IDS, "Choose one of the presets"),
@@ -228,6 +243,7 @@ const themeInput = <B extends z.ZodType<z.output<typeof inputBackgroundFields>>>
     layout: z.strictObject({ width: z.enum(WIDTHS), spacing: z.enum(SPACINGS), align: z.enum(ALIGNS) }),
     avatar: z.strictObject({ shape: z.enum(AVATAR_SHAPES), size: z.enum(AVATAR_SIZES), ring: z.boolean() }),
     header: inputHeader.optional(),
+    social: inputSocial.optional(),
   });
 
 export const themeInputSchema = themeInput(inputBackgroundFields.superRefine(backgroundRules(false)));

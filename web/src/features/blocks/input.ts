@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { BlockListErrors } from "@/lib/errors";
 import { isMediaUrl } from "@/lib/validation/media";
 import { archivedSchema, parseBlock, type Archived, type Block } from "./block";
-import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, EDITABLE_BLOCK_TYPES, isEditableBlockType, versionToStore, type EditableBlockType } from "./definitions";
+import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, EDITABLE_BLOCK_TYPES, isEditableBlockType, MAX_PRODUCT_PHOTOS, versionToStore, type EditableBlockType } from "./definitions";
 
 /**
  * Client block-list contract. A client sends the
@@ -139,6 +139,7 @@ const draftConfigSchema = z
       z.boolean(),
       z.array(z.strictObject({ platform: z.string().max(100), url: z.string().max(5000), hidden: z.literal(true).optional() })).max(50),
       z.array(z.record(z.enum(["on", "op", "values", "then", "title", "url"]), z.string().max(5000))).max(50),
+      z.array(z.strictObject({ src: z.string().max(5000), alt: z.string().max(5000) })).max(MAX_PRODUCT_PHOTOS),
     ]),
   )
   .refine((config) => Object.keys(config).length <= 40);
@@ -162,9 +163,11 @@ export type ResolveResult =
  * versions, ids or types beyond what is checked here; the caller re-validates
  * the whole merged document. An image block's dimensions come from `images`
  * and the stamped config is parsed again with the stored schema;
- * without a lookup no image block can be written.
+ * without a lookup no image block can be written. A product's photos are
+ * checked the same way, and its `addedAt` is never the client's: it keeps the
+ * stored one, or is set to `now` the first time the product is valid.
  */
-export function resolveBlockList(input: unknown, stored: StoredBlocks, images?: ImageMediaLookup): ResolveResult {
+export function resolveBlockList(input: unknown, stored: StoredBlocks, images?: ImageMediaLookup, now = new Date()): ResolveResult {
   if (!Array.isArray(input)) return { ok: false, errors: { list: ["Blocks must be a list."], items: [] } };
   if (input.length > MAX_BLOCKS) {
     return { ok: false, errors: { list: [`A profile can have at most ${MAX_BLOCKS} blocks.`], items: [] } };
@@ -186,7 +189,12 @@ export function resolveBlockList(input: unknown, stored: StoredBlocks, images?: 
     const env = blockEnvelope.safeParse(raw);
     if (!env.success) return refuse({ index, message: "This block is malformed." });
 
-    const { id, type, archived, config } = env.data;
+    const { id, type, archived } = env.data;
+    // A client's `addedAt` is dropped, not trusted and not an error: the editor receives it and sends the config back.
+    let config = env.data.config;
+    if (type === "product" && config && typeof config === "object" && !Array.isArray(config)) {
+      config = Object.fromEntries(Object.entries(config).filter(([k]) => k !== "addedAt"));
+    }
     const visible = env.data.visible && !archived;
     const aside = archived ? { archived } : {};
     if (!uuid.safeParse(id).success) return refuse({ index, message: "This block has an invalid id." });
@@ -215,6 +223,18 @@ export function resolveBlockList(input: unknown, stored: StoredBlocks, images?: 
       const size = images?.(image.src) ?? { error: IMAGE_NOT_IN_LIBRARY };
       if ("error" in size) return refuse({ index, id, fields: { src: [size.error] } });
       const stamped = BLOCK_DEFINITIONS.image.schema.safeParse({ ...image, width: size.width, height: size.height });
+      if (!stamped.success) return refuse({ index, id, ...configProblems(stamped.error) });
+      canonical = stamped.data;
+    }
+    if (type === "product") {
+      const bad = (parsed.data as unknown as { photos: { src: string }[] }).photos.flatMap((p, i) => {
+        const size = images?.(p.src) ?? { error: IMAGE_NOT_IN_LIBRARY };
+        return "error" in size ? [[`photos.${i}.src`, [size.error]] as [string, string[]]] : [];
+      });
+      if (bad.length) return refuse({ index, id, fields: Object.fromEntries(bad) });
+      const prev = stored.draft.get(id)?.block;
+      const addedAt = prev?.type === "product" ? prev.config.addedAt : now.toISOString();
+      const stamped = BLOCK_DEFINITIONS.product.schema.safeParse({ ...(parsed.data as object), addedAt });
       if (!stamped.success) return refuse({ index, id, ...configProblems(stamped.error) });
       canonical = stamped.data;
     }

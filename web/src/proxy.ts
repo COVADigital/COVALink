@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveHandleParam } from "@/features/profiles/handle";
 import { isMediaKitLive } from "@/features/media-kit/live";
+import { isShopLive } from "@/features/shop/live";
 import { checkLiveProfile } from "@/features/profiles/live-check";
 import { requestHost, shortLinkHost } from "@/features/short-links/host";
 import { SLUG_PATTERN } from "@/features/short-links/slug";
@@ -26,10 +27,11 @@ export async function proxy(request: NextRequest) {
   const shortHost = shortLinkHost();
   if (shortHost && requestHost(request.headers) === shortHost) return shortDomainGate(request);
   if (isPrivateArea(pathname, "/dashboard") || isPrivateArea(pathname, "/admin")) return authGate(request);
-  // Every other path is matched only so the short domain sees all of them; on this site, only these two shapes are gated.
+  // Every other path is matched only so the short domain sees all of them; on this site, only these shapes are gated.
   const segments = pathname.split("/").length - 1;
   if (segments === 1 && pathname !== "/") return publicProfileGate(request);
   if (segments === 2 && pathname.endsWith("/media-kit") && !pathname.startsWith("/s/")) return mediaKitGate(request);
+  if (segments === 2 && pathname.endsWith("/shop") && !pathname.startsWith("/s/")) return shopGate(request);
   return NextResponse.next();
 }
 
@@ -77,6 +79,20 @@ async function mediaKitGate(request: NextRequest) {
   const resolved = resolveHandleParam(segment);
   if (resolved.kind === "redirect") return NextResponse.redirect(new URL(`/${resolved.handle}/media-kit`, request.url), 308);
   if (resolved.kind === "not_found" || !(await isMediaKitLive(resolved.handle))) return notFound(request);
+  return NextResponse.next();
+}
+
+/** 5. A profile's shop (`/{handle}/shop`): the same canonical redirects, and a real 404 unless the shop is open. */
+async function shopGate(request: NextRequest) {
+  let segment: string;
+  try {
+    segment = decodeURIComponent(request.nextUrl.pathname.slice(1, -"/shop".length));
+  } catch {
+    return notFound(request);
+  }
+  const resolved = resolveHandleParam(segment);
+  if (resolved.kind === "redirect") return NextResponse.redirect(new URL(`/${resolved.handle}/shop`, request.url), 308);
+  if (resolved.kind === "not_found" || !(await isShopLive(resolved.handle))) return notFound(request);
   return NextResponse.next();
 }
 

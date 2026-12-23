@@ -1046,6 +1046,336 @@
     outline: 2px solid var(--pp-accent, currentColor);
     outline-offset: 2px;
   }
+  /*
+   * Shop: the Home | Shop switch, product rows and cards, the Shop card and the product pop-up. Everything sizes against
+   * the column (the cards by its width, never the window's), so one rule serves the phone and the wide page.
+   */
+  .pp-tabs {
+    display: inline-flex;
+    align-self: var(--pp-items, center);
+    gap: 0.125rem;
+    padding: 0.25rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--pp-text, #18181b) 14%, transparent);
+  }
+  .pp-tabs > :is(a, button) {
+    display: grid;
+    place-items: center;
+    min-width: 5.5rem;
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .pp-tabs > :is([aria-current], [aria-pressed="true"]) {
+    background: var(--pp-btn-bg, #18181b);
+    color: var(--pp-btn-text, #fafafa);
+  }
+  .pp-tabs > :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+  }
+  .pp-shop {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+  }
+  /* A product: the whole card is the link (a stretched pseudo-element); the arrows and the share menu sit above it. */
+  .pp-product {
+    position: relative;
+    display: grid;
+    height: 100%;
+    overflow: hidden;
+    border: var(--pp-btn-border-width, 0px) solid var(--pp-btn-border, transparent);
+    border-radius: min(var(--pp-btn-radius, 12px), 24px);
+    background: var(--pp-btn-bg, #18181b);
+    color: var(--pp-btn-text, #fafafa);
+    box-shadow: var(--pp-btn-shadow, none);
+    backdrop-filter: var(--pp-btn-blur, none);
+  }
+  .pp-product-media {
+    position: relative;
+    overflow: hidden;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+  .pp-product-photo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .pp-product-text {
+    display: grid;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+  .pp-product-link {
+    color: inherit;
+    text-decoration: none;
+  }
+  .pp-product-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .pp-product-link:focus-visible {
+    outline: none;
+  }
+  .pp-product-link:focus-visible::after {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+    border-radius: inherit;
+  }
+  .pp-product-title {
+    font-weight: 650;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .pp-product-meta,
+  .pp-product-desc {
+    font-size: 0.8em;
+    line-height: 1.3;
+  }
+  .pp-product > .pp-link-share {
+    z-index: 1;
+  }
+  .pp-product[data-layout="list"] {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 3.5rem;
+    padding: 0.375rem;
+  }
+  .pp-product[data-layout="list"] .pp-product-media {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+  }
+  .pp-product[data-layout="list"] .pp-product-text {
+    text-align: center;
+  }
+  .pp-product:not([data-layout="list"]) {
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pp-product:not([data-layout="list"]) .pp-product-media {
+    aspect-ratio: 1;
+  }
+  .pp-cards[data-layout="showcase"] > :first-child .pp-product-media {
+    aspect-ratio: 16 / 9;
+  }
+  /* Showcase shows the whole picture above the title bar, never cropped; the tinted box fills the rest. */
+  .pp-cards[data-layout="showcase"] :is(.pp-product-photo, .pp-thumb) {
+    object-fit: contain;
+  }
+  .pp-product:not([data-layout="list"]) .pp-product-text {
+    padding: 0.6rem 2.75rem 0.6rem 0.85rem;
+    min-height: 3.375rem;
+    align-content: center;
+    text-align: left;
+  }
+  .pp-product:not([data-layout="list"]) > .pp-link-share {
+    top: auto;
+    bottom: 0.3rem;
+    transform: none;
+  }
+  /* Photo arrows on a card: translucent discs, 44 px to press, above the link. */
+  .pp-product-move {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #fff;
+    transform: translateY(-50%);
+    cursor: pointer;
+  }
+  .pp-product-move::before {
+    content: "";
+    position: absolute;
+    inset: 0.5rem;
+    z-index: -1;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.6);
+  }
+  .pp-product-move > svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  .pp-product-move[data-direction="-1"] {
+    left: 0;
+  }
+  .pp-product-move[data-direction="1"] {
+    right: 0;
+  }
+  .pp-product-move:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -6px;
+    box-shadow: inset 0 0 0 4px #18181b;
+  }
+  /* The Shop card on Home: a 2 x 2 mosaic of the first covers, then the name and the count. */
+  .pp-shop-card {
+    display: grid;
+    gap: 0.15rem;
+    justify-items: center;
+    padding: 0.75rem;
+    border: var(--pp-btn-border-width, 0px) solid var(--pp-btn-border, transparent);
+    border-radius: min(var(--pp-btn-radius, 12px), 24px);
+    background: var(--pp-btn-bg, #18181b);
+    color: var(--pp-btn-text, #fafafa);
+    box-shadow: var(--pp-btn-shadow, none);
+    backdrop-filter: var(--pp-btn-blur, none);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .pp-shop-card:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+  }
+  .pp-shop-mosaic {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    width: min(100%, 14rem);
+    margin-bottom: 0.5rem;
+    overflow: hidden;
+    border-radius: 8px;
+  }
+  .pp-shop-mosaic > * {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  /* The product pop-up, in the pop-up's fixed colors like the other sheets. */
+  .pp-sheet .pp-product-detail {
+    --pp-btn-bg: #18181b;
+    --pp-btn-text: #fff;
+    --pp-btn-border: #18181b;
+    --pp-btn-border-width: 1px;
+    --pp-btn-radius: 16px;
+    --pp-btn-shadow: none;
+    --pp-btn-blur: none;
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .pp-product-price {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 650;
+  }
+  .pp-product-note {
+    margin: 0;
+    color: #52525b;
+    font-size: 0.8125rem;
+  }
+  .pp-product-about {
+    margin: 0;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .pp-product-host {
+    margin: 0;
+    color: #52525b;
+    font-size: 0.8125rem;
+  }
+  .pp-gallery {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .pp-gallery-stage {
+    position: relative;
+    aspect-ratio: 1;
+    max-height: 55dvh;
+    margin-inline: auto;
+    width: min(100%, 55dvh);
+    overflow: hidden;
+    border-radius: 16px;
+    background: #f4f4f5;
+  }
+  .pp-gallery-stage img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .pp-gallery-move {
+    position: absolute;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 1px solid rgb(24 24 27 / 0.2);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.92);
+    color: #18181b;
+    transform: translateY(-50%);
+    cursor: pointer;
+  }
+  .pp-gallery-move > svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  .pp-gallery-move[data-direction="-1"] {
+    left: 0.5rem;
+  }
+  .pp-gallery-move[data-direction="1"] {
+    right: 0.5rem;
+  }
+  .pp-gallery-dots {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .pp-gallery-dots > button {
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .pp-gallery-dots > button::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: #a1a1aa;
+  }
+  .pp-gallery-dots > button[aria-current="true"]::before {
+    background: #18181b;
+  }
+  @media (forced-colors: active) {
+    .pp-product,
+    .pp-shop-card,
+    .pp-tabs {
+      border: 1px solid CanvasText;
+    }
+    .pp-tabs > [aria-current],
+    .pp-tabs > [aria-pressed="true"] {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
   /* Share and Subscribe pop-ups. Fixed colors, like the one of a locked link. */
   .pp-sheet {
     width: min(32.5rem, calc(100vw - 2rem));
@@ -1527,6 +1857,15 @@
   .pp-social[data-style="icon"] .pp-social-link {
     width: 2.75rem;
     padding: 0;
+  }
+  /* A thin ring in the icon's color, replacing the button's own border (a box-shadow list can't take the theme's "none"). */
+  .pp-social[data-outline] .pp-social-link {
+    border: 1.5px solid var(--logo, currentColor);
+  }
+  @media (forced-colors: active) {
+    .pp-social[data-outline] .pp-social-link {
+      border: 1.5px solid CanvasText;
+    }
   }
   /* LinkedIn's own file, filled like the other logos; kept when printing and in high-contrast mode. */
   .logo-linkedin {

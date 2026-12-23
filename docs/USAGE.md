@@ -21,7 +21,7 @@ The dashboard opens on **Home**, which shows the profile you're working on:
 - **In the last week:** where most of your views came from, views and clicks by day, and the links clicked most. **Last 7 days** opens Insights. If the administrator keeps analytics for less than a week, it covers the days that are kept.
 - **Your setup checklist:** what a new page still needs, from a bio to publishing. It follows your saved draft. **Skip** hides a step in this browser only, and the checklist goes away when nothing is left.
 
-The account menu, at the top, switches between your profiles. On a phone, the main pages are at the bottom of the screen and the rest are under **More**.
+The account menu, at the top, switches between your profiles. On a phone, the main pages are at the bottom of the screen and the rest are under **More**, a page that lists your messages, your shop, the tools, your account and, for administrators, administration. It can be opened on a larger screen too, at `/dashboard/more`.
 
 ## Profiles
 
@@ -84,10 +84,12 @@ The button with a screen icon beside the preview (next to **View as** on a small
 The **Content** section lists the page's blocks in order. **Add** opens everything you can add; paste an address there and press Enter to add it as a link. Choose a block to change its settings.
 
 - **Show total followers,** under the social icons at the top of the list, adds a line such as "12.5K followers · Dec 2026" below your bio. You add up and type the total yourself, with the date you counted it. COVALink doesn't connect to your accounts, check the number or update it.
+- **Social icon colors.** Under **Design**, **Buttons**, choose how every social icon is colored: **Auto** (black or white, whichever shows on your buttons, with Facebook and WhatsApp in their own colors; the default), **Brand colors**, **Theme color** (your button text color) or **Custom**. **Outline** adds a thin ring around each icon. To color one icon differently, open it in the **Social icons** pop-up and choose a color; **Reset** takes it back to the page's choice. COVALink warns when an icon has under 3:1 contrast with its button. Some brands allow their logo only in its own colors, black or white, so check a brand's rules before you change them.
 - **Order:** drag a block, or use **Move** in its ⋯ menu, which does the same from the keyboard.
 - **Hide:** the eye on a block takes it off your page. It stays in the draft.
 - **Archive:** sets a block aside. Archived blocks aren't on your page; open the archive at the top of the list to restore one or delete it for good. They count towards the limit of 100 blocks.
 - **Several at once:** the checklist button at the top lets you hide, move or archive several blocks together.
+- **Product:** a link to an outside store with photos, under **Add** (also as a tile and under **Commerce**). A product added here is shown on your page in its place among your links, and can go into a collection, which draws it in that collection's layout. It is also on your [shop](#shop) page. Switch **Show on my page** off in its settings to keep it on the shop only.
 - **Share:** gives the address of one block on your page. Clicks on a link that was opened this way are also counted separately under its **Insights**.
 
 **Sharing by visitors:** your page has a share button at its top right, and each link and contact button has a ⋮ menu. Both offer **Copy link** and places to post it, and nothing is sent anywhere until the visitor picks one. A link shared this way counts like one you share yourself, and opens the address everyone gets, even if a rule showed the visitor another one. For a locked link, only its place on your page is shared, never the address behind it.
@@ -109,6 +111,7 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 | Music | A Spotify track, album, playlist, artist, episode or show, or a SoundCloud track or playlist |
 | Subscribe | An email sign-up form with a title, an optional description and a button label ([Audience](#audience)) |
 | Message | A button that opens your message form ([Messages](#messages)) |
+| Product | A link to an outside store, with photos, shown on your [shop](#shop) page and, if you want, among the other blocks |
 
 **Links** must be `http` or `https` addresses. Addresses without a scheme, such as `example.com`, are saved as `https`.
 
@@ -154,7 +157,7 @@ Each profile has an **Insights** page, visible only to you. The button at the to
 - **Views, clicks and new contacts,** with the change from the same number of days just before. Nothing is shown beside a number when there is nothing to compare it with.
 - **Page activity** opens the numbers by day: total and unique views and clicks, and your click rate, with a table under **The numbers by day**. Unique views and clicks are estimates, shown when visitors can be told apart. Press a name under the chart to hide it. Point at a day to read its numbers, or move to the chart with Tab and use the arrow keys. Periods over three months are drawn by week.
 - **Top traffic sources** opens the websites your views came from. The checkboxes choose which of the biggest ones are drawn.
-- **Most clicked** opens every link, image and group of social icons that was clicked, in order.
+- **Most clicked** opens every link, image, social block, product and other block that was clicked, in order. Presses that belong to no block, such as the share button at the top of your page, are in the totals only.
 - **Visitors** opens the devices, an estimate of how many people visited, and how many opened your page with a QR code.
 - **Contacts** opens the people who signed up and confirmed, by day, and whether they signed up on your page or with your business card. **See all contacts** opens the Audience page.
 - **Short links** shows the clicks on the profile's [short links](#link-shortener) in the period, most clicked first. They're counted apart from your page's views and clicks, because a short link sends people straight to its destination without opening your page.
@@ -163,6 +166,16 @@ Each profile has an **Insights** page, visible only to you. The button at the to
 How it counts:
 
 - COVALink doesn't use cookies for analytics and doesn't store visitors' IP addresses.
+- **What counts as a click:** anything a visitor presses that does something on your published page.
+  - Links, linked images, and each social icon on its own.
+  - **Email**, **Phone**, **Contact card** (when the download is sent), **Message** and **Subscribe**, whether they are blocks or the buttons at the top of your page.
+  - The **share** button at the top of your page, and a block's ⋮ share menu, each time it's opened.
+  - A **Video** or **Music** player: only the press that loads the player. Nothing a visitor does inside the player is counted.
+  - A product, and **Visit store** in a product's panel.
+  - Headings, text, dividers and spacers can't be clicked and have no count.
+  - All of these are included in your click totals and click rate.
+- **Where the counts show:** on each row in the editor's **Content** section ("0 clicks" too), in a block's own **Insights** tab, per icon in a social block, in the numbers beside the buttons under **Header**, and in **Most clicked** here.
+- **Not counted:** your own clicks while you're signed in, and anything in the editor's preview: it sends nothing. The same filters as for views apply.
 - Your own signed-in visits, bots and link-preview requests aren't counted, so the numbers are estimates.
 - Whether visitor counts are available depends on how the installation is configured.
 - Days are in UTC. Old analytics are deleted after the retention period the administrator sets.
@@ -245,6 +258,23 @@ These settings apply to your page as soon as you save them, without publishing.
 - **Limits:** each side can send 20 messages an hour and 100 a day in a conversation. New messages have the same hourly and daily limits as [sign-ups](#audience), counted separately, except that one email address gets at most three confirmation emails an hour and ten a day from both together.
 - **What it needs:** the same as Subscribe: email set up on the server, a server that can tell visitors apart, and your own email address verified. The administrator can also turn messages off for everyone. While something is missing, visitors don't see the button or the blocks, and your inbox says why.
 - Deleting a profile deletes its conversations and its list of blocked visitors.
+
+## Shop
+
+The shop is a page of products that link out to the stores that sell them. **Nothing is sold, paid for or stored inside COVALink:** a product is a picture, a title and a link to an outside store, such as an affiliate link or your own shop.
+
+- **Adding products:** the **Content** section has two tabs, **Links** and **Shop**. On **Shop**, **+ Product** adds one that is only on the shop page; **Add** on the **Links** tab adds one that is on your page too. A product has a **Title**, a **Link**, one to eight **photos** each with a description for screen readers, and an optional **Price** and **Description**. Price is just text as you type it, such as "$25" or "from 20 EUR". Photos must be images you upload here, and the first is the cover. The link must be an `https` address. A product that is missing something is saved as **Incomplete** and doesn't publish until it is fixed. Products can be reordered, hidden and archived like other blocks. Each has two switches: **Show on my page** (also among your links, independent of the shop page) and **This link may earn me a commission** (a short note, "May earn commission", appears on its card, and a line next to **Visit store**; leave it off for links that earn you nothing). The **Shop** tab lists every product; the **Links** tab lists the ones shown on your page. Both lists use one order.
+- **Publish your shop:** a switch at the top of the **Shop** tab. It's off until you turn it on, and the shop page needs at least one product that is shown and not archived. Products you show on your page work without the shop page. Like everything else, it goes live when you publish the profile.
+- **Layout:** choose how products are shown: **List**, **Grid**, **Carousel** or **Showcase**. A product with several photos lets visitors page through them. Tapping a product opens a panel with its photos, price and description, and a **Visit store** button.
+- **Show a Shop card on Home:** puts a card on your page that links to the shop, with a few of your photos and the number of products. It is separate from products you show on your page.
+- **The public page:** at `https://<domain>/<handle>/shop`. It exists only while your profile is published, the shop switch is on and a product is on the shop; otherwise the address shows "not found". It follows the profile's search-engine setting under **Settings**. It works without JavaScript.
+- **The Shop page in the dashboard,** after **Insights** in the menu (on a phone, under **More**):
+  - **Shop views:** how often the shop page was opened in the period. A visitor counts once in 30 minutes.
+  - **Product clicks:** clicks on your products, including **Visit store**.
+  - **Click rate:** product clicks divided by shop views. It can pass 100%, because one visitor can click several products or come back.
+  - **Products:** how many you have.
+  - A table lists each product with its photo, store, price, status, clicks and the date it was added. Search by title or store, and filter by status: **Published** (on the page now), **Unpublished** (finished, but not on the page yet or hidden), **Incomplete** (needs attention) and **Archived**. Archived products are hidden until you ask for them. **Add product** and each row open the **Shop** tab in the editor, which is the only place products change.
+- Product clicks also count in your [Insights](#insights-and-qr-codes) totals and under **Most clicked**; shop views appear only on the Shop page.
 
 ## Administration
 

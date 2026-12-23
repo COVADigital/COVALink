@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { Block } from "@/features/blocks/block";
 import {
   BLOCK_DEFINITIONS,
@@ -11,12 +11,14 @@ import { clickPath, SHARED_LINK, socialClickPath, SOURCE_PARAM } from "@/feature
 import { mailtoHref, telHref } from "@/features/blocks/contact-points";
 import { embedFrameAttributes, parseEmbed, type EmbedInfo } from "@/features/blocks/embeds";
 import { getSocialPlatform, socialDestination, socialLinkName } from "@/features/blocks/social-platforms";
+import { socialInk, type SocialLook } from "@/features/themes/social";
 import { vcardDataUrl, vcardFileNames, vcardPath } from "@/features/blocks/vcard";
 import { stillUrl } from "@/features/media/layout.mjs";
 import { Markdown, type MarkdownLinkProps } from "@/lib/markdown";
 import { isMediaUrl } from "@/lib/validation/media";
 import { consentText } from "@/features/audience/consent";
 import { isPublicNow, matchingRule, type Visitor } from "@/features/blocks/visibility";
+import { productOnPage } from "@/features/shop/products";
 import { Carousel } from "./carousel";
 import { EmbedPlayer } from "./embed-player";
 import { LINK_ICON_COMPONENTS } from "./link-icons";
@@ -24,7 +26,10 @@ import { LockedLink } from "./locked-link";
 import { MessageButton, type MessagePlace } from "./message-button";
 import { ShareMenu } from "./page-share";
 import { Picture } from "./picture";
-import { SocialMark } from "./social-mark";
+import { ProductItem } from "./shop";
+import type { Press } from "./press";
+import { PressLink } from "./press-link";
+import { SocialMark, socialBrandColor } from "./social-mark";
 import { SubscribeForm } from "./subscribe-form";
 
 /**
@@ -56,6 +61,8 @@ export interface RenderContext {
   clickTrackingProfileId?: string;
   /** The theme's social style, used by social blocks set to `inherit` (`theme.social.style`). */
   socialStyle?: "icon" | "pill";
+  /** The theme's social icon color and outline (`theme.social`). */
+  socialLook?: SocialLook;
   /** The profile's display name, quoted in the Subscribe block's consent line. */
   displayName?: string;
   /**
@@ -102,6 +109,11 @@ export function linkProps(ctx: RenderContext): MarkdownLinkProps {
     : { rel: "noopener nofollow ugc" };
 }
 
+/** The press to count for a block: public page only, never in the editor preview. */
+function pressOf(ctx: RenderContext, blockId: string): Press | undefined {
+  return ctx.mode === "public" && ctx.clickTrackingProfileId ? { profileId: ctx.clickTrackingProfileId, blockId } : undefined;
+}
+
 function linkBlockHref(block: { id: string }, url: string, ctx: RenderContext, rule?: number): string {
   if (ctx.mode !== "public" || !ctx.clickTrackingProfileId) return url;
   return clickPath(ctx.clickTrackingProfileId, block.id, rule);
@@ -121,6 +133,7 @@ function WithShare({ blockId, name, image, path, motion, ctx, children }: { bloc
       {page && (
         <ShareMenu
           item={{ name, image: isMediaUrl(image) ? stillUrl(image) : undefined, pageUrl: page, url: path ? new URL(path, page).toString() : `${page}#profile-block-${blockId}`, preview: ctx.mode === "preview" }}
+          press={pressOf(ctx, blockId)}
         />
       )}
     </div>
@@ -222,16 +235,18 @@ const SocialRenderer = ({ block, config, ctx }: BlockRendererProps<"social">) =>
     const destination = socialDestination(item.platform, item.url);
     if (!platform || !destination || item.hidden) return [];
     const href = tracked ? socialClickPath(tracked, block.id, index) : destination.toString();
-    return [{ index, platform, href }];
+    // An icon's own color beats the page's choice; no color means the original black or white.
+    const ink = socialInk(ctx.socialLook, item.color, socialBrandColor(item.platform));
+    return [{ index, platform, href, ink }];
   });
   if (links.length === 0) return null;
   return (
-    <ul className="pp-social" data-style={style} aria-label="Social links">
-      {links.map(({ index, platform, href }) => (
+    <ul className="pp-social" data-style={style} data-outline={ctx.socialLook?.outline || undefined} aria-label="Social links">
+      {links.map(({ index, platform, href, ink }) => (
         <li key={index}>
-          <a className="pp-social-link" href={href} aria-label={socialLinkName(platform)} {...linkProps(ctx)}>
+          <a className="pp-social-link" href={href} aria-label={socialLinkName(platform)} style={ink ? ({ "--logo": ink } as CSSProperties) : undefined} {...linkProps(ctx)}>
             <span className="pp-social-mark" aria-hidden="true">
-              <SocialMark platform={platform.id} />
+              <SocialMark platform={platform.id} plain={Boolean(ink)} />
             </span>
             {style === "pill" && (
               <span className="pp-social-label" aria-hidden="true">
@@ -245,31 +260,31 @@ const SocialRenderer = ({ block, config, ctx }: BlockRendererProps<"social">) =>
   );
 };
 
-/** A button-styled action link; email and phone actions are direct and never counted. */
-const ActionButton = ({ blockId, ctx, href, label, download }: { blockId: string; ctx: RenderContext; href: string; label: string; download?: string }) => (
+/** A button-styled action link; Email and Phone count each press through the beacon (they never navigate through `/go`). */
+const ActionButton = ({ blockId, ctx, href, label, download, counted = false }: { blockId: string; ctx: RenderContext; href: string; label: string; download?: string; counted?: boolean }) => (
   <WithShare blockId={blockId} name={label} ctx={ctx}>
-    <a className="pp-btn" href={href} download={download}>
+    <PressLink className="pp-btn" href={href} download={download} press={counted ? pressOf(ctx, blockId) : undefined}>
       <span className="pp-btn-label">
         <span className="pp-btn-title">{label}</span>
       </span>
-    </a>
+    </PressLink>
   </WithShare>
 );
 
 const EmailRenderer = ({ block, config, ctx }: BlockRendererProps<"email">) => {
   const href = mailtoHref(config.email, config.subject);
-  return href ? <ActionButton blockId={block.id} ctx={ctx} href={href} label={config.label} /> : null;
+  return href ? <ActionButton blockId={block.id} ctx={ctx} href={href} label={config.label} counted /> : null;
 };
 
 const PhoneRenderer = ({ block, config, ctx }: BlockRendererProps<"phone">) => {
   const href = telHref(config.phone);
-  return href ? <ActionButton blockId={block.id} ctx={ctx} href={href} label={config.label} /> : null;
+  return href ? <ActionButton blockId={block.id} ctx={ctx} href={href} label={config.label} counted /> : null;
 };
 
 /**
  * Contact card: the public page downloads the published card
  * from `/api/vcard`; the preview downloads the draft's card as a `data:` URL.
- * Neither is counted.
+ * The server counts the public one when it sends the card; the preview's is never counted.
  */
 const ContactRenderer = ({ block, config, ctx }: BlockRendererProps<"contact">) => {
   const href =
@@ -318,12 +333,12 @@ const ImageRenderer = ({ block, config, ctx }: BlockRendererProps<"image">) => {
  * never reaches an attribute. The Open link sits outside the box: it works
  * without JavaScript, isn't counted, and stays as the way out when a player fails.
  */
-function Embed({ embed, title, ctx }: { embed: EmbedInfo | null; title?: string; ctx: RenderContext }) {
+function Embed({ embed, title, ctx, blockId }: { embed: EmbedInfo | null; title?: string; ctx: RenderContext; blockId: string }) {
   if (!embed) return null;
   const name = title ?? embed.defaultTitle;
   return (
     <div className="pp-embed">
-      <EmbedPlayer frame={embedFrameAttributes(embed)} box={embed.box} kind={embed.kind} label={embed.label} name={name} loadable={ctx.mode === "public"} />
+      <EmbedPlayer frame={embedFrameAttributes(embed)} box={embed.box} kind={embed.kind} label={embed.label} name={name} loadable={ctx.mode === "public"} press={pressOf(ctx, blockId)} />
       <a className="pp-embed-open" href={embed.canonicalUrl} target="_blank" rel="noopener nofollow ugc" aria-label={`Open on ${embed.label}: ${name}`}>
         Open on {embed.label}
       </a>
@@ -331,8 +346,8 @@ function Embed({ embed, title, ctx }: { embed: EmbedInfo | null; title?: string;
   );
 }
 
-const VideoRenderer = ({ config, ctx }: BlockRendererProps<"video">) => <Embed embed={parseEmbed(config.url, "video")} title={config.title} ctx={ctx} />;
-const MusicRenderer = ({ config, ctx }: BlockRendererProps<"music">) => <Embed embed={parseEmbed(config.url, "music")} title={config.title} ctx={ctx} />;
+const VideoRenderer = ({ block, config, ctx }: BlockRendererProps<"video">) => <Embed embed={parseEmbed(config.url, "video")} title={config.title} ctx={ctx} blockId={block.id} />;
+const MusicRenderer = ({ block, config, ctx }: BlockRendererProps<"music">) => <Embed embed={parseEmbed(config.url, "music")} title={config.title} ctx={ctx} blockId={block.id} />;
 
 /** Fixed sizes only (`data-size` → globals.css); never focusable or announced. */
 const SpacerRenderer = ({ config }: BlockRendererProps<"spacer">) => <div className="pp-spacer" data-size={config.size} aria-hidden="true" />;
@@ -362,13 +377,23 @@ const MessageRenderer = ({ block, config, ctx }: BlockRendererProps<"message">) 
 );
 
 /** A collection's title and links. `ProfileBlocks` passes the links; an empty collection isn't shown to visitors. */
+/** A product on Home: the shop's card, in the layout of the collection it sits in (a plain list outside one). */
+const ProductRenderer = ({ block, ctx, layout = "list" }: BlockRendererProps<"product"> & { layout?: BlockConfig<"collection">["layout"] }) => (
+  <ProductItem
+    product={block}
+    env={{ mode: ctx.mode, profileId: ctx.clickTrackingProfileId, pageUrl: ctx.share?.pageUrl, newTab: ctx.openLinksInNewTab }}
+    layout={layout}
+    eager={false}
+  />
+);
+
 const CollectionRenderer = ({ block, config, ctx, links = [] }: BlockRendererProps<"collection"> & { links?: readonly ViewBlock[] }) => {
   if (links.length === 0) {
     return ctx.mode === "preview" ? <p className="pp-incomplete">Empty collection: add a link to show it on your page.</p> : null;
   }
   const items = links.map((link) => (
-    <li key={link.id} className="pp-block" id={`profile-block-${link.id}`} data-block-id={link.id} data-block-type="link">
-      <BlockContent block={link} ctx={ctx} card={config.layout !== "list"} />
+    <li key={link.id} className="pp-block" id={`profile-block-${link.id}`} data-block-id={link.id} data-block-type={link.type}>
+      <BlockContent block={link} ctx={ctx} card={config.layout !== "list"} layout={config.layout} />
     </li>
   ));
   return (
@@ -407,19 +432,22 @@ export const BLOCK_RENDERERS: RendererMap = {
   subscribe: SubscribeRenderer,
   message: MessageRenderer,
   collection: CollectionRenderer,
+  product: ProductRenderer,
 };
 
 function isIncomplete(block: ViewBlock): block is IncompleteBlock {
   return "incomplete" in block;
 }
 
-function RenderBlock({ block, ctx, ...rest }: { block: Block; ctx: RenderContext; card?: boolean; links?: readonly ViewBlock[] }) {
+type Extras = { card?: boolean; links?: readonly ViewBlock[]; layout?: BlockConfig<"collection">["layout"] };
+
+function RenderBlock({ block, ctx, ...rest }: { block: Block; ctx: RenderContext } & Extras) {
   if (!isRenderableBlockType(block.type)) return null;
   const Renderer = BLOCK_RENDERERS[block.type] as ComponentType<BlockRendererProps<RenderableBlockType>>;
   return <Renderer block={block as never} config={block.config as never} ctx={ctx} {...rest} />;
 }
 
-function BlockContent({ block, ctx, ...rest }: { block: ViewBlock; ctx: RenderContext; card?: boolean; links?: readonly ViewBlock[] }) {
+function BlockContent({ block, ctx, ...rest }: { block: ViewBlock; ctx: RenderContext } & Extras) {
   return isIncomplete(block) ? (
     <p className="pp-incomplete">Incomplete {BLOCK_DEFINITIONS[block.type].label.toLowerCase()}: finish it in the editor.</p>
   ) : (
@@ -439,6 +467,7 @@ export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext,
       const parent = b.collection ? complete.find((c) => c.id === b.collection) : undefined;
       return ctx.mode === "preview" && b.visible && (!parent || parent.visible);
     }
+    if (b.type === "product") return productOnPage(b, complete, ctx.now);
     if (!isPublicNow(b, complete, ctx.now)) return false;
     if (b.type === "subscribe") return ctx.mode === "preview" || Boolean(ctx.subscribeLive);
     if (b.type === "message") return ctx.mode === "preview" || Boolean(ctx.message);
@@ -446,7 +475,7 @@ export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext,
   });
 }
 
-const collectionOf = (b: ViewBlock) => (isIncomplete(b) ? b.collection : b.type === "link" ? b.config.collection : undefined);
+const collectionOf = (b: ViewBlock) => (isIncomplete(b) ? b.collection : b.type === "link" || b.type === "product" ? b.config.collection : undefined);
 
 export function ProfileBlocks({ blocks, ctx }: { blocks: readonly ViewBlock[]; ctx: RenderContext }) {
   const shown = blocksFor(blocks, ctx);

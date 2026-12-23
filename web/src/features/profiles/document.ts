@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { blockSchema, parseBlock, type Block, type DraftBlock } from "@/features/blocks/block";
+import { COLLECTION_LAYOUTS } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import { storedThemeSchema, type ThemeConfig } from "@/features/themes/schema";
 import { DEFAULT_THEME } from "@/features/themes/theme";
@@ -14,11 +15,23 @@ const headerSchema = z.object({
   avatarUrl: optionalImageSrcSchema,
 });
 
+/** The shop page's switches. Nothing is public until `published`, and then only if a product is. */
+export const DEFAULT_SHOP = { published: false, layout: "list" as const, onHome: false };
+const shopSchema = z.object({
+  published: z.boolean().default(false),
+  layout: z.enum(COLLECTION_LAYOUTS).default("list"),
+  /** A Shop card among the Home blocks. */
+  onHome: z.boolean().default(false),
+});
+export type ShopSettings = z.output<typeof shopSchema>;
+
 const settingsSchema = z.object({
   openLinksInNewTab: z.boolean().default(false),
   showBranding: z.boolean().default(true),
   /** A Subscribe button at the top of the page. Off until the owner turns it on, because it collects email addresses. */
   subscribeButton: z.boolean().default(false),
+  // An unreadable shop setting falls back to off; failing here would reset every setting, `noindex` included.
+  shop: shopSchema.default(DEFAULT_SHOP).catch(DEFAULT_SHOP),
   seo: z.object({
     title: z.string().trim().max(70).optional().transform((v) => v || undefined),
     description: z.string().trim().max(160).optional().transform((v) => v || undefined),
@@ -55,7 +68,7 @@ export function createDefaultDocument(displayName: string): ProfileDocument {
     header: { displayName, bio: "", avatarUrl: undefined },
     blocks: [],
     theme: DEFAULT_THEME,
-    settings: { openLinksInNewTab: false, showBranding: true, subscribeButton: false, seo: { title: undefined, description: undefined, noindex: false } },
+    settings: { openLinksInNewTab: false, showBranding: true, subscribeButton: false, shop: DEFAULT_SHOP, seo: { title: undefined, description: undefined, noindex: false } },
   };
 }
 

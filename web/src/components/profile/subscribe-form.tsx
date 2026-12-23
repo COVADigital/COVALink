@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { SUBSCRIBE_PATH } from "@/features/audience/consent";
+import { sendPress } from "./press";
 
 /**
  * The Subscribe block's form on the public page. It posts the address with the
@@ -44,6 +45,7 @@ export function SubscribeForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inert || !profileId || state === "sending") return;
+    if (blockId) sendPress({ profileId, blockId });
     setState("sending");
     try {
       const res = await fetch(SUBSCRIBE_PATH, {

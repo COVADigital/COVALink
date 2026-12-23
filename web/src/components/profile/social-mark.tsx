@@ -17,17 +17,22 @@ const OWN_COLORS: Partial<Record<string, { fill: string; r: number }>> = {
   whatsapp: { fill: "#25d366", r: 10.5 },
 };
 
+/** A logo's own color (`#rrggbb`); the website globe has none. */
+export const socialBrandColor = (platform: string): string | undefined =>
+  platform === "linkedin" ? "#0a66c2" : LOGOS[platform] ? `#${LOGOS[platform]!.hex.toLowerCase()}` : undefined;
+
 /**
  * A platform's logo, sized by `className`: black or white (`--logo`, whichever
  * shows on the surface), because most brands allow no other single color. A
  * website gets a globe. Decorative: the link or button around it is named.
+ * `plain` draws it in the single color `--logo` holds, even Facebook and WhatsApp (the page's color choice).
  */
-export function SocialMark({ platform, className = "size-7.5" }: { platform: string; className?: string }) {
+export function SocialMark({ platform, className = "size-7.5", plain = false }: { platform: string; className?: string; plain?: boolean }) {
   // LinkedIn isn't in the set and allows only its own file, unaltered: `linkedin.png`, from brand.linkedin.com.
   if (platform === "linkedin") return <span aria-hidden="true" className={`logo-linkedin ${className}`} data-logo={platform} />;
   const logo = LOGOS[platform];
-  if (!logo) return <Globe aria-hidden="true" className={className} />;
-  const own = OWN_COLORS[platform];
+  if (!logo) return <Globe aria-hidden="true" className={className} style={plain ? { color: "var(--logo)" } : undefined} />;
+  const own = plain ? undefined : OWN_COLORS[platform];
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={`fill-(--logo) forced-colors:fill-[CanvasText] ${className}`} data-logo={platform}>
       {own && <circle cx="12" cy="12" r={own.r} fill="#fff" />}

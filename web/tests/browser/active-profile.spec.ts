@@ -162,7 +162,7 @@ test("opening an owned profile's editor or analytics directly does the same", as
   await page.goto(`/dashboard/profiles/${shopId}/analytics`);
   await expect(switcher(page)).toContainText("Shop");
   // The sidebar lists the profiles under Analytics and marks the one shown.
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Shop", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Main" }).locator('a[aria-current="page"]')).toHaveText("Shop");
   await expectRemembered(page, shopId, "Shop");
 
   const actions = countActions(page);

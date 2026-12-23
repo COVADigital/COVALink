@@ -11,9 +11,10 @@ import { BEACON_PATH, SOURCE_PARAM } from "@/features/analytics/paths";
  * the address bar, so a reload or a shared copy isn't attributed to the QR
  * code again. The beacon carries only the profile id, the source and
  * `document.referrer`; it sets and reads no cookies or storage. Visitors
- * without JavaScript aren't counted.
+ * without JavaScript aren't counted. On the shop page (`kind="shop"`) the beacon
+ * says so, and the server records a shop view instead of a profile view.
  */
-export function ViewBeacon({ profileId }: { profileId: string }) {
+export function ViewBeacon({ profileId, kind = "profile" }: { profileId: string; kind?: "profile" | "shop" }) {
   // A ref, not a local: it survives React's development double-mount, so one page load sends one beacon.
   const sentFor = useRef<string | null>(null);
   useEffect(() => {
@@ -32,7 +33,7 @@ export function ViewBeacon({ profileId }: { profileId: string }) {
       fetch(BEACON_PATH, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ p: profileId, ...(source && { s: source }), ...(referrer && { r: referrer }) }),
+        body: JSON.stringify({ p: profileId, ...(kind === "shop" && { k: "shop" }), ...(source && { s: source }), ...(referrer && { r: referrer }) }),
         keepalive: true,
         credentials: "same-origin",
         cache: "no-store",
@@ -44,6 +45,6 @@ export function ViewBeacon({ profileId }: { profileId: string }) {
       return () => document.removeEventListener("prerenderingchange", send);
     }
     send();
-  }, [profileId]);
+  }, [profileId, kind]);
   return null;
 }

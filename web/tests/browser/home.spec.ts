@@ -225,7 +225,7 @@ test.describe("phone", () => {
     expect(await fits(page)).toBe(true);
     const tabs = page.getByRole("navigation", { name: "Main" });
     await expect(tabs).toBeInViewport();
-    await expect(tabs.getByRole("link")).toHaveText(["Home", "Profiles", "Insights", "Audience"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Home", "Profiles", "Insights", "Audience", "More"]);
     const small = await page.evaluate(() =>
       [...document.querySelectorAll("main a, main button, nav[aria-label=Main] a, nav[aria-label=Main] button, header button")]
         .filter((el) => (el as HTMLElement).offsetParent !== null && (el as HTMLElement).offsetHeight < 44)
@@ -237,8 +237,9 @@ test.describe("phone", () => {
     await page.getByRole("button", { name: /% set up$/ }).click();
     await expect(checklist(page)).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Escape");
-    await tabs.getByRole("button", { name: "Workspace menu" }).click();
-    await page.getByRole("menuitem", { name: "Business card" }).click();
+    await tabs.getByRole("link", { name: "More" }).click();
+    await expect(page).toHaveURL(/\/dashboard\/more$/);
+    await page.getByRole("main").getByRole("link", { name: /Business card/ }).click();
     await expect(page).toHaveURL(/\/card$/);
     expect(await fits(page)).toBe(true);
     await page.goto("/dashboard");

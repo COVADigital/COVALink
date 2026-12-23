@@ -62,9 +62,9 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
     return null;
   });
   // So does it without click counts: they only decorate the list.
-  const { days: clickDays, clicks } = await getBlockClicks(user.id, profile.id).catch((err) => {
+  const { days: clickDays, clicks, targets, topBar } = await getBlockClicks(user.id, profile.id).catch((err) => {
     logger.error({ err, profileId: profile.id }, "Loading click counts failed");
-    return { days: env().ANALYTICS_RETENTION_DAYS, clicks: {} };
+    return { days: env().ANALYTICS_RETENTION_DAYS, clicks: {}, targets: {}, topBar: {} };
   });
   // As in the dashboard header: the profile being edited is shown as active and remembered.
   const { active, all, sync } = await getActiveProfile(user.id, profile.id);
@@ -97,6 +97,8 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
           media,
           origin: new URL(env().APP_URL).origin,
           clicks,
+          targets,
+          topBar,
           clickDays,
           countryKnown: Boolean(env().COUNTRY_HEADER),
         }}

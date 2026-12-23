@@ -179,28 +179,24 @@ test("desktop: Dark from the account menu persists across reload, and System rem
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("Dark from the workspace menu persists across reload, with 44 px choices", async ({ page, baseURL, context }) => {
+  test("Dark from the More page persists across reload, with 44 px choices", async ({ page, baseURL, context }) => {
     await signIn(page, baseURL!);
-    await page.goto("/dashboard");
-    const menu = themeMenu(page, "Workspace menu");
-    await menu.open();
+    await page.goto("/dashboard/more");
+    const theme = page.getByRole("group", { name: "Dashboard theme" });
     for (const name of ["System", "Light", "Dark"]) {
-      // Layout height: the menu's open animation scales its bounding box.
-      const height = await menu.radio(name).evaluate((el) => (el as HTMLElement).offsetHeight);
+      const height = await theme.locator("label").filter({ hasText: name }).evaluate((el) => (el as HTMLElement).offsetHeight);
       expect(height, `${name} choice height`).toBeGreaterThanOrEqual(44);
     }
-    await menu.radio("Dark").click();
+    await theme.locator("label").filter({ hasText: "Dark" }).click();
     await expect(scope(page)).toHaveAttribute("data-color-mode", "dark");
-    await expect(menu.radio("Dark")).toHaveAttribute("aria-checked", "true");
+    await expect(theme.getByRole("radio", { name: "Dark" })).toBeChecked();
     expect((await modeCookie(context))?.value).toBe("dark");
 
-    await page.keyboard.press("Escape");
     await page.reload();
     await expect(scope(page)).toHaveAttribute("data-color-mode", "dark");
-    await menu.open();
-    await expect(menu.radio("Dark")).toHaveAttribute("aria-checked", "true");
+    await expect(theme.getByRole("radio", { name: "Dark" })).toBeChecked();
 
-    await menu.radio("System").click();
+    await theme.locator("label").filter({ hasText: "System" }).click();
     await expect(scope(page)).toHaveAttribute("data-color-mode", "system");
     expect(await modeCookie(context)).toBeUndefined();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
