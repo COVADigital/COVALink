@@ -647,10 +647,10 @@ describe("migration 0004 database checks", () => {
     };
     expect(await violates(ins({}))).toBe("ok");
     expect(await violates(ins({ type: "click", block_id: ID(1), visitor_hash: "a".repeat(64), referrer_host: "x.example.com", source: "qr" }))).toBe("ok");
-    // An unknown type also breaks the view/click block rule; PostgreSQL may report either check.
+    // An unknown type also breaks the block rule; PostgreSQL may report either check.
     expect(await violates(ins({ type: "hover" }))).toMatch(/^23514:analytics_events_(type_valid|block_by_type)$/);
     const [typeCheck] = await testSql()`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'analytics_events_type_valid'`;
-    expect(typeCheck.def).toMatch(/type = ANY \(ARRAY\['view'::text, 'click'::text\]\)/);
+    expect(typeCheck.def).toMatch(/type = ANY \(ARRAY\['view'::text, 'click'::text, 'shop_view'::text\]\)/);
     expect(await violates(ins({ device: "fridge" }))).toBe("23514:analytics_events_device_valid");
     expect(await violates(ins({ block_id: ID(1) }))).toBe("23514:analytics_events_block_by_type");
     expect(await violates(ins({ type: "click" }))).toBe("23514:analytics_events_block_by_type");

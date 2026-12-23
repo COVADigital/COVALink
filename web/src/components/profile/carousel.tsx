@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** A row of cards that scrolls sideways. The buttons move it by one view; touch, trackpads and Tab work without them. */
-export function Carousel({ label, children }: { label?: string; children: ReactNode }) {
+export function Carousel({ label, noun = "links", children }: { label?: string; noun?: string; children: ReactNode }) {
   const list = useRef<HTMLUListElement>(null);
   const [ends, setEnds] = useState({ start: true, end: true });
 
@@ -37,8 +37,8 @@ export function Carousel({ label, children }: { label?: string; children: ReactN
       <ul className="pp-cards" data-layout="carousel" ref={list} aria-label={label}>
         {children}
       </ul>
-      {button(-1, "Previous links", ends.start)}
-      {button(1, "More links", ends.end)}
+      {button(-1, `Previous ${noun}`, ends.start)}
+      {button(1, `More ${noun}`, ends.end)}
     </div>
   );
 }

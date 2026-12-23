@@ -170,17 +170,21 @@ Each later migration is added to this table with its release, and whether the pr
 
 `0011_media_stills` only adds an empty column with its constraints and indexes, so an image built before it still runs after it. See the next section for what that older image does with animations.
 
+`0017_shop_views` widens two checks on the analytics table to allow shop views and clicks that name a part of a block or a top-bar button, and adds a nullable column for that part. Nothing is removed, so an image built before it still runs after it. The older image ignores shop views, and counts the extra click rows as ordinary clicks on their block or not at all. It doesn't know the product block (see the next section). Reversing the migration by hand isn't supported or recommended: it needs every shop view row and every click row without a block or with a part deleted first, and a restore of the backup taken before the upgrade is simpler.
+
 ### Profile content written by a newer release
 
 Profile content is stored as versioned blocks, so it can be newer than the code without a migration. An older release leaves stored content unchanged and skips any block it doesn't know:
 
 - Collections, and links that use a thumbnail, a featured layout, a collection or a power-up (schedule, animate, prioritize, rules or lock), disappear from public pages until the newer release is back. Other links keep working.
 - A link with a rule by location disappears in the same way, also in a release that knows the other rules.
-- A block of social icons with a hidden icon disappears as a whole.
+- A block of social icons with a hidden icon, or with an icon given its own colour, disappears as a whole.
+- Social icon colours other than the default (brand, theme or a custom colour, and the outline) aren't drawn: icons keep the default black or white. The editor shows the theme as locked, keeps it unchanged and can still save the rest.
 - Archived blocks stay off the page.
 - A locked link's address isn't exposed, because the whole link is skipped.
 - An uploaded animation plays for everyone, also for visitors who ask for reduced motion, and as a page background. Its still first frame appears in the owner's library as a separate image. If the owner deletes the still there, the animation keeps working, but visitors who ask for reduced motion see no image once the newer release is back; upload it again to fix that. Deleting the animation there leaves the still's file behind, which `media:gc` removes.
 - A header layout, a banner and a logo aren't drawn: the page has the classic header with the title as text. The editor shows the theme as locked, keeps it unchanged and can still save the rest. The exception is a profile image chosen from the larger uploads: it still shows, but the older editor refuses to save the header or publish until another image is chosen.
+- Products disappear from the shop page and from your page (where you showed them among your links), and so does the shop page itself when none is left, until the newer release is back. A product's own settings (shown on the page, may earn a commission, the collection it is in) are saved with it and come back with it. The Shop tab isn't there either, and the older editor refuses to save a profile that has products.
 - A page's follower total isn't shown, and doesn't stop the older editor from saving. It's kept in the profile and shows again with the newer release.
 
 So that nothing is lost, the older editor refuses to save changes to a profile that has any of these, until the newer release is back. The exception is an **unfinished draft** (one saved with problems still to fix): when only the unfinished draft uses them, the older editor doesn't show it, opens the last valid draft instead, and replaces the unfinished one at the next save. Keep the backup from before the rollback if such drafts matter.

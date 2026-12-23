@@ -6,6 +6,7 @@ import { useContext, useRef, useState, type ReactNode } from "react";
 import type { AppearanceList } from "@/components/editor/appearance-editor";
 import { AudienceContext, SubscribeNotes, type BlockEditorProps } from "@/components/editor/block-editors";
 import { ImageDialog, type HeaderFields } from "@/components/editor/content/profile-summary";
+import { clickText } from "@/components/editor/content/types";
 import { EditorDialog, PILL_INK, PILL_LINE } from "@/components/editor/content/ui";
 import { ChoiceGroup, PANEL_ROW } from "@/components/editor/design/choice-tiles";
 import { SwitchRow, ThemeColor, themeFieldId } from "@/components/editor/design/fields";
@@ -125,6 +126,12 @@ async function photoColor(url: string): Promise<string | null> {
   }
 }
 
+const TOP_BAR_BUTTONS = [
+  { key: "share", name: "Share" },
+  { key: "message", name: "Message" },
+  { key: "subscribe", name: "Subscribe" },
+] as const;
+
 /**
  * The Header section: how the top of the page is arranged, the profile image,
  * the title and bio, and how the title looks. The title, bio and image are form
@@ -141,6 +148,7 @@ export function HeaderPanel({
   now,
   subscribeButton,
   onSubscribeButton,
+  topBar,
 }: {
   fields: HeaderFields;
   /** The form's bindings of the two text fields. */
@@ -153,6 +161,8 @@ export function HeaderPanel({
   now: number;
   subscribeButton: boolean;
   onSubscribeButton: (on: boolean) => void;
+  /** Presses of the top bar's buttons, by name. */
+  topBar: Record<string, { total: number }>;
 }) {
   const { theme } = list;
   const { messagesAllowed, messages, messagesHref } = useContext(AudienceContext);
@@ -362,6 +372,16 @@ export function HeaderPanel({
         onChange={onSubscribeButton}
       />
       {subscribeButton && <SubscribeNotes />}
+      <dl className="grid gap-1 rounded-2xl bg-cl-inset px-4 py-3 text-sm" aria-label="Clicks on the top bar's buttons" data-testid="top-bar-clicks">
+        {TOP_BAR_BUTTONS.filter(({ key }) => key === "share" || (key === "message" ? Boolean(messagesAllowed && messages?.button) : subscribeButton)).map(({ key, name }) => (
+          <div key={key} className="flex justify-between gap-3">
+            <dt>{name}</dt>
+            <dd className="tabular-nums" data-testid={`top-bar-${key}`}>
+              {clickText(topBar[key]?.total ?? 0)}
+            </dd>
+          </div>
+        ))}
+      </dl>
       {messagesAllowed && (
         <p className="text-xs text-cl-ink-2">
           {messages?.button ? "Your page also has a Message button." : "Your page can have a Message button too."}{" "}

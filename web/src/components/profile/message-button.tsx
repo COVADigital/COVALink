@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { MAX_MESSAGE, MESSAGE_PATH, messageConsent, type MessageIntro } from "@/features/messaging/settings";
 import { PageDialog } from "./page-share";
+import { sendPress } from "./press";
 
 /** What the form needs to know about the page. */
 export interface MessagePlace {
@@ -155,6 +156,7 @@ export function MessageButton({ place, blockId, label, className }: { place: Mes
         className={className}
         aria-haspopup="dialog"
         onClick={() => {
+          if (!inert) sendPress({ profileId: place.profileId, ...(blockId ? { blockId } : { target: "message" }) });
           setState("idle");
           setOpen(true);
         }}

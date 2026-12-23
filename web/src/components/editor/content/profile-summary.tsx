@@ -13,7 +13,8 @@ import { stillUrl } from "@/features/media/layout.mjs";
 import { followersInputSchema, followersText, type Followers } from "@/features/profiles/followers";
 import { isMediaUrl, parseImageSrc } from "@/lib/validation/media";
 import { blockFieldId, type BlockEditorProps } from "../block-editors";
-import { SocialMark } from "@/components/profile/social-mark";
+import { SocialMark, socialBrandColor } from "@/components/profile/social-mark";
+import { ColorField } from "../design/fields";
 import { rowLabel, type SocialRow } from "../block-items";
 import { CANVA_URL, MediaPicker } from "../media-picker";
 import type { BlockListState } from "../use-block-list";
@@ -414,6 +415,24 @@ function SocialDialog({ list, onClose }: { list: BlockListState; onClose: () => 
                 </option>
               ))}
             </select>
+          </div>
+          <div className="grid gap-1.5">
+            <span className="font-medium">Icon color</span>
+            {row.color ? (
+              <>
+                <ColorField path="social-icon" label="This icon" value={row.color} suggested={["#ffffff", "#000000", ...(socialBrandColor(row.platform) ? [socialBrandColor(row.platform)!] : [])]} onChange={(v) => actions.change(step, "color", v)} onPending={() => {}} />
+                <button type="button" className={`${PILL_LINE} justify-self-start`} onClick={() => actions.change(step, "color", "")}>
+                  Reset
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-cl-ink-2">Uses the color chosen for all icons in Design, Buttons.</p>
+                <button type="button" className={`${PILL_LINE} justify-self-start`} onClick={() => actions.change(step, "color", socialBrandColor(row.platform) ?? "#000000")}>
+                  Choose a color
+                </button>
+              </>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button

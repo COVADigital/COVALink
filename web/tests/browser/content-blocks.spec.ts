@@ -126,6 +126,7 @@ test("reorders from the row's Move menu with the keyboard, keeping focus and ann
   await openEditor(page);
   /** Opens the row's menu, goes to Move with the arrow keys and chooses an item, all from the keyboard. */
   const moveByKeyboard = async (label: string, item: string) => {
+    await page.mouse.move(0, 0); // a resting pointer over the menu would hover other items and close the submenu
     await page.getByRole("button", { name: `More actions for “${label}”` }).focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("m"); // typeahead

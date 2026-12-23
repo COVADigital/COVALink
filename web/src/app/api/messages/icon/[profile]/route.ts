@@ -5,9 +5,10 @@ export async function GET(request: Request, { params }: RouteContext<"/api/messa
   const query = new URL(request.url).searchParams;
   const size = ICON_SIZES.find((s) => String(s) === query.get("s"));
   if (!size) return new Response("Not found", { status: 404 });
-  const png = await chatIcon((await params).profile, size, query.get("m") === "1");
+  const { png, stored } = await chatIcon((await params).profile, size, query.get("m") === "1");
   return new Response(new Uint8Array(png), {
     // An hour, so a new or removed picture shows soon.
-    headers: { "content-type": "image/png", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" },
+    // The default icon standing in for a picture that failed to load isn't cached, so the next request tries again.
+    headers: { "content-type": "image/png", "cache-control": stored ? "public, max-age=3600" : "no-store", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" },
   });
 }

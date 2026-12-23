@@ -1,6 +1,7 @@
 import { isMediaUrl } from "@/lib/validation/media";
 import { pruneHeader } from "./header";
 import { getPreset } from "./presets";
+import { pruneSocial } from "./social";
 import { isPresetId, storedThemeSchema, THEME_VERSION, type PresetId, type ThemeConfig, type ThemeInput } from "./schema";
 
 /**
@@ -51,7 +52,7 @@ export function canonicalTheme(input: ThemeInput): ThemeConfig {
     layout: { ...input.layout },
     avatar: { ...input.avatar },
     ...(header ? { header } : {}),
-    social: { style: getPreset(input.preset).socialStyle },
+    social: { style: getPreset(input.preset).socialStyle, ...pruneSocial(input.social) },
   };
 }
 
@@ -87,6 +88,7 @@ export function toThemeInput(t: ThemeConfig): ThemeInput {
     layout: { ...t.layout },
     avatar: { ...t.avatar },
     ...(t.header ? { header: { ...t.header } } : {}),
+    ...(pruneSocial(t.social) ? { social: pruneSocial(t.social) } : {}),
   };
 }
 

@@ -97,7 +97,7 @@ export async function getProfileAnalytics(
       group by 1`),
     db.execute<{ block_id: string; clicks: number }>(sql`
       select block_id, count(*)::int as clicks from analytics_events
-      where ${scope} and type = 'click'
+      where ${scope} and type = 'click' and block_id is not null
       group by block_id order by clicks desc, block_id limit ${limit}`),
     breakdown("referrer_host", scope, limit),
     breakdown("device", scope, limit),
@@ -121,13 +121,15 @@ export async function getProfileAnalytics(
             ? block.config.alt
               ? `Image: ${block.config.alt}`
               : "Image"
-            : null;
+            : block?.type === "product"
+              ? block.config.title
+              : null;
     return {
       blockId: r.block_id,
       title,
       hidden: Boolean(block && !isPublicNow(block, blocks, Date.now())),
-      url: block?.type === "link" ? block.config.url : block?.type === "image" ? (block.config.href ?? null) : null,
-      thumbnail: block?.type === "link" ? (block.config.thumbnail ?? "") : block?.type === "image" ? block.config.src : "",
+      url: block?.type === "link" || block?.type === "product" ? block.config.url : block?.type === "image" ? (block.config.href ?? null) : null,
+      thumbnail: block?.type === "link" ? (block.config.thumbnail ?? "") : block?.type === "image" ? block.config.src : block?.type === "product" ? block.config.photos[0].src : "",
       icon: (block?.type === "link" && block.config.icon) || "",
       clicks: r.clicks,
     };
@@ -267,6 +269,12 @@ export async function getSourceTraffic(ownerId: string, profileId: string, input
   return { ...data, lines: top.map((key) => ({ key, values: data.daily.map((d) => counts.get(`${d.day} ${key}`) ?? 0) })) };
 }
 
+/** Presses of one part of a block, or of a top-bar button. */
+export interface TargetClicks {
+  total: number;
+  week: number;
+}
+
 export interface BlockClicks {
   /** Every click still kept (the retention setting decides how far back). */
   total: number;
@@ -276,17 +284,115 @@ export interface BlockClicks {
   sharedWeek: number;
 }
 
-/** Clicks per block of one of the owner's profiles, for the editor's rows and each link's Insights tab. */
-export async function getBlockClicks(ownerId: string, profileId: string): Promise<{ days: number; clicks: Record<string, BlockClicks> }> {
+/**
+ * Clicks per block of one of the owner's profiles, for the editor's rows and each link's Insights tab.
+ * `targets`: presses of a part of a block (a social icon by its position, `share`), by block id then target.
+ * `topBar`: the top bar's buttons (`share`, `message`, `subscribe`), which have no block. A block's own `total`
+ * includes its targets.
+ */
+export async function getBlockClicks(
+  ownerId: string,
+  profileId: string,
+): Promise<{ days: number; clicks: Record<string, BlockClicks>; targets: Record<string, Record<string, TargetClicks>>; topBar: Record<string, TargetClicks> }> {
   const days = await getSetting("analytics.retentionDays");
-  if (!z.uuid().safeParse(profileId).success) return { days, clicks: {} };
-  const rows = await db.execute<{ block_id: string; total: number; week: number; shared: number; shared_week: number }>(sql`
-    select e.block_id, count(*)::int as total, count(*) filter (where e.occurred_at > now() - interval '7 days')::int as week,
-           count(*) filter (where e.source = ${SHARED_LINK})::int as shared,
-           count(*) filter (where e.source = ${SHARED_LINK} and e.occurred_at > now() - interval '7 days')::int as shared_week
-    from analytics_events e join profiles p on p.id = e.profile_id
-    where e.profile_id = ${profileId} and p.owner_id = ${ownerId} and e.type = 'click' and e.block_id is not null
-      and e.occurred_at > now() - make_interval(days => ${days}::int)
-    group by e.block_id`);
-  return { days, clicks: Object.fromEntries(rows.map((r) => [r.block_id, { total: r.total, week: r.week, shared: r.shared, sharedWeek: r.shared_week }])) };
+  if (!z.uuid().safeParse(profileId).success) return { days, clicks: {}, targets: {}, topBar: {} };
+  const kept = sql`e.profile_id = ${profileId} and p.owner_id = ${ownerId} and e.type = 'click' and e.occurred_at > now() - make_interval(days => ${days}::int)`;
+  const [rows, parts] = await Promise.all([
+    db.execute<{ block_id: string; total: number; week: number; shared: number; shared_week: number }>(sql`
+      select e.block_id, count(*)::int as total, count(*) filter (where e.occurred_at > now() - interval '7 days')::int as week,
+             count(*) filter (where e.source = ${SHARED_LINK})::int as shared,
+             count(*) filter (where e.source = ${SHARED_LINK} and e.occurred_at > now() - interval '7 days')::int as shared_week
+      from analytics_events e join profiles p on p.id = e.profile_id
+      where ${kept} and e.block_id is not null
+      group by e.block_id`),
+    db.execute<{ block_id: string | null; target: string; total: number; week: number }>(sql`
+      select e.block_id, e.target, count(*)::int as total, count(*) filter (where e.occurred_at > now() - interval '7 days')::int as week
+      from analytics_events e join profiles p on p.id = e.profile_id
+      where ${kept} and e.target is not null
+      group by e.block_id, e.target`),
+  ]);
+  const targets: Record<string, Record<string, TargetClicks>> = {};
+  const topBar: Record<string, TargetClicks> = {};
+  for (const r of parts) {
+    const counts = { total: r.total, week: r.week };
+    if (r.block_id === null) topBar[r.target] = counts;
+    else (targets[r.block_id] ??= {})[r.target] = counts;
+  }
+  return { days, clicks: Object.fromEntries(rows.map((r) => [r.block_id, { total: r.total, week: r.week, shared: r.shared, sharedWeek: r.shared_week }])), targets, topBar };
+}
+
+export interface ShopProductStat {
+  blockId: string;
+  title: string;
+  /** Clicks still kept, all time (the retention setting decides how far back). */
+  clicks: number;
+  /** When the server first saved the product. */
+  addedAt: string;
+}
+
+export interface ShopInsights {
+  profile: { id: string; handle: string; label: string; isPublished: boolean };
+  range: AnalyticsRange;
+  rangeError: string | null;
+  /** Loads of the shop page in the range, and of the same number of days before (null when no longer all kept). */
+  shopViews: number;
+  previousShopViews: number | null;
+  /** Clicks on products in the range (a product leaving the page keeps its past clicks only while it is in either document). */
+  productClicks: number;
+  previousProductClicks: number | null;
+  /** `productClicks` divided by `shopViews`, as a fraction; null with no views. */
+  clickRate: number | null;
+  /** Products in the draft (any status). */
+  productCount: number;
+  products: ShopProductStat[];
+}
+
+/** The Shop page's numbers. Checks the owner first; every query is for the id it returns. */
+/** Product clicks are visits to the store (`/go`); opening a product's share menu is counted on the product's row but isn't a product click. */
+export async function getShopInsights(ownerId: string, profileId: string, input: RangeInput = {}, now: Date = new Date()): Promise<ShopInsights> {
+  if (typeof ownerId !== "string" || !ownerId || !z.uuid().safeParse(profileId).success) throw new AppError("Profile not found", "NOT_FOUND");
+  const [profile] = await db
+    .select({ id: profiles.id, handle: profiles.handle, label: profiles.label, isPublished: profiles.isPublished, draft: profiles.draft, published: profiles.published })
+    .from(profiles)
+    .where(and(eq(profiles.id, profileId), eq(profiles.ownerId, ownerId)))
+    .limit(1);
+  if (!profile) throw new AppError("Profile not found", "NOT_FOUND");
+  const retentionDays = await getSetting("analytics.retentionDays");
+  const resolved = resolveRange(input, { now, retentionDays });
+  const before = previousRange(resolved.range, { now, retentionDays });
+  const productsOf = (raw: unknown) => (raw ? readDocument(raw, profile.label).doc.blocks : []).filter((b) => b.type === "product");
+  const draftProducts = productsOf(profile.draft);
+  const ids = [...new Set([...draftProducts, ...productsOf(profile.published)].map((b) => b.id))];
+  const period = async (range: { start: Date; end: Date } | null) => {
+    if (!range) return null;
+    const [row] = await db.execute<{ views: number; clicks: number }>(sql`
+      select count(*) filter (where type = 'shop_view')::int as views,
+             count(*) filter (where type = 'click' and target is null and ${ids.length ? sql`block_id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})` : sql`false`})::int as clicks
+      from analytics_events where ${within(profile.id, range)}`);
+    return row;
+  };
+  const [current, earlier, perProduct] = await Promise.all([
+    period(resolved.range),
+    period(before),
+    ids.length
+      ? db.execute<{ block_id: string; clicks: number }>(sql`
+          select block_id, count(*)::int as clicks from analytics_events
+          where profile_id = ${profile.id} and type = 'click' and target is null and block_id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+          group by block_id`)
+      : [],
+  ]);
+  const clicksById = new Map(perProduct.map((r) => [r.block_id, r.clicks]));
+  const { views, clicks } = current!;
+  return {
+    profile: { id: profile.id, handle: profile.handle, label: profile.label, isPublished: profile.isPublished },
+    range: resolved.range,
+    rangeError: resolved.ok ? null : resolved.error,
+    shopViews: views,
+    previousShopViews: earlier?.views ?? null,
+    productClicks: clicks,
+    previousProductClicks: earlier?.clicks ?? null,
+    clickRate: views > 0 ? clicks / views : null,
+    productCount: draftProducts.length,
+    products: draftProducts.map((b) => ({ blockId: b.id, title: b.config.title, clicks: clicksById.get(b.id) ?? 0, addedAt: b.config.addedAt })),
+  };
 }

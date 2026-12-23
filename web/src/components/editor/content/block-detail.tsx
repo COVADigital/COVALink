@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { BLOCK_DEFINITIONS } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import { BLOCK_EDITORS, blockFieldId, type BlockEditorProps } from "../block-editors";
-import { itemLabel, type EditableItem } from "../block-items";
+import { inLinks, itemLabel, type EditableItem } from "../block-items";
 import { ctrlId, type BlockListState, type LinkTab, type OpenBlock, type PowerUp } from "../use-block-list";
 import { MoveMenu } from "./move-menu";
 import { Animate, LockLink, POWER_UPS, PowerUpList, Prioritize, Rules, Schedule, type PowerUpProps } from "./power-ups";
@@ -22,7 +22,7 @@ const TABS: [LinkTab, string, LucideIcon][] = [
 ];
 const SCREENS = { schedule: Schedule, animate: Animate, prioritize: Prioritize, rules: Rules, lock: LockLink };
 
-/** One block's settings, in place of the list. A link also has power-ups and its own click counts. */
+/** One block's settings, in place of the list. A link also has power-ups and its own click counts; a product has the counts too. */
 export function BlockDetail({
   item,
   open,
@@ -46,6 +46,9 @@ export function BlockDetail({
   const sub = POWER_UPS.find((p) => p.id === open.sub);
   const props: PowerUpProps = { item, list, errors: fields, countryKnown: profile.countryKnown };
   const typeLabel = BLOCK_DEFINITIONS[item.type].label;
+  const product = item.type === "product";
+  // A link has three tabs, a product two (no power-ups).
+  const tabs = product ? TABS.filter(([id]) => id !== "powerups") : TABS;
   return (
     <section aria-label={`${typeLabel} settings`} data-testid="block-detail" className="grid min-w-0 grid-cols-1 gap-2.5 pb-8 ed-lg:pr-1 ed-lg:pl-3.5">
       {sub ? (
@@ -73,17 +76,19 @@ export function BlockDetail({
                 disabled={disabled}
                 onClick={() => list.setVisible([item.id], !item.visible)}
               />
-              {item.type === "link" && <IconCircle Icon={Share} label={`Share “${label}”`} onClick={() => setSharing(true)} />}
+              {(item.type === "link" || product) && <IconCircle Icon={Share} label={`Share “${label}”`} onClick={() => setSharing(true)} />}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <IconCircle Icon={MoreHorizontal} label={`More actions for “${label}”`} disabled={disabled} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-48">
-                  <MoveMenu item={item} list={list} />
-                  <DropdownMenuItem className="min-h-11 ed-lg:min-h-9" disabled={list.items.length >= MAX_BLOCKS} onSelect={() => list.duplicate(item.id)}>
-                    <Copy aria-hidden="true" />
-                    Duplicate
-                  </DropdownMenuItem>
+                  <MoveMenu item={item} list={list} shop={product && !inLinks(item)} />
+                  {!product && (
+                    <DropdownMenuItem className="min-h-11 ed-lg:min-h-9" disabled={list.items.length >= MAX_BLOCKS} onSelect={() => list.duplicate(item.id)}>
+                      <Copy aria-hidden="true" />
+                      Duplicate
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem className="min-h-11 ed-lg:min-h-9" onSelect={() => list.archive([item.id])}>
                     <Archive aria-hidden="true" />
                     Archive
@@ -99,9 +104,9 @@ export function BlockDetail({
           {message}
         </p>
       )}
-      {item.type === "link" && !sub && (
-        <div role="group" aria-label="Link settings" className="grid grid-cols-3 rounded-full bg-cl-inset p-0.5">
-          {TABS.map(([id, name, Icon]) => (
+      {(item.type === "link" || product) && !sub && (
+        <div role="group" aria-label={`${typeLabel} settings`} className={`grid rounded-full bg-cl-inset p-0.5 ${product ? "grid-cols-2" : "grid-cols-3"}`}>
+          {tabs.map(([id, name, Icon]) => (
             <button
               key={id}
               type="button"
@@ -115,10 +120,12 @@ export function BlockDetail({
           ))}
         </div>
       )}
-      <fieldset disabled={disabled} className={`grid min-w-0 grid-cols-1 gap-4 ${item.type === "link" && !sub ? "mt-3.5" : ""}`}>
+      <fieldset disabled={disabled} className={`grid min-w-0 grid-cols-1 gap-4 ${(item.type === "link" || product) && !sub ? "mt-3.5" : ""}`}>
         <legend className="sr-only">{typeLabel} settings</legend>
-        {item.type !== "link" ? (
-          <OtherDetails item={item} list={list} media={media} errors={fields} />
+        {product && open.tab === "insights" ? (
+          <Insights item={item} profile={profile} />
+        ) : item.type !== "link" ? (
+          <OtherDetails item={item} list={list} media={media} errors={fields} targets={profile.targets[item.id]} />
         ) : sub ? (
           <PowerUpScreen id={sub.id} {...props} />
         ) : open.tab === "powerups" ? (
@@ -139,7 +146,7 @@ function PowerUpScreen({ id, ...props }: PowerUpProps & { id: PowerUp }) {
   return <Screen {...props} />;
 }
 
-function OtherDetails({ item, list, media, errors }: Omit<PowerUpProps, "countryKnown"> & { media: BlockEditorProps["media"] }) {
+function OtherDetails({ item, list, media, errors, targets }: Omit<PowerUpProps, "countryKnown"> & { media: BlockEditorProps["media"]; targets?: BlockEditorProps["targets"] }) {
   const Editor = BLOCK_EDITORS[item.type as keyof typeof BLOCK_EDITORS];
   return (
     <Editor
@@ -148,6 +155,8 @@ function OtherDetails({ item, list, media, errors }: Omit<PowerUpProps, "country
       onChange={(field, value) => list.update(item.id, field, value)}
       onBlur={(field) => list.touch(item.id, field)}
       socialRows={list.rows(item.id)}
+      photos={list.photos(item.id)}
+      targets={targets}
       media={media}
     />
   );
@@ -229,8 +238,8 @@ function Insights({ item, profile }: { item: EditableItem; profile: PanelProfile
   return (
     <div className="grid gap-6">
       <p className="rounded-full bg-cl-inset px-4 py-2 text-[0.8125rem]">
-        {total === 0 ? "No clicks yet." : `This link has ${clickText(total)}.`}
-        {item.values.lock !== "none" && " A locked link counts a click when it's opened."}
+        {total === 0 ? "No clicks yet." : `This ${item.type === "product" ? "product" : "link"} has ${clickText(total)}.`}
+        {item.type === "link" && item.values.lock !== "none" && " A locked link counts a click when it's opened."}
       </p>
       <table className="w-full text-sm">
         <caption className="pb-3 text-left text-base font-semibold">Clicks</caption>

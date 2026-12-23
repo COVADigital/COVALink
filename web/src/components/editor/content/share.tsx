@@ -225,10 +225,10 @@ export function SharePage({
   );
 }
 
-/** Shares one link (its own counted address) or a collection (its place on the page). */
+/** Shares one link or product (its own counted address) or a collection (its place on the page). */
 export function ShareLink({ item, profile, onClose, onCloseAutoFocus }: { item: EditableItem; profile: PanelProfile; onClose: () => void; onCloseAutoFocus?: (event: Event) => void }) {
-  // A locked link has no address of its own: visitors unlock it on the page.
-  const onPage = item.type !== "link" || item.values.lock !== "none";
+  // A locked link has no address of its own: visitors unlock it on the page. A product always has one.
+  const onPage = item.type === "product" ? false : item.type !== "link" || item.values.lock !== "none";
   const url = onPage ? `${profile.origin}/${profile.handle}#profile-block-${item.id}` : `${profile.origin}${clickPath(profile.id, item.id)}?${SOURCE_PARAM}=${SHARED_LINK}`;
   return (
     <EditorDialog open onClose={onClose} title="Share" width="max-w-217" onCloseAutoFocus={onCloseAutoFocus}>

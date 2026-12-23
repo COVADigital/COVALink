@@ -12,9 +12,10 @@ import { FormField } from "@/components/auth/form-field";
 import { AppearanceEditor, useAppearance, type AppearanceInfo } from "@/components/editor/appearance-editor";
 import { AudienceContext } from "@/components/editor/block-editors";
 import { ContentPanel } from "@/components/editor/content/content-panel";
+import type { ContentTab } from "@/components/editor/content/shop-tab";
 import { PREVIEW_SIZES, PreviewSizeMenu, SIZE_OF_DEVICE, type PreviewSize } from "@/components/editor/content/preview-size";
 import { SharePage } from "@/components/editor/content/share";
-import type { BlockClicks } from "@/features/analytics/service";
+import type { BlockClicks, TargetClicks } from "@/features/analytics/service";
 import { ViewAs, visitorLabel } from "@/components/editor/content/view-as";
 import { editorStatus, NETWORK_ERROR, type EditorOp, type EditorOutcome, type EditorStatus } from "@/components/editor/editor-status";
 import type { HeaderFields } from "@/components/editor/content/profile-summary";
@@ -26,7 +27,7 @@ import { useMediaLibrary } from "@/components/editor/media-picker";
 import { useBlockList } from "@/components/editor/use-block-list";
 import { WorkspaceDrawer, type WorkspaceLink } from "@/components/editor/workspace-nav";
 import { blocksFor, type ViewBlock } from "@/components/profile/blocks";
-import { ProfileView, type ViewDocument } from "@/components/profile/profile-view";
+import { ProfileView, type ProfileViewName, type ViewDocument } from "@/components/profile/profile-view";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,10 +52,10 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import type { BlockInput } from "@/features/blocks/input";
 import type { Visitor } from "@/features/blocks/visibility";
 import { publishAction, revertDraftAction, saveDraftAction, unpublishAction } from "@/features/profiles/actions";
-import type { ProfileDocument } from "@/features/profiles/document";
+import { DEFAULT_SHOP, type ProfileDocument, type ShopSettings } from "@/features/profiles/document";
 import type { Followers } from "@/features/profiles/followers";
 import type { MediaLibrary } from "@/features/media/types";
-import type { DraftPatchInput, IncompleteDraft } from "@/features/profiles/draft-input";
+import { shopInputSchema, type DraftPatchInput, type IncompleteDraft } from "@/features/profiles/draft-input";
 import { headerOf as lookOf, largeImage } from "@/features/themes/header";
 import type { PresetId, ThemeConfig, ThemeInput } from "@/features/themes/schema";
 import type { BlockListErrors } from "@/lib/errors";
@@ -84,6 +85,9 @@ export interface EditorProfile {
   origin: string;
   /** Clicks per block, and how many days they are kept. */
   clicks: Record<string, BlockClicks>;
+  /** Presses of a part of a block (a social icon by its position), by block id, and of the top bar's buttons. */
+  targets: Record<string, Record<string, TargetClicks>>;
+  topBar: Record<string, TargetClicks>;
   clickDays: number;
   /** Whether the server is told visitors' countries, so link rules can use them. */
   countryKnown: boolean;
@@ -103,6 +107,8 @@ const formSchema = z.object({
   noindex: z.boolean(),
   showBranding: z.boolean(),
   subscribeButton: z.boolean(),
+  // The shop switches (no editor control yet); sent only once changed.
+  shop: shopInputSchema,
   // The total and its date, or both empty. Set only by a dialog that has checked them.
   followers: z.string(),
   followersAsOf: z.string(),
@@ -110,7 +116,7 @@ const formSchema = z.object({
 type Values = z.infer<typeof formSchema>;
 
 /** Form values of a stored draft, or of an unfinished one exactly as it was typed. */
-function toValues({ header, seo, showBranding, subscribeButton, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "followers">, stored?: ProfileDocument["settings"]): Values {
+function toValues({ header, seo, showBranding, subscribeButton, shop, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "shop" | "followers">, stored?: ProfileDocument["settings"]): Values {
   const total = followers === undefined ? stored?.followers : followers;
   return {
     displayName: header.displayName,
@@ -121,25 +127,30 @@ function toValues({ header, seo, showBranding, subscribeButton, followers }: Pic
     noindex: seo.noindex,
     showBranding: showBranding ?? stored?.showBranding ?? true,
     subscribeButton: subscribeButton ?? stored?.subscribeButton ?? false,
+    shop: shop ?? stored?.shop ?? DEFAULT_SHOP,
     followers: total ? String(total.count) : "",
     followersAsOf: total?.asOf ?? "",
   };
 }
 
-const followersOf = ({ followers, followersAsOf }: Partial<Values>): Followers | null => (followers && followersAsOf ? { count: Number(followers), asOf: followersAsOf } : null);
+/** The form as `useWatch` reports it: every field may be missing, a nested one too. */
+type LiveValues = Omit<Partial<Values>, "shop"> & { shop?: Partial<ShopSettings> };
 
-const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, followers: doc.settings.followers });
+const followersOf = ({ followers, followersAsOf }: LiveValues): Followers | null => (followers && followersAsOf ? { count: Number(followers), asOf: followersAsOf } : null);
+
+const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, shop: doc.settings.shop, followers: doc.settings.followers });
 
 /**
  * `theme` is sent only when the appearance changed: an omitted theme keeps
  * the stored one exactly, so a content save never rewrites it.
  */
-function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; followers?: Followers | null }): DraftPatchInput {
+function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; shop?: ShopSettings; followers?: Followers | null }): DraftPatchInput {
   return {
     header: { displayName: v.displayName, bio: v.bio, avatarUrl: v.avatarUrl || undefined },
     seo: { title: v.seoTitle || undefined, description: v.seoDescription || undefined, noindex: v.noindex },
     ...(extra.showBranding !== undefined ? { showBranding: extra.showBranding } : {}),
     ...(extra.subscribeButton !== undefined ? { subscribeButton: extra.subscribeButton } : {}),
+    ...(extra.shop !== undefined ? { shop: extra.shop } : {}),
     ...(extra.followers !== undefined ? { followers: extra.followers } : {}),
     ...(extra.blocks ? { blocks: extra.blocks } : {}),
     ...(extra.theme ? { theme: extra.theme } : {}),
@@ -148,10 +159,10 @@ function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; 
 }
 
 /** Draft merged with the live form values, blocks and theme, rendered by the shared ProfileView. */
-function previewDocument(base: ProfileDocument, v: Partial<Values>, blocks: ViewBlock[], theme: ThemeConfig): ViewDocument {
+function previewDocument(base: ProfileDocument, v: LiveValues, blocks: ViewBlock[], theme: ThemeConfig): ViewDocument {
   return {
     ...base,
-    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding, subscribeButton: v.subscribeButton ?? base.settings.subscribeButton, followers: followersOf(v) ?? undefined },
+    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding, subscribeButton: v.subscribeButton ?? base.settings.subscribeButton, shop: { ...base.settings.shop, ...v.shop }, followers: followersOf(v) ?? undefined },
     header: {
       displayName: v.displayName?.trim() || "Your name",
       bio: v.bio?.trim() ?? "",
@@ -256,10 +267,13 @@ export function ProfileEditor({
   const noindex = useWatch({ control, name: "noindex" });
   const showBranding = useWatch({ control, name: "showBranding" });
   const subscribeButton = useWatch({ control, name: "subscribeButton" });
+  const shop = useWatch({ control, name: "shop" });
+  const changeShop = (patch: Partial<ShopSettings>) => setValue("shop", { ...shop, ...patch }, { shouldDirty: true });
   // The footer and Subscribe button flags and the follower total are sent only once they were changed; otherwise the stored (or kept) ones stand.
   const settingsPatch = {
     ...(dirtyFields.showBranding ? { showBranding } : {}),
     ...(dirtyFields.subscribeButton ? { subscribeButton } : {}),
+    ...(dirtyFields.shop ? { shop } : {}),
     ...(dirtyFields.followers || dirtyFields.followersAsOf ? { followers: followersOf(live) } : {}),
   };
   const blocks = useBlockList(
@@ -294,6 +308,10 @@ export function ProfileEditor({
   const themeUnreadable = appearance.info.status === "invalid";
   const [tab, setTab] = useState<Tab>(TABS.find((t) => t === start) ?? "content");
   const [view, setView] = useState<View>("edit");
+  // Links or Shop in the Content section; the preview shows the matching part of the page.
+  const [contentTab, setContentTab] = useState<ContentTab>("links");
+  // The preview follows the Shop tab (and a product opened from it); everything else shows Home.
+  const previewView: ProfileViewName = tab === "content" && contentTab === "shop" ? "shop" : "home";
   const [discardOpen, setDiscardOpen] = useState(false);
   const typing = useTyping();
   const wide = useWide();
@@ -422,7 +440,7 @@ export function ProfileEditor({
     // The desktop phone is drawn smaller than it's laid out; scrolling counts laid-out pixels.
     const scale = p.height / pane.offsetHeight;
     if (r.top < p.top + 16 || r.bottom > p.bottom - 16) pane.scrollTop += (r.top - p.top - p.height / 3) / scale;
-  }, [blocks.selected, blocks.open, blocks.viewBlocks, tab, view, visitor, now, size, scale]);
+  }, [blocks.selected, blocks.open, blocks.viewBlocks, tab, view, visitor, now, size, scale, previewView]);
 
   /** Shows a section of the editor (and the editor itself on small screens). */
   function show(next: Tab) {
@@ -437,12 +455,20 @@ export function ProfileEditor({
     const url = new URL(window.location.href);
     const open = url.searchParams.get("open");
     if (open === null) return;
-    const section = open === "add" ? "content" : TABS.find((t) => t === open);
+    const section = open === "add" || open === "shop" || open === "shop-add" ? "content" : TABS.find((t) => t === open);
     if (section) show(section);
     if (open === "add") {
       blocks.close();
       setAddRequests((n) => n + 1);
     }
+    // The Shop tab; with a product's id its settings open, and "shop-add" starts a new product.
+    if (open === "shop" || open === "shop-add") {
+      setContentTab("shop");
+      const product = url.searchParams.get("block");
+      if (open === "shop-add") blocks.add("product");
+      else if (product) blocks.edit(product);
+    }
+    url.searchParams.delete("block");
     url.searchParams.delete("open");
     window.history.replaceState(null, "", url);
   });
@@ -660,7 +686,8 @@ export function ProfileEditor({
     settingsIssues +
     new Set([...Object.keys(appearance.serverErrors).map((k) => k.slice("theme.".length)), ...appearance.unfinished].filter((k) => k.startsWith("header."))).size;
   const blockIssues = blocks.items.filter((i) => blocks.errorsFor(i).attention).length;
-  const notShown = blocks.viewBlocks.length - blocksFor(blocks.viewBlocks, { mode: "preview", now, visitor: visitor ?? undefined }).length;
+  // A product that isn't on Home isn't "not shown" there.
+  const notShown = blocks.viewBlocks.filter((b) => b.type !== "product" || !("config" in b) || b.config.onPage).length - blocksFor(blocks.viewBlocks, { mode: "preview", now, visitor: visitor ?? undefined }).length;
   const viewingAs = visitor && (["country", "platform", "device", "language"] as const).flatMap((on) => (visitor[on] ? [visitorLabel(on, visitor[on])] : [])).join(", ");
   const page = previewDocument(profile.draft, live, blocks.viewBlocks, appearance.previewTheme);
   const share = { pageUrl: `${profile.origin}/${profile.handle}`, profileId: profile.id };
@@ -917,6 +944,7 @@ export function ProfileEditor({
                       now={now}
                       subscribeButton={subscribeButton}
                       onSubscribeButton={(v) => setValue("subscribeButton", v, { shouldDirty: true })}
+                      topBar={profile.topBar}
                     />
                   </AudienceContext>
                 </fieldset>
@@ -935,6 +963,10 @@ export function ProfileEditor({
                   branding={showBranding}
                   onBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
                   startAdding={addRequests > 0}
+                  tab={contentTab}
+                  onTab={setContentTab}
+                  shop={shop}
+                  onShop={changeShop}
                 />
               </AudienceContext>
             </TabsContent>
@@ -1058,6 +1090,12 @@ export function ProfileEditor({
                   share={share}
                   now={now}
                   visitor={visitor ?? undefined}
+                  view={previewView}
+                  onView={(next) => {
+                    setTab("content");
+                    setContentTab(next === "shop" ? "shop" : "links");
+                    if (blocks.open) blocks.close();
+                  }}
                 />
               </div>
             </div>

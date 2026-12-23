@@ -33,13 +33,15 @@ export const REPEAT_VIEW_MINUTES = 30;
 const PROFILE_LOCK_CLASS = 727_002;
 
 export interface EventInput {
-  type: "view" | "click";
+  type: "view" | "click" | "shop_view";
   profileId: string;
   ownerId: string;
-  /** Click events only. */
+  /** Click events only; a top-bar press has none. */
   blockId?: string;
+  /** Click events only: the part pressed (a social icon's position, `share`) or the top-bar button. */
+  target?: string;
   headers: Headers;
-  /** View events only: an allowlisted source and the browser-reported referrer URL. */
+  /** View events (page and shop): an allowlisted source and the browser-reported referrer URL. */
   source?: Source | null;
   referrer?: string | null;
   /** Click events only: the visitor used an address the owner shared, not the page. */
@@ -64,14 +66,16 @@ export async function recordEvent(input: EventInput, options: IngestOptions = {}
     const hash = address
       ? visitorHash({ salt: await currentSalt(), address, uaClass: userAgentClass(userAgent), profileId: input.profileId })
       : null;
+    const isClick = input.type === "click";
     const row = {
       profileId: input.profileId,
       type: input.type,
-      blockId: input.type === "click" ? input.blockId : null,
+      blockId: isClick ? (input.blockId ?? null) : null,
+      target: isClick ? (input.target ?? null) : null,
       visitorHash: hash,
-      referrerHost: input.type === "view" ? referrerHost(input.referrer, new URL(e.APP_URL).hostname) : null,
+      referrerHost: isClick ? null : referrerHost(input.referrer, new URL(e.APP_URL).hostname),
       device: deviceCategory(userAgent),
-      source: input.type === "view" ? (input.source ?? null) : input.shared ? SHARED_LINK : null,
+      source: isClick ? (input.shared ? SHARED_LINK : null) : (input.source ?? null),
     };
     return await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(${PROFILE_LOCK_CLASS}::int, hashtext(${input.profileId}::text))`);
@@ -81,14 +85,14 @@ export async function recordEvent(input: EventInput, options: IngestOptions = {}
         );
         return r.n >= n;
       };
-      if (hash && input.type === "view") {
-        const repeat = sql`profile_id = ${input.profileId} and type = 'view' and visitor_hash = ${hash}
+      if (hash && !isClick) {
+        const repeat = sql`profile_id = ${input.profileId} and type = ${input.type} and visitor_hash = ${hash}
           and occurred_at > now() - make_interval(mins => ${REPEAT_VIEW_MINUTES}::int)`;
         if (await atLeast(repeat, 1)) return "repeat";
       }
       const lastMinute = sql`occurred_at > now() - interval '1 minute'`;
       if (hash) {
-        const visitor = sql`profile_id = ${input.profileId} and type in ('view', 'click') and visitor_hash = ${hash} and ${lastMinute}`;
+        const visitor = sql`profile_id = ${input.profileId} and type in ('view', 'click', 'shop_view') and visitor_hash = ${hash} and ${lastMinute}`;
         if (await atLeast(visitor, limits.perVisitor)) return "rate_limited";
       }
       if (await atLeast(sql`profile_id = ${input.profileId} and ${lastMinute}`, limits.perProfile)) return "rate_limited";

@@ -16,9 +16,11 @@ import { contactDisplayName } from "@/features/blocks/vcard";
  */
 
 export type FieldValues = Record<string, string>;
-export type SocialRow = { key: string; platform: string; url: string; hidden?: true };
+export type SocialRow = { key: string; platform: string; url: string; hidden?: true; color?: string };
 /** One rule of a link, as form strings. */
 export type RuleInput = Record<"on" | "op" | "values" | "then" | "title" | "url", string>;
+/** One product photo as the form holds it. */
+export type ProductPhotoInput = { src: string; alt: string };
 export type EditableItem = {
   id: string;
   type: EditableBlockType;
@@ -29,6 +31,8 @@ export type EditableItem = {
   rows?: SocialRow[];
   /** A link's rules, in the order they are tried. */
   rules?: RuleInput[];
+  /** A product's photos, the first being the cover. */
+  photos?: ProductPhotoInput[];
 };
 
 export type ItemValidation = { ok: true; block: Block } | { ok: false; fields: Record<string, string[]>; message?: string };
@@ -54,7 +58,7 @@ function toValues(config: object): FieldValues {
 }
 
 const toRows = (items: readonly Omit<SocialRow, "key">[]): SocialRow[] =>
-  items.map((i) => ({ key: newBlockId(), platform: i.platform, url: i.url, ...(i.hidden && { hidden: i.hidden }) }));
+  items.map((i) => ({ key: newBlockId(), platform: i.platform, url: i.url, ...(i.hidden && { hidden: i.hidden }), ...(i.color && { color: i.color }) }));
 
 function initialRows(type: EditableBlockType, config: object): SocialRow[] | undefined {
   if (type !== "social") return undefined;
@@ -66,6 +70,11 @@ function initialRules(type: EditableBlockType, config: object): RuleInput[] | un
   if (type !== "link") return undefined;
   const { rules } = config as { rules?: unknown };
   return Array.isArray(rules) ? rules.map((r: RuleInput) => ({ ...r })) : [];
+}
+
+function initialPhotos(config: object): ProductPhotoInput[] {
+  const { photos } = config as { photos?: unknown };
+  return Array.isArray(photos) ? photos.map((p: ProductPhotoInput) => ({ src: p.src ?? "", alt: p.alt ?? "" })) : [];
 }
 
 /** A stored block, or one an unfinished draft kept as the editor sent it. */
@@ -95,6 +104,7 @@ export function toEditorItems(blocks: readonly LoadedBlock[], sizes?: ImageSizes
         },
         ...(b.type === "social" ? { rows: initialRows(b.type, b.config) } : {}),
         ...(b.type === "link" ? { rules: initialRules(b.type, b.config) } : {}),
+        ...(b.type === "product" ? { photos: initialPhotos(b.config) } : {}),
       },
     ];
   });
@@ -104,7 +114,7 @@ export function createItem(type: EditableBlockType): EditableItem {
   const defaults = BLOCK_DEFINITIONS[type].defaults();
   const rows = initialRows(type, defaults);
   const rules = initialRules(type, defaults);
-  return { id: newBlockId(), type, visible: true, values: toValues(defaults), ...(rows ? { rows } : {}), ...(rules ? { rules } : {}) };
+  return { id: newBlockId(), type, visible: true, values: toValues(defaults), ...(rows ? { rows } : {}), ...(rules ? { rules } : {}), ...(type === "product" ? { photos: [] } : {}) };
 }
 
 export function duplicateItem(item: EditableItem): EditableItem {
@@ -135,7 +145,14 @@ export function itemConfig(item: EditableItem): Record<string, unknown> {
     return { src, alt, decorative: decorative === "true", caption, href, aspect };
   }
   if (item.type === "link") return { ...item.values, rules: item.rules ?? [] };
-  return item.rows ? { ...item.values, items: item.rows.map(({ platform, url, hidden }) => ({ platform, url, ...(hidden && { hidden }) })) } : item.values;
+  // `addedAt` is the server's: the contract refuses it from a form, and the saved one is kept.
+  // The switches and the collection are stored only when set; a product that isn't on Home has no collection.
+  if (item.type === "product") {
+    const { onPage, commission, collection } = item.values;
+    const plain = Object.entries(item.values).filter(([k]) => !["addedAt", "onPage", "commission", "collection"].includes(k));
+    return { ...Object.fromEntries(plain), photos: item.photos ?? [], ...(onPage === "true" ? { onPage: true, ...(collection ? { collection } : {}) } : {}), ...(commission === "true" ? { commission: true } : {}) };
+  }
+  return item.rows ? { ...item.values, items: item.rows.map(({ platform, url, hidden, color }) => ({ platform, url, ...(hidden && { hidden }), ...(color && { color }) })) } : item.values;
 }
 
 const issueFields = (issues: readonly { path: readonly PropertyKey[]; message: string }[]) => {
@@ -182,6 +199,8 @@ export function toViewBlocks(items: readonly EditableItem[]): ViewBlock[] {
   return items.flatMap((i): ViewBlock[] => {
     if (i.archived) return [];
     const v = validateItem(i);
+    // An unfinished product that isn't on Home waits out of sight; the Shop view only draws finished ones.
+    if (!v.ok && !inLinks(i)) return [];
     return [v.ok ? v.block : { id: i.id, type: i.type, visible: i.visible, incomplete: true, collection: i.values.collection || undefined }];
   });
 }
@@ -225,6 +244,8 @@ export function itemLabel(item: EditableItem): string {
       return pick(item.values.title, "Message button");
     case "collection":
       return pick(item.values.title, "Untitled collection");
+    case "product":
+      return pick(item.values.title, "Untitled product");
   }
 }
 
@@ -233,15 +254,27 @@ export const SPACER_SIZES: Record<string, string> = { xs: "extra small", sm: "sm
 /** Uploaded images chosen in image blocks and as link thumbnails (saved or not); the library won't delete them. */
 export const imageSources = (items: readonly EditableItem[]) =>
   items.flatMap((i) => {
+    if (i.type === "product") return (i.photos ?? []).flatMap((p) => (p.src ? [p.src] : []));
     const src = i.type === "image" ? i.values.src : i.type === "link" ? i.values.thumbnail : "";
     return src ? [src] : [];
   });
 
-/** The collection a block is shown in, or "" at the top level (also when its collection is gone). */
+/** The Shop tab's list: every product, on Home or not, in document order. Not a block; the Links list is the page's own. */
+export const SHOP_CONTAINER = "shop";
+
+/** Whether the item is in the Links list: everything but a product that is only on the Shop page. */
+export const inLinks = (item: EditableItem) => item.type !== "product" || item.values.onPage === "true";
+
+/** The collection a block is shown in on Links, "" at the top level (also when its collection is gone). */
 export function collectionOf(item: EditableItem, items: readonly EditableItem[]): string {
-  const id = item.type === "link" ? item.values.collection : "";
+  const id = item.type === "link" || item.type === "product" ? item.values.collection : "";
   return id && items.some((i) => i.id === id && i.type === "collection" && !i.archived) ? id : "";
 }
+
+const COUNTED_TYPES = new Set<EditableBlockType>(["link", "social", "email", "phone", "contact", "subscribe", "message", "video", "music", "product"]);
+
+/** Whether the row shows a click count, "0 clicks" included: what a visitor can press. An image counts only when it links somewhere. */
+export const countsClicks = (item: EditableItem) => COUNTED_TYPES.has(item.type) || (item.type === "image" && Boolean(item.values.href?.trim()));
 
 /** Short platform name of a social row, for control labels and announcements. */
 export const rowLabel = (row: SocialRow) => getSocialPlatform(row.platform)?.label ?? "link";

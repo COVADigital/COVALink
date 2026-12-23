@@ -24,7 +24,7 @@ export interface BlockDefinition<TSchema extends z.ZodType> {
   version: number;
   label: string;
   description: string;
-  category: "links" | "content" | "media" | "contact";
+  category: "links" | "content" | "media" | "contact" | "shop";
   schema: TSchema;
   defaults: () => z.input<TSchema>;
   /**
@@ -300,6 +300,12 @@ const socialItem = z
     url: z.string().trim().min(1, "Add the profile address").max(2048, "URL is too long"),
     /** Turned off: kept in the list, not shown. */
     hidden: z.literal(true).optional(),
+    /** This icon's own color, over the page's choice. */
+    color: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/, "Use a 6-digit hex color like #1a2b3c")
+      .transform((v) => v.toLowerCase())
+      .optional(),
   })
   .strict()
   .transform((item, ctx) => {
@@ -315,16 +321,17 @@ const socialItem = z
       });
       return z.NEVER;
     }
-    return { platform: item.platform, url: destination.toString(), ...(item.hidden && { hidden: item.hidden }) };
+    return { platform: item.platform, url: destination.toString(), ...(item.hidden && { hidden: item.hidden }), ...(item.color && { color: item.color }) };
   });
 
 /**
  * v2: 1–24 strict items with the https destination rule; v1 allowed 0 items, `http:` and unknown keys.
  * v3 adds `hidden` to an item; a block without one is still stored as v2.
+ * v4 adds an icon's own `color`; a block without one is still stored as v3 or v2.
  */
 const socialBlock = define({
   type: "social",
-  version: 3,
+  version: 4,
   label: "Social links",
   description: "A row of icons linking to your accounts.",
   category: "links",
@@ -335,7 +342,10 @@ const socialBlock = define({
     })
     .strict(),
   defaults: () => ({ items: [{ platform: SOCIAL_PLATFORM_IDS[0], url: "" }], style: "inherit" as const }),
-  storedVersion: (config) => ((config.items as { hidden?: true }[]).some((i) => i.hidden) ? 3 : 2),
+  storedVersion: (config) => {
+    const items = config.items as { hidden?: true; color?: string }[];
+    return items.some((i) => i.color) ? 4 : items.some((i) => i.hidden) ? 3 : 2;
+  },
   migrate: sameConfig,
 });
 
@@ -489,6 +499,63 @@ const messageBlock = define({
   defaults: () => ({ title: "Message" }),
 });
 
+export const MAX_PRODUCT_PHOTOS = 8;
+
+/** A product's destination: the link rules, then https only (a store or payment page never needs plain http). */
+const httpsUrl = z
+  .string()
+  .trim()
+  .min(1, "Add a web address")
+  .max(2048, "URL is too long")
+  .transform((v, ctx) => {
+    const url = parseLinkUrl(v);
+    if (!url || url.protocol !== "https:") {
+      ctx.addIssue({ code: "custom", message: "Enter an https:// address, like https://example.com/product" });
+      return z.NEVER;
+    }
+    return url.toString();
+  });
+
+const productPhoto = z
+  .object({
+    src: imageSrc,
+    alt: plainText(IMAGE_ALT_MAX, "Describe the photo"),
+  })
+  .strict();
+
+const productFields = {
+  title: plainText(100, "Add a title"),
+  url: httpsUrl,
+  /** The first photo is the cover. */
+  photos: z.array(productPhoto).min(1, "Add at least one photo").max(MAX_PRODUCT_PHOTOS, `Use at most ${MAX_PRODUCT_PHOTOS} photos`),
+  /** Free text as typed ("$25", "from 20 EUR"), never parsed as money. */
+  price: optionalPlainText(32),
+  description: optionalPlainText(160),
+  /** Shown among the Home blocks too, apart from the Shop page. Stored only when true. */
+  onPage: z.boolean().transform((v) => v || undefined).optional(),
+  /** The link may earn the owner a commission; visitors are told. Stored only when true. */
+  commission: z.boolean().transform((v) => v || undefined).optional(),
+  /** The collection it sits in on Home (only while `onPage`), like a link's. */
+  collection: z.union([z.literal(""), z.uuid()]).transform((v) => v || undefined).optional(),
+};
+
+/**
+ * What a client may send for a product: no `addedAt`, which only the server sets
+ * (`resolveBlockList`). A link to an outside store; nothing is sold here.
+ */
+export const productInputSchema = z.object(productFields).strict();
+
+/** A product: always on the Shop page, and on Home too when `onPage`. `addedAt` is the ISO time the server first saved it. */
+const productBlock = define({
+  type: "product",
+  version: 1,
+  label: "Product",
+  description: "A product that links to an outside store, with photos, a price and a description.",
+  category: "shop",
+  schema: z.object({ ...productFields, addedAt: z.iso.datetime() }).strict(),
+  defaults: () => ({ title: "", url: "", photos: [], price: "", description: "", onPage: false, commission: false, collection: "", addedAt: "" }),
+});
+
 export const BLOCK_DEFINITIONS = {
   link: linkBlock,
   heading: headingBlock,
@@ -505,6 +572,7 @@ export const BLOCK_DEFINITIONS = {
   subscribe: subscribeBlock,
   message: messageBlock,
   collection: collectionBlock,
+  product: productBlock,
 } as const;
 
 export type BlockType = keyof typeof BLOCK_DEFINITIONS;
@@ -538,6 +606,7 @@ export const EDITABLE_BLOCK_TYPES = [
   "subscribe",
   "message",
   "collection",
+  "product",
 ] as const satisfies readonly BlockType[];
 export type EditableBlockType = (typeof EDITABLE_BLOCK_TYPES)[number];
 
@@ -558,6 +627,7 @@ export const RENDERABLE_BLOCK_TYPES = [
   "subscribe",
   "message",
   "collection",
+  "product",
 ] as const satisfies readonly BlockType[];
 export type RenderableBlockType = (typeof RENDERABLE_BLOCK_TYPES)[number];
 
@@ -592,4 +662,5 @@ export const BLOCK_INPUT_SCHEMAS = {
   subscribe: subscribeBlock.schema,
   message: messageBlock.schema,
   collection: collectionBlock.schema,
+  product: productInputSchema,
 } satisfies Record<EditableBlockType, z.ZodType>;

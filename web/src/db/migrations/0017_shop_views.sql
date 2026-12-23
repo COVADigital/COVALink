@@ -1,0 +1,6 @@
+ALTER TABLE "analytics_events" DROP CONSTRAINT "analytics_events_type_valid";--> statement-breakpoint
+ALTER TABLE "analytics_events" DROP CONSTRAINT "analytics_events_block_by_type";--> statement-breakpoint
+ALTER TABLE "analytics_events" ADD COLUMN "target" text;--> statement-breakpoint
+ALTER TABLE "analytics_events" ADD CONSTRAINT "analytics_events_target_format" CHECK ("analytics_events"."target" is null or "analytics_events"."target" ~ '^[a-z0-9_-]{1,32}$');--> statement-breakpoint
+ALTER TABLE "analytics_events" ADD CONSTRAINT "analytics_events_type_valid" CHECK ("analytics_events"."type" in ('view', 'click', 'shop_view'));--> statement-breakpoint
+ALTER TABLE "analytics_events" ADD CONSTRAINT "analytics_events_block_by_type" CHECK (("analytics_events"."type" in ('view', 'shop_view') and "analytics_events"."block_id" is null and "analytics_events"."target" is null) or ("analytics_events"."type" = 'click' and ("analytics_events"."block_id" is not null or ("analytics_events"."target" is not null and "analytics_events"."target" in ('share', 'message', 'subscribe')))));

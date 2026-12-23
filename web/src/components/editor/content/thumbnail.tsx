@@ -16,11 +16,13 @@ import { EditorDialog, IconCircle, PILL_INK } from "./ui";
 
 /** What stands for a block in the list: a link's thumbnail or icon, else its type's icon. */
 export function BlockTile({ item, className = "size-9.5 rounded-xl" }: { item: EditableItem; className?: string }) {
-  const { thumbnail, icon } = item.values;
+  const { icon } = item.values;
+  // A link's thumbnail, or a product's cover photo.
+  const thumbnail = item.type === "product" ? item.photos?.[0]?.src : item.values.thumbnail;
   const Icon = (item.type === "link" && LINK_ICON_COMPONENTS[icon as LinkIcon]) || TYPE_ICONS[item.type];
   return (
     <span className={`grid shrink-0 place-items-center overflow-hidden bg-cl-inset text-cl-ink ${className}`} aria-hidden="true">
-      {item.type === "link" && isMediaUrl(thumbnail) ? (
+      {(item.type === "link" || item.type === "product") && isMediaUrl(thumbnail) ? (
         // eslint-disable-next-line @next/next/no-img-element -- same-origin uploaded media, already resized
         <img src={stillUrl(thumbnail)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
       ) : (

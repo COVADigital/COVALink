@@ -163,9 +163,11 @@ export const analyticsEvents = pgTable(
     profileId: uuid("profile_id")
       .notNull()
       .references(() => profiles.id, { onDelete: "cascade" }),
-    type: text("type", { enum: ["view", "click"] }).notNull(),
+    type: text("type", { enum: ["view", "click", "shop_view"] }).notNull(),
     // Not a foreign key: blocks live inside the profile document.
     blockId: uuid("block_id"),
+    // Which part of a block was pressed (a social icon's position, `share`) or which top-bar button (`share`, `message`, `subscribe`, no block).
+    target: text("target"),
     visitorHash: text("visitor_hash"),
     referrerHost: text("referrer_host"),
     device: text("device", { enum: ["mobile", "tablet", "desktop", "unknown"] }).notNull(),
@@ -180,12 +182,13 @@ export const analyticsEvents = pgTable(
     index("analytics_events_visitor_idx")
       .on(t.profileId, t.type, t.visitorHash, t.occurredAt)
       .where(sql`${t.visitorHash} is not null`),
-    check("analytics_events_type_valid", sql`${t.type} in ('view', 'click')`),
+    check("analytics_events_type_valid", sql`${t.type} in ('view', 'click', 'shop_view')`),
     check("analytics_events_device_valid", sql`${t.device} in ('mobile', 'tablet', 'desktop', 'unknown')`),
     check(
       "analytics_events_block_by_type",
-      sql`(${t.type} = 'view' and ${t.blockId} is null) or (${t.type} = 'click' and ${t.blockId} is not null)`,
+      sql`(${t.type} in ('view', 'shop_view') and ${t.blockId} is null and ${t.target} is null) or (${t.type} = 'click' and (${t.blockId} is not null or (${t.target} is not null and ${t.target} in ('share', 'message', 'subscribe'))))`,
     ),
+    check("analytics_events_target_format", sql`${t.target} is null or ${t.target} ~ '^[a-z0-9_-]{1,32}$'`),
     check("analytics_events_visitor_hash_format", sql`${t.visitorHash} is null or ${t.visitorHash} ~ '^[0-9a-f]{64}$'`),
     check("analytics_events_source_format", sql`${t.source} is null or ${t.source} ~ '^[a-z0-9_-]{1,32}$'`),
     check(

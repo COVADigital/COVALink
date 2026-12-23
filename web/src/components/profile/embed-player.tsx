@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { EmbedInfo, embedFrameAttributes } from "@/features/blocks/embeds";
+import { sendPress, type Press } from "./press";
 
 const noopSubscribe = () => () => {};
 
@@ -14,6 +15,8 @@ export interface EmbedPlayerProps {
   name: string;
   /** False in the editor preview, which never contacts a provider. */
   loadable: boolean;
+  /** Public page only: counts the press that loads the player (the only press inside this box that is counted). */
+  press?: Press;
 }
 
 /**
@@ -24,7 +27,7 @@ export interface EmbedPlayerProps {
  * without JavaScript and nothing shifts. The loaded state lasts for this page
  * view and is stored nowhere. Nothing is drawn over the player.
  */
-export function EmbedPlayer({ frame, box, kind, label, name, loadable }: EmbedPlayerProps) {
+export function EmbedPlayer({ frame, box, kind, label, name, loadable, press }: EmbedPlayerProps) {
   const [loaded, setLoaded] = useState(false);
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -48,7 +51,10 @@ export function EmbedPlayer({ frame, box, kind, label, name, loadable }: EmbedPl
               <p className="pp-embed-notice">Visitors can load this player on your public page</p>
             ) : (
               hydrated && (
-                <button type="button" className="pp-btn pp-embed-load" aria-label={`${kind === "video" ? "Load video" : "Load music player"}: ${name}`} onClick={() => setLoaded(true)}>
+                <button type="button" className="pp-btn pp-embed-load" aria-label={`${kind === "video" ? "Load video" : "Load music player"}: ${name}`} onClick={() => {
+                    if (press) sendPress(press);
+                    setLoaded(true);
+                  }}>
                   {kind === "video" ? "Load video" : "Load music player"}
                 </button>
               )

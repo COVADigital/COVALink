@@ -2,18 +2,19 @@
 
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, FolderInput, FolderOutput, Move } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
-import { collectionOf, itemLabel, type EditableItem } from "../block-items";
+import { collectionOf, itemLabel, SHOP_CONTAINER, type EditableItem } from "../block-items";
 import type { BlockListState } from "../use-block-list";
 
 const row = "min-h-11 ed-lg:min-h-9";
 
 /** "Move": every way to reorder a block without dragging, and the collections a link can go into. */
-export function MoveMenu({ item, list }: { item: EditableItem; list: BlockListState }) {
-  const container = collectionOf(item, list.items);
-  const around = list.inContainer(container);
+export function MoveMenu({ item, list, shop = false }: { item: EditableItem; list: BlockListState; shop?: boolean }) {
+  // The Shop tab lists products together; that isn't a collection.
+  const container = shop ? "" : collectionOf(item, list.items);
+  const around = list.inContainer(shop ? SHOP_CONTAINER : container);
   const index = around.indexOf(item);
   const last = around.length - 1;
-  const collections = item.type === "link" ? list.inContainer("").filter((i) => i.type === "collection" && i.id !== container) : [];
+  const collections = !shop && (item.type === "link" || item.type === "product") ? list.inContainer("").filter((i) => i.type === "collection" && i.id !== container) : [];
   if (last === 0 && !container && collections.length === 0) return null;
   const steps = [
     { label: "Move up", Icon: ArrowUp, to: index - 1, off: index === 0 },
@@ -29,7 +30,7 @@ export function MoveMenu({ item, list }: { item: EditableItem; list: BlockListSt
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="max-w-64 min-w-48">
         {steps.map(({ label, Icon, to, off }) => (
-          <DropdownMenuItem key={label} className={row} disabled={off} onSelect={() => list.move(item.id, to, "menu")}>
+          <DropdownMenuItem key={label} className={row} disabled={off} onSelect={() => list.move(item.id, to, "menu", shop ? SHOP_CONTAINER : undefined)}>
             <Icon aria-hidden="true" />
             {label}
           </DropdownMenuItem>

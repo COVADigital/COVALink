@@ -9,9 +9,10 @@ COVALink is free and open-source software. It gives everyone the features that h
 - **Accounts:** a one-time setup for the first administrator, optional public registration, email verification, password reset, password changes and self-service account deletion.
 - **Profiles:** several public profiles per account, each with a draft that you edit with a live preview and publish when ready.
 - **Blocks:** links, headings, text with Markdown links, dividers, spacers, social links, email and phone buttons, downloadable contact cards, uploaded images, and click-to-load video and music players (YouTube, Vimeo, Spotify and SoundCloud).
+- **Shop:** a page of products that link out to outside stores, with photos, prices and click counts. Products can also sit among your links, and each can say it may earn a commission. Nothing is sold inside COVALink.
 - **Themes:** ten presets plus colors, gradients, uploaded background images, button styles and self-hosted fonts. Publishing is refused if a theme doesn't meet WCAG AA contrast.
 - **Media:** avatar, background and image uploads, short GIF and WebP animations included, checked by content and re-encoded to WebP with all metadata removed. Visitors who ask for reduced motion see a still image.
-- **Analytics:** privacy-conscious view and click counts for each profile, with no cookies and no stored IP addresses, plus a QR code for each profile.
+- **Analytics:** privacy-conscious view and click counts for each profile, including every button visitors press, with no cookies and no stored IP addresses, plus a QR code for each profile.
 - **Administration:** user management, roles, installation settings, an audit log and a system status page.
 - **Operations:** a hardened container image, health and readiness checks, start-up configuration validation, and consistent backup and restore scripts.
 

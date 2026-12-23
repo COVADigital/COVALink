@@ -12,13 +12,14 @@ import {
   MoveVertical,
   Music,
   Phone,
+  ShoppingBag,
   Text,
   Video,
   type LucideIcon,
 } from "lucide-react";
 import type { EditableBlockType } from "@/features/blocks/definitions";
 import { parseLinkUrl } from "@/lib/validation/url";
-import type { BlockClicks } from "@/features/analytics/service";
+import type { BlockClicks, TargetClicks } from "@/features/analytics/service";
 import type { EditableItem } from "../block-items";
 
 /** What the Content panel knows about the profile it edits. */
@@ -30,6 +31,10 @@ export interface PanelProfile {
   isPublished: boolean;
   /** Clicks per block, and how many days they are kept. */
   clicks: Record<string, BlockClicks>;
+  /** Presses of a part of a block (a social icon by its position, `share`), by block id. */
+  targets: Record<string, Record<string, TargetClicks>>;
+  /** Presses of the top bar's buttons (`share`, `message`, `subscribe`). */
+  topBar: Record<string, TargetClicks>;
   clickDays: number;
   /** Whether the server is told visitors' countries, so rules can use them. */
   countryKnown: boolean;
@@ -51,6 +56,7 @@ export const TYPE_ICONS: Record<EditableBlockType, LucideIcon> = {
   music: Music,
   subscribe: MailPlus,
   message: MessageCircle,
+  product: ShoppingBag,
 };
 
 export const clickText = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "click" : "clicks"}`;

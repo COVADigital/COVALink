@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartLine, House, IdCard, LayoutGrid, Link2, LogOut, Menu, Monitor, Moon, Newspaper, Send, Shield, Sun, User, Users, X, type LucideIcon } from "lucide-react";
+import { ChartLine, House, IdCard, LayoutGrid, Link2, LogOut, Menu, Monitor, Moon, Newspaper, Send, Shield, Store, Sun, User, Users, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useState, useTransition, type ReactElement, type ReactNode } from "react";
@@ -29,7 +29,7 @@ export type { WorkspaceLink };
  * sign-out.
  */
 
-export const WORKSPACE_ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { home: House, profiles: LayoutGrid, analytics: ChartLine, audience: Users, messages: Send, card: IdCard, mediaKit: Newspaper, shortLinks: Link2, account: User, admin: Shield };
+export const WORKSPACE_ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { home: House, profiles: LayoutGrid, analytics: ChartLine, shop: Store, audience: Users, messages: Send, card: IdCard, mediaKit: Newspaper, shortLinks: Link2, account: User, admin: Shield };
 
 /** A dot, read out as a count, on a menu entry with something new. */
 export function UnreadDot({ count = 0 }: { count?: number }) {
@@ -52,14 +52,14 @@ export function Mark() {
   );
 }
 
-const THEMES: { value: ColorMode; label: string; Icon: LucideIcon }[] = [
+export const THEMES: { value: ColorMode; label: string; Icon: LucideIcon }[] = [
   { value: "system", label: "System", Icon: Monitor },
   { value: "light", label: "Light", Icon: Sun },
   { value: "dark", label: "Dark", Icon: Moon },
 ];
 
 /** The dashboard theme choice, saved in a cookie; Next re-renders the route with it. */
-function useThemeChoice() {
+export function useThemeChoice() {
   const mode = useColorMode();
   const [pending, startTransition] = useTransition();
   const [failed, setFailed] = useState(false);

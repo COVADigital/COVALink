@@ -274,7 +274,7 @@ describe("stored-data compatibility", () => {
     await seed(profileId, STORED_V1, STORED_V1);
     const owned = await svc.getOwnedProfile(alice, profileId);
     expect(owned.protectedBlocks).toBe(0);
-    expect(owned.draft.blocks.map((b) => [b.type, b.version])).toEqual([["social", 3], ["email", 2], ["phone", 2], ["contact", 2], ["spacer", 1]]);
+    expect(owned.draft.blocks.map((b) => [b.type, b.version])).toEqual([["social", 4], ["email", 2], ["phone", 2], ["contact", 2], ["spacer", 1]]);
     const html = (await publicHtml("ana"))!;
     expect(html).toContain(`href="/go/${profileId}/${ID(11)}/0"`);
     expect(html).toContain('href="tel:5550100"');
@@ -351,7 +351,8 @@ describe("vCard download", () => {
     expect(head.status).toBe(200);
     expect(Object.fromEntries(head.headers)).toEqual(Object.fromEntries(res.headers));
     expect(await head.text()).toBe("");
-    expect(await eventCount()).toBe(0);
+    // The download counts once; the HEAD doesn't.
+    expect(await eventCount()).toBe(1);
   });
 
   it("answers the same plain 404 for every refused case and records nothing", async () => {
@@ -381,7 +382,8 @@ describe("vCard download", () => {
     expect(await shape(await vcard(profileId, ID(1)))).toEqual(reference);
     await setUserBanned(superId, bob, true);
     expect(await shape(await vcard(bobProfileId, ID(9)))).toEqual(reference);
-    expect(await eventCount()).toBe(0);
+    // Only the one download that was served counts; no refused case does.
+    expect(await eventCount()).toBe(1);
   });
 
   it("answers every other HTTP method with 405, Allow: GET, HEAD and the route's headers", async () => {
@@ -435,7 +437,7 @@ describe("social /go", () => {
     const items = [{ platform: "github", url: "https://github.com/ana", hidden: true }, { platform: "website", url: "https://ana.example/" }];
     await publish(alice, profileId, 1, [SOC(1, { items })]);
     const stored = (await svc.getOwnedProfile(alice, profileId)).draft.blocks[0];
-    expect(stored).toMatchObject({ version: 3, config: { items } });
+    expect(stored).toMatchObject({ version: 4, config: { items } });
     expect((await social(profileId, ID(1), "0")).status).toBe(404);
     expect((await social(profileId, ID(1), "1")).headers.get("location")).toBe("https://ana.example/");
   });

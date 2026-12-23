@@ -1,8 +1,11 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, Trash } from "lucide-react";
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { ArrowDown, ArrowUp, GripVertical, Plus, Trash } from "lucide-react";
 import Link from "next/link";
-import { createContext, useContext, type ComponentProps, type ComponentType } from "react";
+import { createContext, useContext, useId, type ComponentProps, type ComponentType } from "react";
 import { FormField } from "@/components/auth/form-field";
 import { EmailSetupNote, VerifyToCollectNote, VisitorAddressNote } from "@/components/email-setup-note";
 import { MessagingNotes } from "@/components/messages/notes";
@@ -10,11 +13,13 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { IMAGE_ALT_MAX, MAX_SOCIAL_ITEMS, type EditableBlockType } from "@/features/blocks/definitions";
+import { IMAGE_ALT_MAX, MAX_PRODUCT_PHOTOS, MAX_SOCIAL_ITEMS, type EditableBlockType } from "@/features/blocks/definitions";
+import { stillUrl } from "@/features/media/layout.mjs";
 import { getSocialPlatform, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
 import type { MessageIntro } from "@/features/messaging/settings";
 import { isMediaUrl } from "@/lib/validation/media";
 import { rowLabel, SPACER_SIZES, type EditableItem } from "./block-items";
+import { clickText } from "./content/types";
 import { MediaPicker, type MediaLibraryState } from "./media-picker";
 
 /**
@@ -35,9 +40,18 @@ export interface BlockEditorProps {
     add: (platform?: string) => void;
     remove: (index: number) => void;
     move: (from: number, to: number, via: "up" | "down" | "drag") => void;
-    change: (index: number, field: "platform" | "url", value: string) => void;
+    change: (index: number, field: "platform" | "url" | "color", value: string) => void;
     show: (index: number, on: boolean) => void;
   };
+  /** Product photos: add one by its address, remove, move (Move up / Move down keep focus and announce), and describe. */
+  photos: {
+    add: (src: string) => void;
+    remove: (index: number) => void;
+    move: (from: number, to: number, via: "up" | "down" | "drag") => void;
+    alt: (index: number, value: string) => void;
+  };
+  /** Presses of each part of the block (a social icon by its position), for the editor's counts. */
+  targets?: Record<string, { total: number }>;
   /** The owner's image library (for image blocks); null when it isn't available. */
   media: { library: MediaLibraryState; selectedInEditor: readonly string[] } | null;
 }
@@ -47,6 +61,10 @@ export const blockFieldId = (blockId: string, field: string) => `blk-${blockId}-
 /** Ids of a social row's controls (focus targets after a move or removal). */
 export const rowControlId = (blockId: string, index: number, control: "up" | "down" | "remove") =>
   `${blockFieldId(blockId, `items.${index}`)}-${control}`;
+
+/** Ids of a product photo's controls. */
+export const photoControlId = (blockId: string, index: number, control: "up" | "down" | "remove") =>
+  `${blockFieldId(blockId, `photos.${index}`)}-${control}`;
 
 /** 40 px on desktop, 44 px below 75rem, where touch is likely. */
 export const TOUCH_TARGET = "min-h-10 max-ed-lg:min-h-11";
@@ -89,6 +107,7 @@ export const FIRST_FIELD: Record<EditableBlockType, string> = {
   subscribe: "title",
   message: "title",
   collection: "title",
+  product: "title",
 };
 
 function TextArea({
@@ -247,7 +266,7 @@ const PLATFORM_OPTIONS = SOCIAL_PLATFORMS.map((p) => [p.id, p.label] as const);
  * Social links. Rows are ordered with Move up / Move down (the list
  * moves focus and announces each move); nested drag-and-drop isn't offered.
  */
-function SocialEditor({ item, errors, onChange, onBlur, socialRows: rows }: BlockEditorProps) {
+function SocialEditor({ item, errors, onChange, onBlur, socialRows: rows, targets }: BlockEditorProps) {
   const list = item.rows ?? [];
   const listError = errors.items;
   const addId = blockFieldId(item.id, "items");
@@ -267,7 +286,7 @@ function SocialEditor({ item, errors, onChange, onBlur, socialRows: rows }: Bloc
                 <li key={row.key} className="grid gap-3 rounded-lg border p-3" data-testid="social-row">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-muted-foreground">
-                      Link {index + 1} of {list.length}
+                      Link {index + 1} of {list.length} · {rowLabel(row)} · <span data-testid="social-clicks">{clickText(targets?.[index]?.total ?? 0)}</span>
                     </span>
                     <div className="flex items-center gap-0.5">
                       <Switch checked={!row.hidden} aria-label={`Show ${name} on page`} onCheckedChange={(on) => rows.show(index, on)} className="mx-3" />
@@ -582,6 +601,151 @@ function MessageEditor(props: BlockEditorProps) {
   );
 }
 
+
+/** One product photo: its picture, a handle to drag it, its description and the keyboard's Move up / Move down. */
+function PhotoRow({ item, index, count, errors, photos, onBlur }: Pick<BlockEditorProps, "item" | "errors" | "photos" | "onBlur"> & { index: number; count: number }) {
+  const photo = (item.photos ?? [])[index];
+  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id: String(index) });
+  const name = `photo ${index + 1}`;
+  const altField = `photos.${index}.alt`;
+  const altId = blockFieldId(item.id, altField);
+  const error = errors[altField] ?? errors[`photos.${index}.src`];
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      data-testid="product-photo"
+      data-dragging={isDragging || undefined}
+      className="grid gap-3 rounded-lg border bg-background p-3 data-dragging:z-10 data-dragging:shadow-lg"
+    >
+      <div className="flex items-center gap-2">
+        {/* eslint-disable-next-line @next/next/no-img-element -- same-origin uploaded media, already resized */}
+        <img src={stillUrl(photo.src)} alt="" width={48} height={48} className="size-12 shrink-0 rounded-md bg-muted object-cover" />
+        <span className="min-w-0 flex-1 text-xs font-medium text-muted-foreground">
+          Photo {index + 1} of {count}
+          {index === 0 && " · Cover"}
+        </span>
+        <div className="flex items-center gap-0.5">
+          <Button
+            ref={setActivatorNodeRef}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={`${TOUCH_ICON} cursor-grab touch-none`}
+            aria-label={`Drag ${name} to reorder`}
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical aria-hidden="true" />
+          </Button>
+          <Button id={photoControlId(item.id, index, "up")} type="button" variant="ghost" size="icon" className={TOUCH_ICON} aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => photos.move(index, index - 1, "up")}>
+            <ArrowUp aria-hidden="true" />
+          </Button>
+          <Button id={photoControlId(item.id, index, "down")} type="button" variant="ghost" size="icon" className={TOUCH_ICON} aria-label={`Move ${name} down`} disabled={index === count - 1} onClick={() => photos.move(index, index + 1, "down")}>
+            <ArrowDown aria-hidden="true" />
+          </Button>
+          <Button id={photoControlId(item.id, index, "remove")} type="button" variant="ghost" size="icon" className={TOUCH_ICON} aria-label={`Remove ${name}`} onClick={() => photos.remove(index)}>
+            <Trash aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+      <FormField
+        id={altId}
+        label={`Description of ${name}`}
+        hint={`What it shows, for people who can't see it. Up to ${IMAGE_ALT_MAX} characters.`}
+        maxLength={IMAGE_ALT_MAX}
+        autoComplete="off"
+        value={photo.alt}
+        error={error}
+        onChange={(e) => photos.alt(index, e.target.value)}
+        onBlur={() => onBlur(altField)}
+      />
+    </li>
+  );
+}
+
+const PRODUCT_NOUNS = { noun: "photo", plural: "photos" };
+
+/** A product: where it is sold, one to eight photos (the first is the cover), and an optional price and description. */
+function ProductEditor(props: BlockEditorProps) {
+  const { item, errors, photos, media, onBlur } = props;
+  const list = item.photos ?? [];
+  const dndId = useId();
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  const full = list.length >= MAX_PRODUCT_PHOTOS;
+  const addId = blockFieldId(item.id, "photos");
+  const listError = errors.photos;
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (over && active.id !== over.id) photos.move(Number(active.id), Number(over.id), "drag");
+  };
+  return (
+    <>
+      <Text {...props} field="title" label="Title" />
+      <Text {...props} field="url" label="Link" type="url" inputMode="url" placeholder="https://store.example.com/product" hint="The product's page in an outside store, starting with https://. Visitors buy there; nothing is sold here." />
+      <fieldset className="grid gap-3" aria-describedby={listError ? `${addId}-error` : undefined}>
+        <legend className="mb-1 text-sm font-medium">
+          Photos ({list.length} of {MAX_PRODUCT_PHOTOS})
+        </legend>
+        {list.length > 0 && (
+          <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={list.map((_, i) => String(i))} strategy={rectSortingStrategy}>
+              <ol className="grid gap-3" aria-label="Photos, the first is the cover" data-testid="product-photos">
+                {list.map((p, index) => (
+                  <PhotoRow key={`${index}-${p.src}`} item={item} index={index} count={list.length} errors={errors} photos={photos} onBlur={onBlur} />
+                ))}
+              </ol>
+            </SortableContext>
+          </DndContext>
+        )}
+        {listError && (
+          <p id={`${addId}-error`} className="text-xs text-destructive">
+            {listError}
+          </p>
+        )}
+        {media ? (
+          full ? (
+            <p className="text-xs text-muted-foreground">That is the most photos a product can have. Remove one to add another.</p>
+          ) : (
+            <MediaPicker
+              kind="background"
+              testId="product"
+              nouns={PRODUCT_NOUNS}
+              id={addId}
+              label={list.length === 0 ? "Add a photo" : "Add another photo"}
+              value={undefined}
+              onSelect={(url) => photos.add(url)}
+              library={media.library}
+              selectedInEditor={media.selectedInEditor}
+              disabled={false}
+            />
+          )
+        ) : (
+          <p className="text-sm text-muted-foreground">Your uploaded images aren&apos;t available here. Reload the page to try again.</p>
+        )}
+      </fieldset>
+      <Text {...props} field="price" label="Price (optional)" hint="Shown as you type it, like $25 or from 20 EUR. It isn't checked or changed." />
+      <TextArea {...props} field="description" label="Description (optional)" hint="Up to 160 characters." rows={3} />
+      <ProductSwitch {...props} field="onPage" label="Show on my page" hint="Also shows this product among your links on Home. It stays on your Shop page either way." />
+      <ProductSwitch {...props} field="commission" label="This link may earn me a commission" hint="Visitors are told on the product, so they know before they buy." />
+    </>
+  );
+}
+
+function ProductSwitch({ item, field, label, hint, onChange }: Pick<BlockEditorProps, "item" | "onChange"> & { field: string; label: string; hint: string }) {
+  const id = blockFieldId(item.id, field);
+  return (
+    <div className="flex items-center gap-3">
+      <Switch id={id} className="max-sm:after:-inset-y-[13px]" checked={item.values[field] === "true"} aria-describedby={`${id}-hint`} onCheckedChange={(v) => onChange(field, String(v))} />
+      <div className="grid gap-0.5">
+        <Label htmlFor={id}>{label}</Label>
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** Links have their own screens, and a collection is edited in the list. */
 export const BLOCK_EDITORS: Record<Exclude<EditableBlockType, "link" | "collection">, ComponentType<BlockEditorProps>> = {
   heading: HeadingEditor,
@@ -597,4 +761,5 @@ export const BLOCK_EDITORS: Record<Exclude<EditableBlockType, "link" | "collecti
   music: MusicEditor,
   subscribe: SubscribeEditor,
   message: MessageEditor,
+  product: ProductEditor,
 };

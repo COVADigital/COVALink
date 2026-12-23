@@ -205,7 +205,8 @@ describe("vCard download", () => {
     expect(props.find((p) => p.name === "TEL")!.raw).toBe("tel:+15550100");
     expect(props.find((p) => p.name === "URL")!.raw).toBe("https://acme.example/");
     expect(text.match(/^END:VCARD\r$/gm)).toHaveLength(1);
-    expect(await allEvents()).toBe(before);
+    // The download itself counts as one click on the contact block, and sets no cookie.
+    expect(await allEvents()).toBe(before + 1);
   });
 
   it("answers HEAD with the same status and headers and no body", async () => {
