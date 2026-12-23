@@ -1,7 +1,8 @@
 // Analytics retention. Deletes analytics events older than the
 // retention period and visitor-hash salts older than yesterday (UTC), and
 // visitors' conversations a year after their last message (unconfirmed
-// messages after 48 hours), whatever the analytics retention is.
+// messages after 48 hours), whatever the analytics retention is, and clears
+// reporter emails on reports older than 90 days.
 // Usage (from web/):
 //   npm run analytics:purge                (deletes)
 //   npm run analytics:purge -- --dry-run   (counts only)
@@ -25,6 +26,7 @@ const PURGE_LOCK_ID = 727_003;
 // The same limits as features/messaging/service.ts (KEEP_DAYS) and features/audience/service.ts (PENDING_TTL_HOURS).
 const CONVERSATION_DAYS = 365;
 const UNCONFIRMED_HOURS = 48;
+const REPORTER_EMAIL_DAYS = 90;
 
 let opts;
 try {
@@ -66,9 +68,13 @@ try {
   const old = sql`last_message_at < now() - make_interval(days => ${CONVERSATION_DAYS}::int)
     or (status = 'pending' and created_at < now() - make_interval(hours => ${UNCONFIRMED_HOURS}::int))`;
   const conversations = opts.dryRun ? (await sql`select count(*)::int as n from conversations where ${old}`)[0].n : (await sql`delete from conversations where ${old}`).count;
+  // The same limit as features/reports/service.ts (EMAIL_KEEP_DAYS): a reporter's email is cleared, the report stays.
+  const staleEmail = sql`reporter_email is not null and created_at < now() - make_interval(days => ${REPORTER_EMAIL_DAYS}::int)`;
+  const reporterEmails = opts.dryRun ? (await sql`select count(*)::int as n from reports where ${staleEmail}`)[0].n : (await sql`update reports set reporter_email = null where ${staleEmail}`).count;
   const verb = opts.dryRun ? "would delete" : "deleted";
   console.log(`[analytics:purge] retention ${retention.days} days (${retention.from}); events before ${boundary.toISOString()}, salts before ${saltBoundary}`);
   console.log(`[analytics:purge] ${verb} ${conversations} old conversations`);
+  console.log(`[analytics:purge] ${opts.dryRun ? "would clear" : "cleared"} ${reporterEmails} reporter emails older than ${REPORTER_EMAIL_DAYS} days`);
   console.log(`[analytics:purge] ${verb} ${events} events and ${salts} salts`);
 } catch (err) {
   console.error(`[analytics:purge] failed: ${err instanceof UsageError ? err.message : describeError(err, secrets)}`);

@@ -15,8 +15,10 @@ import { menuUnread, totalUnread } from "@/features/messaging/unread";
 import { stillUrl } from "@/features/media/layout.mjs";
 import { listMedia } from "@/features/media/service";
 import { getActiveProfile } from "@/features/profiles/active";
+import { getPublishedLegalPages } from "@/features/legal/service";
 import { getOwnedProfile } from "@/features/profiles/service";
 import { can } from "@/lib/auth/permissions";
+import { getSetting } from "@/features/settings/service";
 import { requireUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
@@ -70,6 +72,7 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
   const { active, all, sync } = await getActiveProfile(user.id, profile.id);
   const admin = can(user.role, "admin.access");
   const [{ emailReady, visitorsKnown, subscribeEnabled }, { allowed: messagesAllowed }, unread] = await Promise.all([subscribeStatus(), messagingStatus(), menuUnread(user.id)]);
+  const [siteName, contactEmail, pages] = await Promise.all([getSetting("site.name"), getSetting("site.contactEmail"), getPublishedLegalPages()]);
   const links = workspaceLinks(admin, active?.id ?? null, totalUnread(unread));
   const messaging = readMessaging(profile.messaging);
   // The editor builds its own shell (its top bar holds Save/Publish); other pages use AppShell.
@@ -101,6 +104,7 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
           topBar,
           clickDays,
           countryKnown: Boolean(env().COUNTRY_HEADER),
+          footerSite: { siteName, contactEmail: contactEmail || undefined, pages, handle: profile.handle, createdAt: profile.createdAt.getTime() },
         }}
         switcher={
           all.length > 1 ? (

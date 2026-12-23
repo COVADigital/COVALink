@@ -56,6 +56,7 @@ export const draftPatchSchema = z
     // The only page settings besides SEO a client may write; omitted keeps the stored one.
     showBranding: z.boolean().optional(),
     subscribeButton: z.boolean().optional(),
+    aboutAccount: z.boolean().optional(),
     shop: shopInputSchema.optional(),
     // `null` removes the total.
     followers: followersInputSchema.nullable().optional(),
@@ -91,6 +92,7 @@ export const savablePatchSchema = z
     seo: draftSeo,
     showBranding: z.boolean().optional(),
     subscribeButton: z.boolean().optional(),
+    aboutAccount: z.boolean().optional(),
     shop: shopInputSchema.optional(),
     // The editor's dialog never holds an invalid total, so there is nothing to keep as typed.
     followers: followersInputSchema.nullable().optional(),
@@ -114,6 +116,7 @@ export const incompleteDraftSchema = z.object({
   seo: draftSeo,
   showBranding: z.boolean().optional(),
   subscribeButton: z.boolean().optional(),
+  aboutAccount: z.boolean().optional(),
   shop: shopInputSchema.optional(),
   followers: followersSchema.nullable().optional(),
   blocks: z.array(draftBlockSchema).max(MAX_BLOCKS).optional(),

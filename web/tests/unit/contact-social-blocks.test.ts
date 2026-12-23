@@ -486,7 +486,8 @@ describe("shared rendering", () => {
         .replace(/<\/main>|<\/div>(?=<\/div>$)/g, "")
         .replace(/<h1 class="pp-name"[^>]*>Ana<\/h1>|<p class="pp-name"[^>]*>Ana<\/p>/g, "<N/>")
         .replace(/data-mode="(public|preview)"/, "");
-    const blocksOf = (html: string) => normalize(html).slice(normalize(html).indexOf('<div class="pp-blocks">'));
+    // Up to the footer row (only the preview shows one without its data) and the branding line.
+    const blocksOf = (html: string) => normalize(html).slice(normalize(html).indexOf('<div class="pp-blocks">')).split(/<nav class="pp-footer-links"|<footer class="pp-footer"/)[0];
     expect(blocksOf(render("public"))).toBe(blocksOf(render("preview")));
   });
 });

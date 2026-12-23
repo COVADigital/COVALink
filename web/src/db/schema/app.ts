@@ -456,3 +456,33 @@ export const blockedVisitors = pgTable(
   },
   (t) => [primaryKey({ columns: [t.profileId, t.emailKey] })],
 );
+
+/**
+ * A visitor's report about a public page. `handle` is a copy, so the report still names the page after it is
+ * deleted or renamed. `reporter_email` is cleared when the report is closed and after 90 days.
+ */
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    profileId: uuid("profile_id").references(() => profiles.id, { onDelete: "set null" }),
+    handle: text("handle").notNull(),
+    category: text("category").notNull(),
+    details: text("details").notNull(),
+    reporterEmail: text("reporter_email"),
+    rightsHolder: text("rights_holder"),
+    work: text("work"),
+    status: text("status").notNull().default("open"),
+    handledBy: text("handled_by").references(() => users.id, { onDelete: "set null" }),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+    createdAt,
+  },
+  (t) => [
+    index("reports_status_created_at_idx").on(t.status, t.createdAt),
+    check(
+      "reports_category_valid",
+      sql`${t.category} in ('scam', 'bullying', 'restricted', 'adult', 'false_info', 'self_harm', 'hate', 'intimate_image', 'copyright', 'other')`,
+    ),
+    check("reports_status_valid", sql`${t.status} in ('open', 'dismissed', 'actioned')`),
+  ],
+);

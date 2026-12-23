@@ -127,6 +127,13 @@
       "when": 1797972226051,
       "tag": "0017_shop_views",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797986022435,
+      "tag": "0018_reports",
+      "breakpoints": true
     }
   ]
 }

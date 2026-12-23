@@ -315,6 +315,8 @@ export function AppearanceEditor({
   selectedInEditor,
   showBranding,
   onShowBranding,
+  aboutAccount,
+  onAboutAccount,
   avatarUploaded,
 }: {
   list: AppearanceList;
@@ -327,6 +329,8 @@ export function AppearanceEditor({
   selectedInEditor: readonly string[];
   showBranding: boolean;
   onShowBranding: (v: boolean) => void;
+  aboutAccount: boolean;
+  onAboutAccount: (v: boolean) => void;
   /** Whether the avatar is an uploaded image (a blur background draws only those). */
   avatarUploaded: boolean;
 }) {
@@ -338,6 +342,8 @@ export function AppearanceEditor({
       reveal={list.reveal}
       showBranding={showBranding}
       onShowBranding={onShowBranding}
+      aboutAccount={aboutAccount}
+      onAboutAccount={onAboutAccount}
       media={media}
       selectedInEditor={selectedInEditor}
       disabled={disabled}

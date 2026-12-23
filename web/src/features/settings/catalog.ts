@@ -43,6 +43,15 @@ export const SETTING_SPECS = [
     security: false,
   },
   {
+    key: "site.contactEmail",
+    group: "site",
+    label: "Contact email",
+    description: "Where visitors can write to the administrator. It appears on the site pages (Privacy, Contact) and in the report form. Leave it empty to show none.",
+    kind: "text",
+    maxLength: 200,
+    security: false,
+  },
+  {
     key: "registration.enabled",
     group: "registration",
     label: "Public sign-up",

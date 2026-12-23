@@ -3,6 +3,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { z } from "zod";
 import { DESTRUCTIVE_OUTLINE, TOUCH } from "@/components/admin/styles";
 import {
   AlertDialog,
@@ -36,6 +37,7 @@ function validate(spec: SettingSpec, raw: Value): { value?: Value; error?: strin
     const address = text && parseFeedbackUrl(text);
     return address === null ? { error: "Enter an https:// address, or mailto: and one email address." } : { value: address };
   }
+  if (spec.key === "site.contactEmail") return text === "" || z.email().safeParse(text).success ? { value: text } : { error: "Enter an email address, or leave it empty." };
   if (!text) return { error: "This can't be empty." };
   if (text.length > (spec.maxLength ?? 200)) return { error: `Use at most ${spec.maxLength} characters.` };
   return { value: text };

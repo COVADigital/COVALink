@@ -1,6 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveHandleParam } from "@/features/profiles/handle";
+import { getPublishedLegalPages } from "@/features/legal/service";
 import { isMediaKitLive } from "@/features/media-kit/live";
 import { isShopLive } from "@/features/shop/live";
 import { checkLiveProfile } from "@/features/profiles/live-check";
@@ -31,6 +32,7 @@ export async function proxy(request: NextRequest) {
   const segments = pathname.split("/").length - 1;
   if (segments === 1 && pathname !== "/") return publicProfileGate(request);
   if (segments === 2 && pathname.endsWith("/media-kit") && !pathname.startsWith("/s/")) return mediaKitGate(request);
+  if (segments === 2 && pathname.startsWith("/legal/")) return legalGate(request);
   if (segments === 2 && pathname.endsWith("/shop") && !pathname.startsWith("/s/")) return shopGate(request);
   return NextResponse.next();
 }
@@ -93,6 +95,13 @@ async function shopGate(request: NextRequest) {
   const resolved = resolveHandleParam(segment);
   if (resolved.kind === "redirect") return NextResponse.redirect(new URL(`/${resolved.handle}/shop`, request.url), 308);
   if (resolved.kind === "not_found" || !(await isShopLive(resolved.handle))) return notFound(request);
+  return NextResponse.next();
+}
+
+/** A site page (`/legal/{page}`): a real 404 unless that page is published. */
+async function legalGate(request: NextRequest) {
+  const page = request.nextUrl.pathname.slice("/legal/".length);
+  if (!(await getPublishedLegalPages()).some((p) => p.page === page)) return notFound(request);
   return NextResponse.next();
 }
 

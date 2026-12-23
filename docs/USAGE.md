@@ -276,6 +276,15 @@ The shop is a page of products that link out to the stores that sell them. **Not
   - A table lists each product with its photo, store, price, status, clicks and the date it was added. Search by title or store, and filter by status: **Published** (on the page now), **Unpublished** (finished, but not on the page yet or hidden), **Incomplete** (needs attention) and **Archived**. Archived products are hidden until you ask for them. **Add product** and each row open the **Shop** tab in the editor, which is the only place products change.
 - Product clicks also count in your [Insights](#insights-and-qr-codes) totals and under **Most clicked**; shop views appear only on the Shop page.
 
+## Footer links
+
+Every public page ends with a small row of links: **Cookies**, **Report**, **Privacy** and **About this account**.
+
+- **Cookies and Privacy** open the site's own pages. A link appears only while the administrator has published that page (see **Site pages** under [Administration](#administration)).
+- **Report** opens a form where a visitor picks a category, describes what they saw and, if they want, leaves an email address for a reply. Copyright and trademark reports also ask for the rights holder and the work. The page's owner can't hide Report and doesn't see the reports. The administrator does.
+- **About this account** opens a pop-up built from what is already stored: the page's picture and handle, the month and year it was created, the social platforms it links to, and whether it has a Shop. Nothing is typed in for it. Turn it off under **Design > Footer > Show About this account**.
+- The editor's preview shows the row too. Its pop-ups open, but a report can't be sent from there, and the Cookies and Privacy links open in a new tab.
+
 ## Administration
 
 Administrators see **Admin** in the dashboard (`/admin`).
@@ -284,6 +293,8 @@ Administrators see **Admin** in the dashboard (`/admin`).
 - **Users:** search and filter accounts and open an account to see its profiles. Administrators can disable or re-enable ordinary users; disabling signs the user out everywhere and takes their profiles offline. Only the super administrator can make a user an administrator or remove administrator rights. Nobody can change their own account here.
 - **Settings:** the site name, a feedback address, profiles per account, image storage and upload limits, analytics retention, whether Subscribe blocks are allowed, whether visitors can send messages (turning them off keeps every conversation), whether short links are allowed (turning them off stops every short link from redirecting; links and counts are kept), and whether media kits may read public social profiles ([what that sends](DEPLOYMENT.md#15-requests-to-social-platforms)). Registration settings (public sign-up and invite-only mode) can be changed only by the super administrator. Invite-only mode closes registration completely, because invitations aren't implemented.
   - **Feedback address:** adds "Got ideas? Share feedback" to the foot of dashboard pages, but not to the profile editor or the admin pages. It leads to an `https://` address, or to an email address written as `mailto:feedback@example.com`, without a subject or other additions. Everyone with an account can see it. Leave it empty to hide the line.
+- **Site pages:** the pages behind the footer links: Privacy, Cookies, Terms, Community rules and Contact, served at `/legal/<page>`. Each starts from a template filled from the site settings. You edit plain text with `# Heading`, `## Subheading`, `- List item` and `[text](https://…)` links (no HTML or scripts), then **Publish**. **Save**, **Publish**, **Unpublish** and **Reset to template** are recorded in the audit log, and a published page shows its last updated date. Resetting replaces your text and unpublishes the page. The templates describe how the software works. They aren't legal advice, so review them before publishing. Needs the permission to manage settings.
+- **Reports:** reports from visitors, newest first, filtered by **Open**, **Dismissed** and **Acted on**, 50 at a time (**Show older** for more). Each shows the category, the page, the details and any email address. Mark a report **Dismissed** or **Acted on**, or reopen it; each change is recorded in the audit log and removes the reporter's email address. Email addresses are also removed 90 days after a report was sent. Reports are limited per visitor, and need `TRUST_PROXY` for that ([DEPLOYMENT.md](DEPLOYMENT.md)); until it is set, all visitors share one limit. Needs the permission to moderate profiles.
 - **Audit log:** every administrative and sensitive account change, newest first, with who made it and when.
 
 Email delivery is configured by the installation's operator through environment variables, not in the admin pages ([EMAIL_DELIVERY.md](EMAIL_DELIVERY.md)).

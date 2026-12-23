@@ -10,6 +10,7 @@ import { buildProfileMetadata } from "@/features/profiles/metadata";
 import { getLiveProfile, getPublishedDocument } from "@/features/profiles/public";
 import { getSetting } from "@/features/settings/service";
 import { env } from "@/lib/env";
+import { loadFooter } from "./footer-data";
 import { loadPageServices } from "./page-services";
 
 /**
@@ -53,7 +54,7 @@ async function visit() {
 export default async function PublicProfilePage({ params }: PageProps<"/[handle]">) {
   const { live, published } = await load((await params).handle);
   const { now, visitor } = await visit();
-  const { card, signupsLive, subscribeLive, messages } = await loadPageServices(live, published, now);
+  const [{ card, signupsLive, subscribeLive, messages }, footer] = await Promise.all([loadPageServices(live, published, now), loadFooter(live.handle, now)]);
   // Only switches and the card's name reach the page, and only while an extra is on; contact details are served by the card's vCard route.
   const shareBack = card.shareBack && signupsLive;
   const saveContact = card.saveContact && !!card.contact;
@@ -73,6 +74,7 @@ export default async function PublicProfilePage({ params }: PageProps<"/[handle]
         visitor={visitor}
         now={now}
         intro={intro}
+        footer={footer}
       />
       {/* Analytics: one view beacon after hydration; link blocks go through /go. */}
       <ViewBeacon profileId={live.id} />

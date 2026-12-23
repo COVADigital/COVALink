@@ -312,7 +312,8 @@ describe("shared renderer", () => {
     expect(pub).not.toContain("<button");
     expect(pub).not.toContain("Visitors can load");
     const preview = render([block("video", { url: VIDEO_YT })], "preview");
-    expect(preview).not.toContain("<button");
+    // The page's footer row has its own buttons; the blocks have none.
+    expect(preview.slice(0, preview.indexOf('<nav class="pp-footer-links"'))).not.toContain("<button");
     expect(preview).toContain("Visitors can load this player on your public page");
     expect(preview).toContain(`href="${VIDEO_YT}"`);
   });

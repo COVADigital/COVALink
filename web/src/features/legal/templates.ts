@@ -1,0 +1,161 @@
+import type { LegalPage } from "./model";
+
+/** What the templates are filled from: the site's own settings. */
+export interface TemplateContext {
+  siteName: string;
+  /** The host of the site's address, e.g. `links.example.com`. */
+  host: string;
+  /** Empty when none is set. */
+  contactEmail: string;
+  messaging: boolean;
+  subscribe: boolean;
+  shortLinks: boolean;
+  retentionDays: number;
+}
+
+const NOTE = "Review this text before you publish it. It describes how the software works, not your legal duties, and isn't legal advice.";
+
+const contactLine = (c: TemplateContext) => (c.contactEmail ? `[${c.contactEmail}](mailto:${c.contactEmail})` : "the site's administrator");
+
+function privacy(c: TemplateContext): string {
+  return `${NOTE}
+
+# Privacy
+
+This page explains what ${c.siteName} (${c.host}) keeps about the people who use it. Questions: ${contactLine(c)}.
+
+## Visitors to a page
+
+- Viewing a page sets no cookies and stores nothing in your browser.
+- The site counts views and presses of buttons and links for the page's owner. A count records the kind of device (phone, tablet or computer), the website you came from when your browser says so, and the time. It doesn't record your IP address or your browser's full identity.
+- Where the site can tell visitors apart, it counts repeat views with a scrambled daily identifier that can't be turned back into an address and changes every day.
+- Counts are kept for ${c.retentionDays} days.
+- Videos and music players on a page load from their own provider only after you press play. That provider may then set its own cookies and sees your address, under its own privacy policy.
+- The site also keeps scrambled forms of addresses for a short time to stop abuse. They are not the address itself.
+${
+  c.subscribe
+    ? `
+## Subscribing
+
+If you give your email address to a page's owner, we send you an email first and share the address with the owner only after you confirm. Every message has a link to remove your address.
+`
+    : ""
+}${
+  c.messaging
+    ? `
+## Messages
+
+If you write to a page's owner, we keep your email address, the name you gave, and the messages until the conversation is deleted. We email a link to confirm your address before the message is sent. Your browser keeps a cookie for 30 days to reopen the conversation. It is set when you confirm a message or ask for an emailed sign-in code, and renewed when you use the conversation. You can delete a conversation at any time.
+`
+    : ""
+}
+## Reports
+
+When you report a page we keep your report and, if you gave one, your email address. The email address is deleted when the report is closed, or after 90 days.
+
+## Page owners
+
+Owners give us an email address, a name and a password, which is stored only in scrambled form. They sign in with a cookie that keeps them signed in. The pictures, links and text on their pages are kept until they remove them. When an owner deletes their account, their pages and uploads are deleted with it.
+
+## Your choices
+
+To ask what we keep about you or to have it removed, write to ${contactLine(c)}.
+`;
+}
+
+function cookies(c: TemplateContext): string {
+  return `${NOTE}
+
+# Cookies
+
+${c.siteName} doesn't set cookies when you view a page, so there is nothing to accept or decline.
+
+## What is set
+
+- Page owners who sign in get a cookie that keeps them signed in. It is needed for the site to work.
+- The dashboard remembers an owner's chosen colour mode and which of their pages they were editing, in cookies that are set only for signed-in owners.
+${c.messaging ? "- If you confirm a message to a page's owner, or ask for an emailed sign-in code to reopen a conversation, your browser gets one cookie that lets you reopen your conversations for 30 days. It is renewed when you use a conversation. It is set for no other reason.\n" : ""}- A video or music player on a page loads only after you press play. Its provider may then set its own cookies, which this site doesn't control.
+
+Nothing on this site uses advertising or tracking cookies.
+
+Questions: ${contactLine(c)}.
+`;
+}
+
+function terms(c: TemplateContext): string {
+  return `${NOTE}
+
+# Terms
+
+These terms apply to everyone who uses ${c.siteName} at ${c.host}.
+
+## Using the site
+
+- Page owners are responsible for what they publish and for the links on their pages.
+- You may not use the site to break the law, to harm others, or to disrupt the service.
+- Our Community rules page says what isn't allowed on a page.
+- Reports about a page go to the site's administrator, who may remove content or disable accounts that break these terms or the rules.
+
+## Accounts
+
+- Keep your password to yourself. You are responsible for what happens under your account.
+- You can delete your account at any time. Your pages and uploads are deleted with it.
+
+## The service
+
+${c.siteName} is provided as it is, with no promise that it will always be available or free of errors. We may change or stop parts of it.${
+    c.shortLinks ? "\n\nShort links redirect to the address the page owner chose. We don't control the sites they lead to." : ""
+  }
+
+## Contact
+
+Questions about these terms: ${contactLine(c)}.
+`;
+}
+
+function rules(c: TemplateContext): string {
+  return `${NOTE}
+
+# Community rules
+
+These rules apply to every page on ${c.siteName}.
+
+## Not allowed
+
+- Scams, spam and fake accounts
+- Bullying or harassment
+- Selling restricted or illegal items
+- Adult or sexual content
+- Deliberately false information that could cause harm
+- Content that encourages self-harm, or that endangers children
+- Hate, or violence against people
+- Intimate images shared without consent
+- Material that infringes someone else's copyright or trademark
+
+## Reporting a page
+
+Use "Report" at the foot of the page. The site's administrator reviews every report. Pages that break these rules can be removed and their accounts disabled.
+
+Questions: ${contactLine(c)}.
+`;
+}
+
+function contact(c: TemplateContext): string {
+  return `${NOTE}
+
+# Contact
+
+${c.contactEmail ? `Write to us at [${c.contactEmail}](mailto:${c.contactEmail}).\n\n` : ""}## What to write about
+
+- Questions about ${c.siteName}
+- Appeals about a decision on your own page
+- Requests about your data (see our Privacy page)
+
+To report someone else's page, use "Report" at the foot of that page.
+`;
+}
+
+const TEMPLATES: Record<LegalPage, (c: TemplateContext) => string> = { privacy, cookies, terms, rules, contact };
+
+/** The starting text for a site page, filled from the site's settings. Plain text in the format of `parseLegalText`. */
+export const legalTemplate = (page: LegalPage, context: TemplateContext): string => TEMPLATES[page](context);

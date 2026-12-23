@@ -1,7 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { openReportCount } from "@/features/reports/service";
+import { logger } from "@/lib/logger";
 import { can, type Capability } from "@/lib/auth/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
 
@@ -12,19 +15,23 @@ import type { CurrentUser } from "@/lib/auth/session";
  * enforces its own capability, and every service enforces it again.
  */
 
-export type AdminSection = "overview" | "users" | "settings" | "audit";
+export type AdminSection = "overview" | "users" | "settings" | "pages" | "reports" | "audit";
 
 const SECTIONS: { id: AdminSection; href: string; label: string; capability: Capability }[] = [
   { id: "overview", href: "/admin", label: "Overview", capability: "admin.access" },
   { id: "users", href: "/admin/users", label: "Users", capability: "users.view" },
   { id: "settings", href: "/admin/settings", label: "Settings", capability: "settings.manage" },
+  { id: "pages", href: "/admin/pages", label: "Site pages", capability: "settings.manage" },
+  { id: "reports", href: "/admin/reports", label: "Reports", capability: "profiles.moderate" },
   { id: "audit", href: "/admin/audit", label: "Audit log", capability: "audit.view" },
 ];
 
 export { DESTRUCTIVE_OUTLINE, TOUCH } from "./styles";
 
-export function AdminFrame({ user, section, children }: { user: CurrentUser; section: AdminSection; children: ReactNode }) {
+export async function AdminFrame({ user, section, children }: { user: CurrentUser; section: AdminSection; children: ReactNode }) {
   const allowed = SECTIONS.filter((s) => can(user.role, s.capability));
+  // Only for a role that may open Reports; the nav still renders if the count can't be read.
+  const open = can(user.role, "profiles.moderate") ? await openReportCount().catch((err: unknown) => (logger.error({ err }, "Counting open reports failed"), 0)) : 0;
   return (
     <>
       <a
@@ -36,7 +43,7 @@ export function AdminFrame({ user, section, children }: { user: CurrentUser; sec
       <AppShell
         user={user}
         current="admin"
-        sub={allowed.map((s) => ({ href: s.href, label: s.label, current: s.id === section }))}
+        sub={allowed.map((s) => ({ href: s.href, label: s.label, current: s.id === section, ...(s.id === "reports" ? { unread: open, unreadNoun: "open" } : {}) }))}
       >
         <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-6 sm:px-6 sm:py-8">
           {/* Below 75rem; from there the sidebar lists the same pages under Administration. */}
@@ -52,6 +59,14 @@ export function AdminFrame({ user, section, children }: { user: CurrentUser; sec
                     }`}
                   >
                     {s.label}
+                    {s.id === "reports" && open > 0 && (
+                      <>
+                        <Badge variant="secondary" aria-hidden="true" className="ml-2">
+                          {open}
+                        </Badge>
+                        <span className="sr-only">, {open} open</span>
+                      </>
+                    )}
                   </Link>
                 </li>
               ))}

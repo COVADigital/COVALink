@@ -27,6 +27,7 @@ import { useMediaLibrary } from "@/components/editor/media-picker";
 import { useBlockList } from "@/components/editor/use-block-list";
 import { WorkspaceDrawer, type WorkspaceLink } from "@/components/editor/workspace-nav";
 import { blocksFor, type ViewBlock } from "@/components/profile/blocks";
+import type { PreviewSite } from "@/components/profile/footer-links";
 import { ProfileView, type ProfileViewName, type ViewDocument } from "@/components/profile/profile-view";
 import {
   AlertDialog,
@@ -91,6 +92,8 @@ export interface EditorProfile {
   clickDays: number;
   /** Whether the server is told visitors' countries, so link rules can use them. */
   countryKnown: boolean;
+  /** The stored site facts the preview's footer row shares with the live page. */
+  footerSite: PreviewSite;
 }
 
 // Mirrors the server contract (features/profiles/draft-input.ts) for inline errors.
@@ -107,6 +110,7 @@ const formSchema = z.object({
   noindex: z.boolean(),
   showBranding: z.boolean(),
   subscribeButton: z.boolean(),
+  aboutAccount: z.boolean(),
   // The shop switches (no editor control yet); sent only once changed.
   shop: shopInputSchema,
   // The total and its date, or both empty. Set only by a dialog that has checked them.
@@ -116,7 +120,7 @@ const formSchema = z.object({
 type Values = z.infer<typeof formSchema>;
 
 /** Form values of a stored draft, or of an unfinished one exactly as it was typed. */
-function toValues({ header, seo, showBranding, subscribeButton, shop, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "shop" | "followers">, stored?: ProfileDocument["settings"]): Values {
+function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, shop, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "aboutAccount" | "shop" | "followers">, stored?: ProfileDocument["settings"]): Values {
   const total = followers === undefined ? stored?.followers : followers;
   return {
     displayName: header.displayName,
@@ -127,6 +131,7 @@ function toValues({ header, seo, showBranding, subscribeButton, shop, followers 
     noindex: seo.noindex,
     showBranding: showBranding ?? stored?.showBranding ?? true,
     subscribeButton: subscribeButton ?? stored?.subscribeButton ?? false,
+    aboutAccount: aboutAccount ?? stored?.aboutAccount ?? true,
     shop: shop ?? stored?.shop ?? DEFAULT_SHOP,
     followers: total ? String(total.count) : "",
     followersAsOf: total?.asOf ?? "",
@@ -138,18 +143,19 @@ type LiveValues = Omit<Partial<Values>, "shop"> & { shop?: Partial<ShopSettings>
 
 const followersOf = ({ followers, followersAsOf }: LiveValues): Followers | null => (followers && followersAsOf ? { count: Number(followers), asOf: followersAsOf } : null);
 
-const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, shop: doc.settings.shop, followers: doc.settings.followers });
+const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, aboutAccount: doc.settings.aboutAccount, shop: doc.settings.shop, followers: doc.settings.followers });
 
 /**
  * `theme` is sent only when the appearance changed: an omitted theme keeps
  * the stored one exactly, so a content save never rewrites it.
  */
-function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; shop?: ShopSettings; followers?: Followers | null }): DraftPatchInput {
+function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; shop?: ShopSettings; followers?: Followers | null }): DraftPatchInput {
   return {
     header: { displayName: v.displayName, bio: v.bio, avatarUrl: v.avatarUrl || undefined },
     seo: { title: v.seoTitle || undefined, description: v.seoDescription || undefined, noindex: v.noindex },
     ...(extra.showBranding !== undefined ? { showBranding: extra.showBranding } : {}),
     ...(extra.subscribeButton !== undefined ? { subscribeButton: extra.subscribeButton } : {}),
+    ...(extra.aboutAccount !== undefined ? { aboutAccount: extra.aboutAccount } : {}),
     ...(extra.shop !== undefined ? { shop: extra.shop } : {}),
     ...(extra.followers !== undefined ? { followers: extra.followers } : {}),
     ...(extra.blocks ? { blocks: extra.blocks } : {}),
@@ -162,7 +168,7 @@ function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; 
 function previewDocument(base: ProfileDocument, v: LiveValues, blocks: ViewBlock[], theme: ThemeConfig): ViewDocument {
   return {
     ...base,
-    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding, subscribeButton: v.subscribeButton ?? base.settings.subscribeButton, shop: { ...base.settings.shop, ...v.shop }, followers: followersOf(v) ?? undefined },
+    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding, subscribeButton: v.subscribeButton ?? base.settings.subscribeButton, aboutAccount: v.aboutAccount ?? base.settings.aboutAccount, shop: { ...base.settings.shop, ...v.shop }, followers: followersOf(v) ?? undefined },
     header: {
       displayName: v.displayName?.trim() || "Your name",
       bio: v.bio?.trim() ?? "",
@@ -267,12 +273,14 @@ export function ProfileEditor({
   const noindex = useWatch({ control, name: "noindex" });
   const showBranding = useWatch({ control, name: "showBranding" });
   const subscribeButton = useWatch({ control, name: "subscribeButton" });
+  const aboutAccount = useWatch({ control, name: "aboutAccount" });
   const shop = useWatch({ control, name: "shop" });
   const changeShop = (patch: Partial<ShopSettings>) => setValue("shop", { ...shop, ...patch }, { shouldDirty: true });
   // The footer and Subscribe button flags and the follower total are sent only once they were changed; otherwise the stored (or kept) ones stand.
   const settingsPatch = {
     ...(dirtyFields.showBranding ? { showBranding } : {}),
     ...(dirtyFields.subscribeButton ? { subscribeButton } : {}),
+    ...(dirtyFields.aboutAccount ? { aboutAccount } : {}),
     ...(dirtyFields.shop ? { shop } : {}),
     ...(dirtyFields.followers || dirtyFields.followersAsOf ? { followers: followersOf(live) } : {}),
   };
@@ -728,7 +736,7 @@ export function ProfileEditor({
   }
   const draftBar = (
     <DraftBar
-      dirty={lookDirty || dirtyFields.subscribeButton || HEADER_FIELDS.some((k) => dirtyFields[k])}
+      dirty={lookDirty || dirtyFields.subscribeButton || dirtyFields.showBranding || dirtyFields.aboutAccount || HEADER_FIELDS.some((k) => dirtyFields[k])}
       canUndo={appearance.canUndo && !controlsOff}
       canRedo={appearance.canRedo && !controlsOff}
       canSave={st.canSave}
@@ -739,6 +747,8 @@ export function ProfileEditor({
         appearance.revert();
         for (const k of HEADER_FIELDS) setValue(k, defaultValues?.[k] ?? "", { shouldDirty: true, shouldValidate: true });
         setValue("subscribeButton", defaultValues?.subscribeButton ?? false, { shouldDirty: true });
+        setValue("showBranding", defaultValues?.showBranding ?? true, { shouldDirty: true });
+        setValue("aboutAccount", defaultValues?.aboutAccount ?? true, { shouldDirty: true });
       }}
     />
   );
@@ -982,6 +992,8 @@ export function ProfileEditor({
                   selectedInEditor={selectedInEditor}
                   showBranding={showBranding}
                   onShowBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
+                  aboutAccount={aboutAccount}
+                  onAboutAccount={(v) => setValue("aboutAccount", v, { shouldDirty: true })}
                   avatarUploaded={avatarUploaded}
                 />
               </DraftBarContext>
@@ -1086,6 +1098,7 @@ export function ProfileEditor({
                   document={page}
                   verified={profile.verified}
                   mode="preview"
+                  site={profile.footerSite}
                   messages={(audience.messagesAllowed && audience.messages) || undefined}
                   share={share}
                   now={now}

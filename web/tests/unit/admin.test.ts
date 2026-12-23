@@ -106,6 +106,21 @@ describe("audit display (allowlisted formatters)", () => {
     }
   });
 
+  it("shows report status changes and site page saves without any text of the page", () => {
+    expect(formatAuditEntry("report.status", "r1", { from: "open", to: "actioned", handle: "alice" })).toEqual({
+      title: "Report status changed",
+      detail: null,
+      change: { label: "Status", from: "Open", to: "Acted on" },
+    });
+    expect(formatAuditEntry("report.status", "r1", { from: "open", to: "bogus" }).change?.to).toBe("Unknown");
+    expect(formatAuditEntry("settings.update", "legal.privacy", { from: null, to: { published: false, length: 120, body: "SECRET" } })).toEqual({
+      title: "Setting changed",
+      detail: "Site page: Privacy",
+      change: { label: "Privacy", from: "Not written", to: "Not published, 120 characters" },
+    });
+    expect(JSON.stringify(formatAuditEntry("settings.update", "legal.terms", { from: { published: true, length: 5, body: "SECRET" }, to: null }))).not.toContain("SECRET");
+  });
+
   it("formats setting values by kind and rejects mismatched types", () => {
     expect(formatSettingValue("site.name", "x".repeat(100))).toHaveLength(80);
     expect(formatSettingValue("site.name", 5)).toBe("—");
@@ -142,10 +157,11 @@ describe("system status vocabulary", () => {
 });
 
 describe("settings catalog", () => {
-  it("covers exactly the twelve installation settings, with security flags on registration only", () => {
+  it("covers exactly the thirteen installation settings, with security flags on registration only", () => {
     expect(SETTING_SPECS.map((s) => s.key)).toEqual([
       "site.name",
       "site.feedbackUrl",
+      "site.contactEmail",
       "registration.enabled",
       "registration.inviteOnly",
       "profiles.maxPerUser",

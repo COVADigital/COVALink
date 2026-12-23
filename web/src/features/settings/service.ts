@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { auditLogs, systemSettings, users } from "@/db/schema";
 import { can, isRole, type Capability } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
+import { legalPageOfKey, legalSummary, legalValueSchema } from "@/features/legal/model";
 import { AppError } from "@/lib/errors";
 import { parseFeedbackUrl } from "@/lib/validation/url";
 
@@ -15,6 +16,8 @@ import { parseFeedbackUrl } from "@/lib/validation/url";
  * account are security settings (`settings.manageSecurity`, super admin only).
  * Secrets (SMTP password, auth secret) are never stored here.
  */
+const legalSetting = { schema: legalValueSchema, default: () => null, capability: "settings.manage" } as const;
+
 const SETTINGS = {
   "registration.enabled": {
     schema: z.boolean(),
@@ -36,6 +39,15 @@ const SETTINGS = {
       ctx.addIssue({ code: "custom", message: "Not an https or mailto address" });
       return z.NEVER;
     }),
+    default: () => "",
+    capability: "settings.manage",
+  },
+  // Where visitors reach the administrator (site pages and the report form). Empty or null: not set.
+  "site.contactEmail": {
+    schema: z.union([
+      z.null().transform(() => ""),
+      z.string().max(200).transform((v) => v.trim()).refine((v) => v === "" || z.email().safeParse(v).success, "Not an email address"),
+    ]),
     default: () => "",
     capability: "settings.manage",
   },
@@ -64,9 +76,17 @@ const SETTINGS = {
   "shortLinks.enabled": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
   // Off: "Fill from profile" is hidden and refused, so the server never contacts the social sites for media kits.
   "mediaKit.readProfiles": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
+  // The site pages (features/legal). Left out of the general Settings page; written through features/legal/service.ts.
+  "legal.privacy": legalSetting,
+  "legal.cookies": legalSetting,
+  "legal.terms": legalSetting,
+  "legal.rules": legalSetting,
+  "legal.contact": legalSetting,
 } as const satisfies Record<string, { schema: z.ZodType; default: () => unknown; capability: Capability }>;
 
 export type SettingKey = keyof typeof SETTINGS;
+/** Every setting except the site pages, which have their own editor. */
+export type GeneralSettingKey = Exclude<SettingKey, `legal.${string}`>;
 
 export function isSettingKey(key: unknown): key is SettingKey {
   return typeof key === "string" && Object.hasOwn(SETTINGS, key);
@@ -149,15 +169,16 @@ export async function setSetting<K extends SettingKey>(key: K, value: SettingVal
       action: "settings.update",
       targetType: "setting",
       targetId: key,
-      metadata: { from: previous?.value ?? null, to: next },
+      // A site page's text stays out of the log; its state and size say what changed.
+      metadata: legalPageOfKey(key) ? { from: legalSummary(previous?.value), to: legalSummary(next) } : { from: previous?.value ?? null, to: next },
     });
     return { changed: true };
   });
 }
 
 export interface AdminSetting {
-  key: SettingKey;
-  value: SettingValue<SettingKey>;
+  key: GeneralSettingKey;
+  value: SettingValue<GeneralSettingKey>;
   /** `stored` when a valid value is saved, else the environment-derived default. */
   source: "stored" | "default";
   /** Whether this actor may change it (security settings: super administrator only). */
@@ -179,12 +200,12 @@ export async function getAdminSettings(actorId: string): Promise<AdminSetting[]>
   const role = actor.role;
   const rows = await db.select({ key: systemSettings.key, value: systemSettings.value }).from(systemSettings);
   const stored = new Map(rows.map((r) => [r.key, r.value]));
-  return (Object.keys(SETTINGS) as SettingKey[]).map((key) => {
+  return (Object.keys(SETTINGS) as GeneralSettingKey[]).filter((key) => !legalPageOfKey(key)).map((key) => {
     const def = SETTINGS[key];
     const parsed = stored.has(key) ? def.schema.safeParse(stored.get(key)) : null;
     return {
       key,
-      value: (parsed?.success ? parsed.data : def.default()) as SettingValue<SettingKey>,
+      value: (parsed?.success ? parsed.data : def.default()) as SettingValue<GeneralSettingKey>,
       source: parsed?.success ? "stored" : "default",
       editable: can(role, def.capability),
     };
