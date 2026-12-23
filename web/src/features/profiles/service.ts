@@ -7,6 +7,8 @@ import { profiles, users } from "@/db/schema";
 import { getSetting } from "@/features/settings/service";
 import { AppError, isUniqueViolation } from "@/lib/errors";
 import { assessStoredBlocks, resolveBlockList, type ImageMediaLookup } from "@/features/blocks/input";
+import { applyCovers, autoCoverUrls, hasAddressesToLookUp } from "@/features/media/cover-fields";
+import { prepareCovers, removeUnusedCovers } from "@/features/media/covers";
 import { AVATAR_PATH, THEME_IMAGE_PATHS, imageBlockAt } from "@/features/media/references";
 import { assertExternalAvatar, assertMediaReferences, lockImageSizes, type ReferenceScope } from "@/features/media/service";
 import { contrastFieldErrors, themeContrastIssues } from "@/features/themes/contrast";
@@ -476,6 +478,29 @@ function imageSources(patch: { blocks?: unknown[] } | undefined): string[] {
 }
 
 /**
+ * Looks up the covers of video and music blocks a patch submits, before the
+ * transaction opens (it uses the network). An address looked up before is not looked up again.
+ */
+async function lookUpCovers(ownerId: string, profileId: string, blocks: unknown[] | undefined) {
+  // Nothing to look up (no video or music address): skip reading the profile at all.
+  if (!blocks?.length || !hasAddressesToLookUp(blocks) || !z.uuid().safeParse(profileId).success) return new Map<string, string | null>();
+  const [row] = await db.select({ draft: profiles.draft, published: profiles.published }).from(profiles).where(and(eq(profiles.id, profileId), eq(profiles.ownerId, ownerId)));
+  return row ? prepareCovers(ownerId, [row.draft, row.published], blocks) : new Map<string, string | null>();
+}
+
+/** The patch with its blocks' server-owned cover fields rewritten from what is stored and what was just looked up. */
+function withCovers<P extends { blocks?: unknown[] }>(patch: P, row: { draft: unknown; published: unknown }, found: Map<string, string | null>): P {
+  return patch.blocks ? { ...patch, blocks: applyCovers(patch.blocks, [row.draft, row.published], found) } : patch;
+}
+
+/** Copies of provider covers the change left unused, and any just fetched that were not kept: deleted unless a page still holds them. */
+async function sweepCovers(ownerId: string, before: unknown[], after: unknown[], found: Map<string, string | null>) {
+  const kept = autoCoverUrls(...after);
+  const fetched = [...found.values()].filter((v): v is string => v !== null);
+  await removeUnusedCovers(ownerId, [...autoCoverUrls(...before), ...fetched].filter((u) => !kept.has(u)));
+}
+
+/**
  * Saves a draft. A patch that passes everything publishing would check of it
  * is merged into the stored draft as before (`needsAttention: null`). One
  * that doesn't is kept as sent beside the stored draft, which stays exactly
@@ -484,15 +509,37 @@ function imageSources(patch: { blocks?: unknown[] } | undefined): string[] {
  */
 export async function saveDraft(ownerId: string, profileId: string, input: unknown) {
   const { expectedRevision, patch: sent } = parseOrThrow(saveDraftInput, input);
+  const found = await lookUpCovers(ownerId, profileId, sent.blocks);
+  let swept: { before: unknown[]; after: unknown[] } | undefined;
+  try {
+    const saved = await saveDraftIn(ownerId, profileId, expectedRevision, sent, found, (before, after) => (swept = { before, after }));
+    await sweepCovers(ownerId, swept?.before ?? [], swept?.after ?? [], found);
+    return saved;
+  } catch (err) {
+    await sweepCovers(ownerId, [], [], found);
+    throw err;
+  }
+}
+
+async function saveDraftIn(
+  ownerId: string,
+  profileId: string,
+  expectedRevision: number,
+  sent: z.infer<typeof saveDraftInput>["patch"],
+  found: Map<string, string | null>,
+  written: (before: unknown[], after: unknown[]) => void,
+) {
   return db.transaction(async (tx) => {
     const row = await lockOwned(tx, ownerId, profileId);
     assertRevision(row.draftRevision, expectedRevision);
-    const submitted = withKept(sent, readIncomplete(row.draft));
+    const submitted = withCovers(withKept(sent, readIncomplete(row.draft)), row, found);
     const images = await lockImageSizes(tx, ownerId, imageSources(submitted));
     const revision = row.draftRevision + 1;
     const savedAt = new Date();
-    const store = (draft: ProfileDocument) =>
-      tx.update(profiles).set({ draft, draftRevision: revision, draftUpdatedAt: savedAt }).where(eq(profiles.id, row.id));
+    const store = async (draft: ProfileDocument) => {
+      await tx.update(profiles).set({ draft, draftRevision: revision, draftUpdatedAt: savedAt }).where(eq(profiles.id, row.id));
+      written([row.draft, row.published], [draft, row.published]);
+    };
     let merged: MergedDraft;
     try {
       const patch = parseOrThrow(draftPatchSchema, submitted);
@@ -522,12 +569,32 @@ export async function saveDraft(ownerId: string, profileId: string, input: unkno
  */
 export async function publishProfile(ownerId: string, profileId: string, input: unknown) {
   const { expectedRevision, patch: sent } = parseOrThrow(publishInput, input);
+  const found = await lookUpCovers(ownerId, profileId, sent?.blocks);
+  let swept: { before: unknown[]; after: unknown[] } | undefined;
+  try {
+    const published = await publishIn(ownerId, profileId, expectedRevision, sent, found, (before, after) => (swept = { before, after }));
+    await sweepCovers(ownerId, swept?.before ?? [], swept?.after ?? [], found);
+    return published;
+  } catch (err) {
+    await sweepCovers(ownerId, [], [], found);
+    throw err;
+  }
+}
+
+async function publishIn(
+  ownerId: string,
+  profileId: string,
+  expectedRevision: number,
+  sent: z.infer<typeof publishInput>["patch"],
+  found: Map<string, string | null>,
+  written: (before: unknown[], after: unknown[]) => void,
+) {
   return db.transaction(async (tx) => {
     const row = await lockOwned(tx, ownerId, profileId);
     assertRevision(row.draftRevision, expectedRevision);
     const kept = readIncomplete(row.draft);
     const patch = sent
-      ? withKept(sent, kept)
+      ? withCovers(withKept(sent, kept), row, found)
       : kept
         ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, aboutAccount: kept.aboutAccount, shop: kept.shop, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
         : undefined;
@@ -538,6 +605,7 @@ export async function publishProfile(ownerId: string, profileId: string, input: 
     assertPublishable(merged, row.published);
     await assertMediaReferences(tx, ownerId, merged.write);
     const { doc, write, theme } = merged;
+    written([row.draft, row.published], [write, write]);
     const revision = patch ? row.draftRevision + 1 : row.draftRevision;
     const now = new Date();
     await tx
@@ -569,7 +637,8 @@ export async function unpublishProfile(ownerId: string, profileId: string) {
 /** Discards draft edits, restoring the last published snapshot as a new revision. */
 export async function revertDraft(ownerId: string, profileId: string, input: unknown) {
   const { expectedRevision } = parseOrThrow(revertInput, input);
-  return db.transaction(async (tx) => {
+  let discarded: unknown;
+  const reverted = await db.transaction(async (tx) => {
     const row = await lockOwned(tx, ownerId, profileId);
     assertRevision(row.draftRevision, expectedRevision);
     if (!row.published) throw new AppError("This profile has never been published.", "VALIDATION");
@@ -578,8 +647,11 @@ export async function revertDraft(ownerId: string, profileId: string, input: unk
       .update(profiles)
       .set({ draft: row.published, draftRevision: revision, publishedRevision: revision, draftUpdatedAt: new Date() })
       .where(eq(profiles.id, row.id));
+    discarded = row.draft;
     return { id: row.id, handle: row.handle, revision };
   });
+  await sweepCovers(ownerId, [discarded], [], new Map());
+  return reverted;
 }
 
 export async function deleteProfile(ownerId: string, profileId: string) {

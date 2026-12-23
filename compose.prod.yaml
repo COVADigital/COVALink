@@ -110,6 +110,7 @@ services:
       STORAGE_LOCAL_PATH: /data/uploads
       MEDIA_QUOTA_MB: ${MEDIA_QUOTA_MB:-50}
       MEDIA_UPLOADS_PER_HOUR: ${MEDIA_UPLOADS_PER_HOUR:-30}
+      MEDIA_COVER_FETCH: ${MEDIA_COVER_FETCH:-true}
       ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-395}
       # Secure by default: false, so no client-supplied header is trusted and
       # all clients share one rate-limit bucket per auth endpoint. Set true

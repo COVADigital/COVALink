@@ -65,3 +65,8 @@ export function Markdown({ source, linkProps }: { source: string; linkProps: Mar
     </>
   );
 }
+
+/** The text without its markup (links keep their label), for places that can't hold a link, such as a button. */
+export function markdownText(source: string): string {
+  return source.replace(INLINE, (_m, bold, italic, label) => bold ?? italic ?? label).replace(/\s*\n\s*/g, " ").trim();
+}

@@ -111,7 +111,7 @@ test("an unknown site page is a 404", async ({ page, baseURL }) => {
   const res = await page.goto("/admin/pages/nope");
   // The admin pages stream, so the 404 is the not-found boundary in the body, not the status line.
   expect(await res?.text()).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
-  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await expect(page.getByText("The page you're looking for doesn't exist.")).toBeVisible();
 });
 
 test("the reports queue filters by status and a report moves between statuses", async ({ page, baseURL }) => {

@@ -187,7 +187,7 @@ test("another user's profile is a 404 and doesn't change the active profile", as
     // The page streams, so the 404 is the not-found boundary in the body, not the status line.
     const res = await page.goto(path);
     expect(await res?.text()).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
-    await expect(page.getByText("This page could not be found.")).toBeVisible();
+    await expect(page.getByText("The page you're looking for doesn't exist.")).toBeVisible();
     await expect(page.getByText("Stranger")).toHaveCount(0);
     await settled(page);
     expect(await remembered(page.context())).toBe(homeId);

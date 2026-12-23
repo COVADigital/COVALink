@@ -101,6 +101,8 @@ test("adds blocks of all four types with inline validation, and they persist in 
   await addBlock(page, "heading");
   await page.locator('[id^="blk-"][id$="-text"]').fill("My links");
   await addBlock(page, "text");
+  // New text blocks are cards (covered in the public page spec); this one stays a plain paragraph.
+  await page.getByRole("switch", { name: "Show as card" }).click();
   await page.locator('[id^="blk-"][id$="-markdown"]').fill("Hello **world**");
   await addBlock(page, "divider");
   await showBlocks(page);

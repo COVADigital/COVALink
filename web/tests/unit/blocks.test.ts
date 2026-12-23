@@ -329,7 +329,7 @@ describe("editor block items", () => {
   it("round-trips stored blocks as form values", () => {
     expect(toBlockInput(toEditorItems(blocks))).toEqual([
       { id: ID(1), type: "link", visible: true, config: { ...BLOCK_DEFINITIONS.link.defaults(), title: "A", url: "https://a.example.com/" } },
-      { id: ID(2), type: "video", visible: true, config: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "" } },
+      { id: ID(2), type: "video", visible: true, config: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "", cover: "" } },
       { id: ID(3), type: "divider", visible: false, config: { style: "fade" } },
     ]);
     expect(resolveBlockList(toBlockInput(toEditorItems(blocks)), assessStoredBlocks(blocks, [])).ok).toBe(true);

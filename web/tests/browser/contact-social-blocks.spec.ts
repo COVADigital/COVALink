@@ -218,7 +218,11 @@ test("publishes: the public page and the preview render the same blocks; both co
   expect(normalize(publicHtml)).toBe(normalize(previewHtml));
 
   // The public card comes from /api/vcard; the preview builds the draft's card in the browser.
-  const [download] = await Promise.all([visitor.waitForEvent("download"), blocks.getByRole("link", { name: "Save contact" }).click()]);
+  // The button opens the details; Save contact in the pop-up downloads the card.
+  await blocks.getByRole("button", { name: "Save contact", exact: true }).click();
+  const sheet = visitor.getByRole("dialog", { name: "Save contact" });
+  await expect(sheet.getByRole("link", { name: "Save contact" })).toBeVisible();
+  const [download] = await Promise.all([visitor.waitForEvent("download"), sheet.getByRole("link", { name: "Save contact" }).click()]);
   expect(download.suggestedFilename()).toBe("Cora-Ng.vcf");
   expect(download.url()).toMatch(/\/api\/vcard\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/);
   const card = await (await download.createReadStream()).toArray();
@@ -228,7 +232,8 @@ test("publishes: the public page and the preview render the same blocks; both co
   expect(text).toContain("NOTE:Line one\\nLine two\r\n");
   await visitor.close();
 
-  const [draftDownload] = await Promise.all([page.waitForEvent("download"), preview(page).getByRole("link", { name: "Save contact" }).click()]);
+  await preview(page).getByRole("button", { name: "Save contact", exact: true }).click();
+  const [draftDownload] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog", { name: "Save contact" }).getByRole("link", { name: "Save contact" }).click()]);
   expect(draftDownload.suggestedFilename()).toBe("Cora-Ng.vcf");
   const draftText = Buffer.concat((await (await draftDownload.createReadStream()).toArray()) as Buffer[]).toString("utf8");
   expect(draftText).toBe(text);
@@ -323,14 +328,14 @@ test.describe("phone viewport", () => {
     await page.goto(`/${HANDLE}`);
     await expect(page.locator(".pp-social-link").first()).toBeVisible();
     expect(await noOverflow()).toBe(true);
-    const targets = await page.locator(".pp-blocks a[href]").evaluateAll((els) => els.map((e) => [(e as HTMLElement).offsetWidth, (e as HTMLElement).offsetHeight]));
+    const targets = await page.locator(".pp-blocks :is(a[href], button.pp-btn)").evaluateAll((els) => els.map((e) => [(e as HTMLElement).offsetWidth, (e as HTMLElement).offsetHeight]));
     expect(targets.length).toBe(5);
     for (const [w, h] of targets) {
       expect(w).toBeGreaterThanOrEqual(44);
       expect(h).toBeGreaterThanOrEqual(44);
     }
     // The spacer is never a focus stop: Tab from the contact card leaves the blocks.
-    await page.locator(".pp-blocks a[href]").last().focus();
+    await page.locator(".pp-blocks :is(a[href], button.pp-btn)").last().focus();
     await page.keyboard.press("Tab");
     expect(await page.evaluate(() => document.activeElement?.closest(".pp-spacer"))).toBeNull();
   });

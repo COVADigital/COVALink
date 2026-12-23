@@ -174,6 +174,7 @@ describe("edit, publish and discard", () => {
     expect([...html.matchAll(/data-block-type="([^"]+)"/g)].map((m) => m[1])).toEqual(["spacer", "social", "email", "email", "contact"]);
     expect(html).toContain(`href="/go/${profileId}/${ID(1)}/0"`);
     expect(html).toContain('href="mailto:ana@example.com?subject=Hello%20there"');
+    // Before the page is interactive the contact block is the card's download link; a button replaces it afterwards.
     expect(html).toContain(`href="/api/vcard/${profileId}/${ID(4)}"`);
     expect(html).not.toContain("tel:"); // the phone block is hidden
 

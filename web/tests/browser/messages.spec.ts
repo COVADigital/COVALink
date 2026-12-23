@@ -269,7 +269,7 @@ test("the owner blocks the visitor, unblocks them under Configure, and deletes t
   await expect(visit.getByRole("button", { name: "Email me a code" })).toBeVisible();
   // A made-up address can't point the form at another part of the site.
   await visit.goto(`${MAIL}/auth/messages/..%2F..%2Fapi%2Fsubscribe`);
-  await expect(visit.getByText("This page could not be found.")).toBeVisible();
+  await expect(visit.getByText("The page you're looking for doesn't exist.")).toBeVisible();
   await expect(visit.getByRole("button", { name: "Email me a code" })).toHaveCount(0);
   await context.close();
 });

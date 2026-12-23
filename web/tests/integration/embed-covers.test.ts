@@ -1,0 +1,242 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import sharp from "sharp";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Covers of video and music blocks against the guarded test database, with
+ * `fetch` stubbed (nothing here reaches a provider): a new address stores one
+ * cover in the owner's media, an address already looked up is not looked up
+ * again, a failed look-up still saves, a browser can't plant the server's
+ * fields, and covers are cleaned up with their block.
+ */
+vi.mock("next/cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/cache")>()),
+  cacheTag: vi.fn(),
+  cacheLife: vi.fn(),
+}));
+
+import { GateSaturatedError } from "@/features/media/gate";
+import { COVER_FETCHES_PER_HOUR, lookupGate, prepareCovers } from "@/features/media/covers";
+import { decodeGate } from "@/features/media/upload";
+import { processImage } from "@/features/media/pipeline";
+import { storeAsset } from "@/features/media/service";
+import * as svc from "@/features/profiles/service";
+import { bootstrapSuperAdmin } from "@/features/setup/service";
+import { signUp } from "../support/auth-http";
+import { resetDatabase, testSql } from "../support/db";
+import { TEST_SETUP_TOKEN } from "../support/test-env";
+
+const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const header = { header: { displayName: "Ana", bio: "" }, seo: { noindex: false } };
+const YT = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+const YT2 = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
+const SPOTIFY = "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC";
+
+let alice = "";
+let bob = "";
+let profileId = "";
+let jpeg: Buffer;
+
+const idOf = async (email: string) => ((await testSql()`select id from users where email = ${email}`)[0] as { id: string }).id;
+type Stored = { id: string; type: string; config: Record<string, unknown> };
+const draftBlocks = async () => ((await testSql()`select draft from profiles where id = ${profileId}`)[0] as { draft: { blocks: Stored[] } }).draft.blocks;
+const assets = async (owner: string) =>
+  (await testSql()`select storage_key, kind, original_name from media_assets where owner_id = ${owner} order by created_at`) as unknown as { storage_key: string; kind: string; original_name: string }[];
+
+const V = (n: number, url = YT, extra: object = {}) => ({ id: ID(n), type: "video", visible: true, config: { url, title: "", ...extra } });
+const M = (n: number, url = SPOTIFY, extra: object = {}) => ({ id: ID(n), type: "music", visible: true, config: { url, title: "", ...extra } });
+const save = (blocks: unknown[], revision: number) => svc.saveDraft(alice, profileId, { expectedRevision: revision, patch: { ...header, blocks } });
+
+/** Provider answers: oEmbed JSON naming a cover on the provider's own image host, then a real picture. */
+function providers(options: { oembed?: () => Response; image?: () => Response } = {}) {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      calls.push(url);
+      if (/\/oembed/.test(url)) {
+        return options.oembed?.() ?? Response.json({ title: "T", thumbnail_url: url.includes("spotify") ? "https://image-cdn-ak.spotifycdn.com/image/abc" : "https://i.ytimg.com/vi/x/hqdefault.jpg" });
+      }
+      return options.image?.() ?? new Response(new Uint8Array(jpeg), { status: 200, headers: { "content-type": "image/jpeg" } });
+    }),
+  );
+  return { calls, lookups: () => calls.filter((u) => /\/oembed/.test(u)).length };
+}
+
+async function bobsAsset() {
+  const dir = await mkdtemp(path.join(tmpdir(), "covalink-cover-src-"));
+  const file = path.join(dir, "in.jpg");
+  await writeFile(file, jpeg);
+  const stored = await storeAsset(bob, "background", await processImage(file, "background"), "bob.jpg");
+  await rm(dir, { recursive: true, force: true });
+  return stored.asset.url;
+}
+
+beforeEach(async () => {
+  jpeg = await sharp({ create: { width: 640, height: 360, channels: 3, background: "#cc3344" } }).jpeg().toBuffer();
+  await resetDatabase();
+  await bootstrapSuperAdmin({ token: TEST_SETUP_TOKEN, name: "Owner", email: "owner@example.com", password: "correct-horse-battery" });
+  for (const email of ["alice@example.com", "bob@example.com"]) expect((await signUp(email)).status).toBe(200);
+  [alice, bob] = await Promise.all(["alice@example.com", "bob@example.com"].map(idOf));
+  profileId = (await svc.createProfile(alice, { handle: "ana", label: "ana", displayName: "Ana" })).id;
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("covers copied when a video or music block is saved", () => {
+  it("stores one cover as the owner's own media for a new address, and does not look it up again", async () => {
+    const { calls, lookups } = providers();
+    const first = await save([V(1)], 0);
+    expect(first.needsAttention).toBeNull();
+    const [block] = await draftBlocks();
+    expect(block.config.coverFor).toBe(YT);
+    expect(block.config.coverAuto).toMatch(/^\/media\/[0-9a-f-]{36}\.webp$/);
+    expect(await assets(alice)).toHaveLength(1);
+    expect((await assets(alice))[0]).toMatchObject({ kind: "background", original_name: "YouTube cover" });
+    expect(await assets(bob)).toHaveLength(0);
+    expect(calls).toEqual([`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(YT)}`, "https://i.ytimg.com/vi/x/hqdefault.jpg"]);
+
+    // The editor sends the block back without the server's fields: same address, no new look-up, same cover.
+    const before = calls.length;
+    const second = await save([V(1)], first.revision);
+    expect(second.needsAttention).toBeNull();
+    expect(calls).toHaveLength(before);
+    expect((await draftBlocks())[0].config).toMatchObject({ coverFor: YT, coverAuto: block.config.coverAuto });
+    expect(await assets(alice)).toHaveLength(1);
+    expect(lookups()).toBe(1);
+  });
+
+  it("looks up an address that is the same as a block already looked up only once, and music works the same way", async () => {
+    const { lookups } = providers();
+    await save([V(1), V(2), M(3)], 0);
+    expect(lookups()).toBe(2); // the two video blocks share one address
+    const blocks = await draftBlocks();
+    expect(blocks[0].config.coverAuto).toBe(blocks[1].config.coverAuto);
+    expect(blocks[2].config.coverFor).toBe(SPOTIFY);
+    expect(await assets(alice)).toHaveLength(2);
+  });
+
+  it("still saves when the look-up fails, draws no cover and does not retry that address", async () => {
+    const down = providers({ oembed: () => new Response("gone", { status: 404 }) });
+    const saved = await save([V(1)], 0);
+    expect(saved.needsAttention).toBeNull();
+    expect((await draftBlocks())[0].config).toMatchObject({ url: YT, coverFor: YT });
+    expect((await draftBlocks())[0].config.coverAuto).toBeUndefined();
+    expect(await assets(alice)).toHaveLength(0);
+    expect(down.lookups()).toBe(1);
+    await save([V(1)], saved.revision);
+    expect(down.lookups()).toBe(1);
+  });
+
+  it("stores nothing for a picture that isn't an image, and for a thumbnail on the wrong host", async () => {
+    providers({ image: () => new Response("<html>", { status: 200, headers: { "content-type": "image/jpeg" } }) });
+    const first = await save([V(1)], 0);
+    expect(first.needsAttention).toBeNull();
+    expect(await assets(alice)).toHaveLength(0);
+    providers({ oembed: () => Response.json({ thumbnail_url: "https://evil.example/a.jpg" }) });
+    expect((await save([V(1, YT2)], first.revision)).needsAttention).toBeNull();
+    expect(await assets(alice)).toHaveLength(0);
+  });
+
+  it("never uses what a browser sends in the server's fields", async () => {
+    const down = providers({ oembed: () => new Response("no", { status: 404 }) });
+    const planted = await bobsAsset();
+    const saved = await save([V(1, YT, { coverAuto: planted, coverFor: "https://evil.example/" })], 0);
+    expect(saved.needsAttention).toBeNull();
+    expect((await draftBlocks())[0].config).toEqual({ url: YT, coverFor: YT });
+    expect(down.lookups()).toBe(1);
+  });
+
+  it("refuses another owner's picture as the owner's own cover", async () => {
+    providers();
+    const theirs = await bobsAsset();
+    await expect(save([V(1, YT, { cover: theirs })], 0)).rejects.toThrow("aren't in your library");
+    // The refused save leaves nothing behind, not even the cover it had just fetched.
+    expect(await assets(alice)).toHaveLength(0);
+  });
+
+  it("removes the copy when the address changes or the block goes, but keeps one a published page still uses", async () => {
+    providers();
+    const a = await save([V(1)], 0);
+    const [{ storage_key: firstKey }] = await assets(alice);
+    // Changed address: the new cover is stored and the old one removed.
+    const b = await save([V(1, YT2)], a.revision);
+    const keys = (await assets(alice)).map((r) => r.storage_key);
+    expect(keys).toHaveLength(1);
+    expect(keys).not.toContain(firstKey);
+    // Published, then the block is removed from the draft: the live page still shows the cover, so it stays.
+    const published = await svc.publishProfile(alice, profileId, { expectedRevision: b.revision });
+    const c = await save([], published.revision);
+    expect(await assets(alice)).toHaveLength(1);
+    // Once the removal is published, the copy goes.
+    await svc.publishProfile(alice, profileId, { expectedRevision: c.revision });
+    expect(await assets(alice)).toHaveLength(0);
+  });
+
+  it("discarding a draft removes the copies only the draft held", async () => {
+    providers();
+    const first = await save([], 0);
+    const published = await svc.publishProfile(alice, profileId, { expectedRevision: first.revision });
+    const drafted = await save([V(1)], published.revision);
+    expect(await assets(alice)).toHaveLength(1);
+    await svc.revertDraft(alice, profileId, { expectedRevision: drafted.revision });
+    expect(await assets(alice)).toHaveLength(0);
+  });
+
+  it("tries again on a later save when the failure may pass: a network error or a 5xx answer, a busy gate", async () => {
+    const blocks = [V(1)];
+    let calls = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => { calls++; throw new TypeError("fetch failed"); }));
+    expect((await prepareCovers(alice, [], blocks)).size).toBe(0);
+    expect((await prepareCovers(alice, [], blocks)).size).toBe(0);
+    expect(calls).toBe(2);
+    providers({ oembed: () => new Response("busy", { status: 503 }) });
+    expect((await prepareCovers(alice, [], blocks)).size).toBe(0);
+    // The same address is then looked up and stored once the provider answers.
+    providers();
+    const found = await prepareCovers(alice, [], blocks);
+    expect(found.get(YT)).toMatch(/^\/media\//);
+    // A saturated lookup gate or decode gate is not recorded either, and a decode gate that refuses stores nothing.
+    const gate = vi.spyOn(lookupGate, "run").mockRejectedValue(new GateSaturatedError());
+    expect((await prepareCovers(alice, [], [V(2, YT2)])).size).toBe(0);
+    gate.mockRestore();
+    vi.spyOn(decodeGate, "run").mockRejectedValue(new GateSaturatedError());
+    expect((await prepareCovers(alice, [], [V(2, YT2)])).size).toBe(0);
+    expect(await assets(alice)).toHaveLength(1);
+  });
+
+  it("keeps no more than four provider requests in flight across all owners saving at once", async () => {
+    let active = 0;
+    let peak = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 40));
+        active--;
+        return new Response("no", { status: 404 });
+      }),
+    );
+    await Promise.all(Array.from({ length: 12 }, (_, i) => prepareCovers(`owner-${i}`, [], [V(1)])));
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(4);
+  });
+
+  it("does not use the owner's upload allowance, and stops looking up after the hourly lookup allowance", async () => {
+    const { lookups } = providers();
+    const id = (n: number) => `v${String(n).padStart(10, "0")}`;
+    let revision = 0;
+    for (let round = 0; round < 8; round++) {
+      const blocks = [0, 1, 2].map((i) => V(round * 3 + i + 1, `https://www.youtube.com/watch?v=${id(round * 3 + i)}`));
+      revision = (await save(blocks, revision)).revision;
+    }
+    expect(lookups()).toBe(COVER_FETCHES_PER_HOUR);
+    expect(Number((await testSql()`select coalesce(sum(attempts), 0) as n from media_upload_attempts where user_id = ${alice}`)[0].n)).toBe(0);
+    // The refused look-ups are not marked as done, so a later save tries them again.
+    const [last] = (await draftBlocks()).slice(-1);
+    expect(last.config.coverFor).toBeUndefined();
+  });
+});

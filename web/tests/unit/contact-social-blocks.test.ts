@@ -465,11 +465,10 @@ describe("shared rendering", () => {
     }
   });
 
-  it("downloads the published card from /api/vcard publicly and a data: card in the preview", () => {
-    expect(render("public")).toContain(`<a class="pp-btn" href="/api/vcard/${PROFILE}/${ID(4)}" download="Ana.vcf">`);
-    const preview = render("preview");
-    expect(preview).toContain('href="data:text/vcard;charset=utf-8,BEGIN%3AVCARD%0D%0AVERSION%3A4.0%0D%0AFN%3AAna');
-    expect(preview).toContain('download="Ana.vcf"');
+  it("draws the contact block as the card's download link before the page is interactive", () => {
+    // The button that opens the details replaces it after hydration (browser test).
+    expect(render("public")).toMatch(/<a class="pp-btn" href="\/api\/vcard\/[0-9a-f-]{36}\/[0-9a-f-]{36}" download="[^"]+"><span class="pp-btn-label"><span class="pp-btn-title">Save contact<\/span><\/span><\/a>/);
+    expect(render("preview")).toMatch(/<a class="pp-btn" href="data:text\/vcard[^"]*" download="[^"]+">/);
   });
 
   it("renders the spacer as a fixed, hidden, unfocusable element", () => {

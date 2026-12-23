@@ -1,8 +1,12 @@
 "use client";
 
+import { Music, Play, Video } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { EmbedInfo, embedFrameAttributes } from "@/features/blocks/embeds";
+import type { Shared } from "./page-share";
+import { Picture } from "./picture";
 import { sendPress, type Press } from "./press";
+import { Sheet } from "./sheet";
 
 const noopSubscribe = () => () => {};
 
@@ -11,56 +15,102 @@ export interface EmbedPlayerProps {
   box: EmbedInfo["box"];
   kind: EmbedInfo["kind"];
   label: string;
-  /** The box's and the iframe's accessible name. */
+  /** The card's and the iframe's accessible name. */
   name: string;
+  /** Where the provider's own page is; the way out when a player fails. */
+  openUrl: string;
+  /** The owner's own copy of the cover picture, if any. Never a provider's address. */
+  cover?: string;
+  mode: "public" | "preview";
   /** False in the editor preview, which never contacts a provider. */
   loadable: boolean;
   /** Public page only: counts the press that loads the player (the only press inside this box that is counted). */
   press?: Press;
+  share?: Shared;
 }
 
 /**
- * The click-to-load box. Until the visitor presses Load it holds
- * only local content, so a page with embeds contacts no provider; a fetched
- * thumbnail would itself be provider contact. The button appears after
- * hydration in a slot that's already reserved, so no inert control is shown
- * without JavaScript and nothing shifts. The loaded state lasts for this page
- * view and is stored nowhere. Nothing is drawn over the player.
+ * The player's frame. Its box keeps the player's size, so nothing shifts when it
+ * replaces the card. Nothing is drawn over it.
  */
-export function EmbedPlayer({ frame, box, kind, label, name, loadable, press }: EmbedPlayerProps) {
-  const [loaded, setLoaded] = useState(false);
-  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
+function Frame({ frame, box, name, groupName, focus }: Pick<EmbedPlayerProps, "frame" | "box" | "name"> & { groupName: string; focus?: boolean }) {
   const iframe = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
-    if (loaded) iframe.current?.focus();
-  }, [loaded]);
+    if (focus) iframe.current?.focus();
+  }, [focus]);
+  return (
+    <div className="pp-embed-box" role="group" aria-label={groupName} data-box={box} style={box === "16:9" ? undefined : { minHeight: box }}>
+      <iframe ref={iframe} className="pp-embed-frame" title={name} {...frame} />
+    </div>
+  );
+}
+
+/**
+ * Video and music as a picture card: the cover, a play button, the title and the
+ * provider's name. Until the visitor presses play it holds only local content (the
+ * owner's own copy of the cover), so a page full of embeds contacts no provider. A
+ * video then plays in place of the card; music opens the pop-up sheet with its
+ * player. The play button appears after hydration, and before that (or without
+ * JavaScript) the whole card is a link to the provider. The loaded state lasts for
+ * this page view and is stored nowhere.
+ */
+export function EmbedPlayer({ frame, box, kind, label, name, openUrl, cover, mode, loadable, press, share }: EmbedPlayerProps) {
+  const [loaded, setLoaded] = useState(false);
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const play = () => {
+    if (press) sendPress(press);
+    setLoaded(true);
+  };
+  const open = (
+    <a className="pp-embed-open" href={openUrl} target="_blank" rel="noopener nofollow ugc" aria-label={`Open on ${label}: ${name}`} data-overlay={loadable && !hydrated ? "" : undefined}>
+      Open on {label}
+    </a>
+  );
+
+  if (kind === "video" && loaded) {
+    return (
+      <div className="pp-embed" data-kind={kind} data-loaded="">
+        <Frame frame={frame} box={box} name={name} groupName={name} focus />
+        {open}
+      </div>
+    );
+  }
 
   return (
-    <div className="pp-embed-box" role="group" aria-label={name} data-box={box} style={box === "16:9" ? undefined : { minHeight: box }}>
-      {loaded ? (
-        <iframe ref={iframe} className="pp-embed-frame" title={name} {...frame} />
-      ) : (
-        <div className="pp-embed-placeholder">
-          <svg className="pp-embed-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
-            <path d={kind === "video" ? "M8 5v14l11-7z" : "M9 18V6l10-2v12a3 3 0 1 1-2-2.83V7.4l-6 1.2V18a3 3 0 1 1-2-2.83z"} />
-          </svg>
-          <p className="pp-embed-title">{name}</p>
-          <p className="pp-embed-notice">Loads from {label}, which can then collect data about you.</p>
-          <div className="pp-embed-action">
-            {!loadable ? (
-              <p className="pp-embed-notice">Visitors can load this player on your public page</p>
-            ) : (
-              hydrated && (
-                <button type="button" className="pp-btn pp-embed-load" aria-label={`${kind === "video" ? "Load video" : "Load music player"}: ${name}`} onClick={() => {
-                    if (press) sendPress(press);
-                    setLoaded(true);
-                  }}>
-                  {kind === "video" ? "Load video" : "Load music player"}
-                </button>
-              )
-            )}
-          </div>
+    <div className="pp-embed" data-kind={kind}>
+      <div className="pp-embed-card" role="group" aria-label={name}>
+        <div className="pp-embed-art">
+          {cover ? <Picture className="pp-embed-cover" src={cover} mode={mode} alt="" loading="lazy" decoding="async" /> : kind === "video" ? <Video className="pp-embed-nocover" aria-hidden="true" /> : <Music className="pp-embed-nocover" aria-hidden="true" />}
+          {loadable && hydrated ? (
+            <button type="button" className="pp-embed-play" aria-label={`Play ${kind === "video" ? "video" : "music"}: ${name}`} aria-haspopup={kind === "music" ? "dialog" : undefined} onClick={play}>
+              <Play aria-hidden="true" fill="currentColor" />
+            </button>
+          ) : (
+            <span className="pp-embed-play" aria-hidden="true">
+              <Play fill="currentColor" />
+            </span>
+          )}
         </div>
+        <span className="pp-embed-caption">
+          <span className="pp-embed-title">{name}</span>
+          <span className="pp-embed-provider">{label}</span>
+          {!loadable && <span className="pp-embed-note">Visitors can load this player on your public page</span>}
+        </span>
+        {open}
+      </div>
+      {kind === "music" && loaded && (
+        <Sheet
+          title={name}
+          onClose={() => setLoaded(false)}
+          share={share}
+          action={
+            <a className="pp-panel-action" href={openUrl} target="_blank" rel="noopener nofollow ugc">
+              Open on {label}
+            </a>
+          }
+        >
+          <Frame frame={frame} box={box} name={name} groupName={`${name} player`} />
+        </Sheet>
       )}
     </div>
   );

@@ -77,6 +77,14 @@ function isProductPhoto(path: (string | number)[], doc: unknown): boolean {
   return Array.isArray(blocks) && (blocks[path[1]] as { type?: unknown } | null)?.type === "product";
 }
 
+/** Whether `path` is the cover of a stored video or music block (the owner's `cover`, or the server's copy in `coverAuto`). */
+function isEmbedCover(path: (string | number)[], doc: unknown): boolean {
+  if (path.length !== 4 || path[0] !== "blocks" || typeof path[1] !== "number" || path[2] !== "config" || (path[3] !== "cover" && path[3] !== "coverAuto")) return false;
+  const blocks = (doc as { blocks?: unknown } | null)?.blocks;
+  const type = Array.isArray(blocks) ? (blocks[path[1]] as { type?: unknown } | null)?.type : undefined;
+  return type === "video" || type === "music";
+}
+
 /**
  * The kind a reference must have at a known position, or null for any other
  * position: the images of the theme, and the `src` of an image block or the
@@ -86,7 +94,7 @@ function isProductPhoto(path: (string | number)[], doc: unknown): boolean {
 export function expectedKind(path: (string | number)[], doc?: unknown): MediaKind | null {
   const p = path.join(".");
   if (THEME_IMAGE_PATHS.includes(p)) return "background";
-  if (doc !== undefined && (imageBlockAt(path, doc) || isLinkThumbnail(path, doc) || isProductPhoto(path, doc))) return "background";
+  if (doc !== undefined && (imageBlockAt(path, doc) || isLinkThumbnail(path, doc) || isProductPhoto(path, doc) || isEmbedCover(path, doc))) return "background";
   return null;
 }
 

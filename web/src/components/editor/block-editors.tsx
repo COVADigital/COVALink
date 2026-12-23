@@ -205,6 +205,8 @@ function HeadingEditor(props: BlockEditorProps) {
 function TextEditor(props: BlockEditorProps) {
   return (
     <>
+      <ProductSwitch {...props} field="card" label="Show as card" hint="A card with a title and the first lines. Visitors press it to read the rest." />
+      {props.item.values.card === "true" && <Text {...props} field="title" label="Title (optional)" hint="Shown on the card and above the full text." />}
       <TextArea
         {...props}
         field="markdown"
@@ -530,10 +532,39 @@ function ImageEditor(props: BlockEditorProps) {
 /** A provider link and an optional title. The block's server-side rules decide what's accepted. */
 const embedEditor = (hint: string, placeholder: string) =>
   function EmbedEditor(props: BlockEditorProps) {
+    const { item, errors, onChange, onBlur, media } = props;
+    const cover = item.values.cover ?? "";
     return (
       <>
         <Text {...props} field="url" label="Link" type="url" inputMode="url" placeholder={placeholder} hint={hint} />
         <Text {...props} field="title" label="Title (optional)" hint="Names the player for screen readers and on your page. One line." />
+        {media ? (
+          <div className="grid gap-1.5">
+            <MediaPicker
+              kind="background"
+              testId="cover"
+              nouns={IMAGE_NOUNS}
+              id={blockFieldId(item.id, "cover")}
+              label="Cover picture (optional)"
+              value={isMediaUrl(cover) ? cover : undefined}
+              onSelect={(url) => {
+                onChange("cover", url);
+                onBlur("cover");
+              }}
+              onClear={() => {
+                onChange("cover", "");
+                onBlur("cover");
+              }}
+              library={media.library}
+              selectedInEditor={media.selectedInEditor}
+              disabled={false}
+              error={errors.cover}
+            />
+            <p className="text-xs text-muted-foreground">
+              {cover ? "Shown on the card instead of the picture from the provider." : "Left empty, your page uses the cover picture the provider gives for this link, copied when you save."}
+            </p>
+          </div>
+        ) : null}
       </>
     );
   };

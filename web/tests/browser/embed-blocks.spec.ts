@@ -5,7 +5,7 @@ import { addBlock, blockDetail, expect, openBlock, test } from "./fixtures";
  * Browser workflows for video and music blocks. Provider hosts are
  * intercepted and answered with stub pages, so no automated suite contacts a
  * real provider; the real policy still applies to everything the page loads.
- * Covers: zero provider requests before Load; the exact iframe attributes after
+ * Covers: zero provider requests before play; the exact iframe attributes after
  * it; the editor preview; focus; keyboard use; layout shift; 320 and 390 px
  * sizes; no cookies; no JavaScript; opening from the dashboard link; and the
  * containment cases. Serial: steps build on each other.
@@ -86,7 +86,7 @@ async function visitor(browser: Browser, baseURL: string | undefined, options: P
   page.on("pageerror", (e) => violations.push(`pageerror: ${e.message}`));
   return { context, page, seen, violations };
 }
-const hydrated = (page: Page) => page.getByRole("button", { name: /^Load / }).first().waitFor();
+const hydrated = (page: Page) => page.getByRole("button", { name: /^Play / }).first().waitFor();
 
 test("adds video and music blocks with focus and inline errors; the preview contacts nobody and they persist", async ({ page, context, baseURL }) => {
   await signIn(page, baseURL);
@@ -119,7 +119,7 @@ test("adds video and music blocks with focus and inline errors; the preview cont
   await field(page, "-title").fill("My video");
   await expect(blockDetail(page).getByRole("heading", { name: "My video" })).toBeVisible();
 
-  // The preview renders the same box, without Load, with the note, and makes no provider contact.
+  // The preview renders the same box, without a play button, with the note, and makes no provider contact.
   const box = preview(page).getByRole("group", { name: "My video" });
   await expect(box).toContainText("Visitors can load this player on your public page");
   await expect(box.getByRole("button")).toHaveCount(0);
@@ -147,7 +147,7 @@ test("adds video and music blocks with focus and inline errors; the preview cont
   expect(seen).toEqual([]);
 });
 
-test("a visitor's page contacts no provider until Load; the player then has the exact attributes and takes focus", async ({ browser, baseURL }) => {
+test("a visitor's page contacts no provider until play; the player then has the exact attributes and takes focus", async ({ browser, baseURL }) => {
   const { context, page, seen, violations } = await visitor(browser, baseURL, { viewport: { width: 1280, height: 900 } });
   await page.goto(`/${HANDLE}`, { waitUntil: "networkidle" });
   await hydrated(page);
@@ -155,8 +155,7 @@ test("a visitor's page contacts no provider until Load; the player then has the 
   await expect(page.locator("iframe")).toHaveCount(0);
   expect(await context.cookies()).toEqual([]);
 
-  const load = page.getByRole("button", { name: "Load video: My video" });
-  await expect(load).toHaveText("Load video");
+  const load = page.getByRole("button", { name: "Play video: My video" });
   await load.click();
   const frame = page.getByRole("group", { name: "My video" }).locator("iframe");
   await expect(frame).toHaveCount(1);
@@ -169,20 +168,26 @@ test("a visitor's page contacts no provider until Load; the player then has the 
   // Together, so a blocked player fails here with the CSP violation it caused.
   await expect.poll(() => ({ seen, violations })).toEqual({ seen: [`https://www.youtube-nocookie.com/embed/${YT_ID}`], violations: [] });
 
-  // The other players are still untouched: each block loads separately.
+  // The other players are still untouched: music opens in the pop-up sheet, one at a time.
   await expect(page.locator("iframe")).toHaveCount(1);
-  await page.getByRole("button", { name: "Load music player: Spotify player" }).click();
-  const spotify = page.getByRole("group", { name: "Spotify player" }).locator("iframe");
+  await page.getByRole("button", { name: "Play music: Spotify player" }).click();
+  const spotifySheet = page.getByRole("dialog", { name: "Spotify player" });
+  const spotify = spotifySheet.getByRole("group", { name: "Spotify player player" }).locator("iframe");
   await expect(spotify).toHaveAttribute("src", "https://open.spotify.com/embed/track/4uLU6hMCjMI75M1A2tKUQC");
   await expect(spotify).toHaveAttribute("allow", "encrypted-media");
-  await page.getByRole("button", { name: "Load music player: SoundCloud player" }).click();
-  const soundcloud = page.getByRole("group", { name: "SoundCloud player" }).locator("iframe");
+  await expect(spotify).toHaveAttribute("sandbox", SANDBOX);
+  await expect(spotifySheet.getByRole("link", { name: "Open on Spotify" })).toHaveAttribute("href", "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Play music: SoundCloud player" }).click();
+  const soundcloud = page.getByRole("dialog", { name: "SoundCloud player" }).locator("iframe");
   const soundcloudSrc = await soundcloud.getAttribute("src");
   expect(soundcloudSrc).toBe("https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fforss%2Fflickermood&auto_play=false&visual=false&show_comments=false");
   expect(await soundcloud.getAttribute("allow")).toBeNull();
+  await page.keyboard.press("Escape");
 
-  // The Open link stays visible after loading, and nothing is drawn over a player.
-  await expect(page.getByRole("link", { name: "Open on YouTube: My video" })).toBeVisible();
+  // The provider link stays in the page after loading, and nothing is drawn over a player.
+  await expect(page.getByRole("link", { name: "Open on YouTube: My video" })).toHaveAttribute("href", `https://www.youtube.com/watch?v=${YT_ID}`);
   const covering = await frame.evaluate((el) => {
     const r = el.getBoundingClientRect();
     return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
@@ -199,12 +204,12 @@ test("a visitor's page contacts no provider until Load; the player then has the 
   await context.close();
 });
 
-test("Load works from the keyboard with Enter and Space", async ({ browser, baseURL }) => {
+test("play works from the keyboard with Enter and Space", async ({ browser, baseURL }) => {
   for (const key of ["Enter", "Space"]) {
     const { context, page, violations } = await visitor(browser, baseURL);
     await page.goto(`/${HANDLE}`);
     await hydrated(page);
-    await page.getByRole("button", { name: "Load video: My video" }).focus();
+    await page.getByRole("button", { name: "Play video: My video" }).focus();
     await page.keyboard.press(key);
     await expect(page.locator("iframe")).toBeFocused();
     expect(violations).toEqual([]);
@@ -228,12 +233,18 @@ test("the player replaces the placeholder with no layout shift", async ({ browse
   const names = ["My video", "Spotify player", "SoundCloud player"];
   const boxes = () => Promise.all(names.map((name) => page.getByRole("group", { name }).boundingBox()));
   const before = await boxes();
-  const after = page.locator(".pp-footer, .pp-embed-open").last();
+  const after = page.locator(".pp-footer").last();
   const bottomBefore = await after.boundingBox();
-  await page.getByRole("button", { name: "Load video: My video" }).click();
-  await page.getByRole("button", { name: "Load music player: Spotify player" }).click();
-  await page.getByRole("button", { name: "Load music player: SoundCloud player" }).click();
-  await expect(page.locator("iframe")).toHaveCount(3);
+  await page.getByRole("button", { name: "Play video: My video" }).click();
+  await expect(page.locator("iframe")).toHaveCount(1);
+  expect(await boxes()).toEqual(before);
+  expect(await after.boundingBox()).toEqual(bottomBefore);
+  // Music opens over the page in its sheet: the page behind doesn't move.
+  for (const name of ["Spotify player", "SoundCloud player"]) {
+    await page.getByRole("button", { name: `Play music: ${name}` }).click();
+    await expect(page.getByRole("dialog", { name }).locator("iframe")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+  }
   expect(await boxes()).toEqual(before);
   expect(await after.boundingBox()).toEqual(bottomBefore);
   // Pointer presses count as recent input, so read every entry, not only the unexpected ones.
@@ -249,26 +260,24 @@ for (const width of [320, 390]) {
     await hydrated(page);
     const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(await noOverflow()).toBe(true);
-    for (const load of await page.getByRole("button", { name: /^Load / }).all()) {
+    for (const load of await page.getByRole("button", { name: /^Play / }).all()) {
       expect((await load.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    }
-    for (const open of await page.getByRole("link", { name: /^Open on / }).all()) {
-      expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     // Every piece of placeholder text fits its box.
     for (const name of ["My video", "Spotify player", "SoundCloud player"]) {
       const fits = await page.getByRole("group", { name }).evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth);
       expect(fits, name).toBe(true);
     }
-    await page.getByRole("button", { name: "Load video: My video" }).click();
+    await page.getByRole("button", { name: "Play video: My video" }).click();
     const frame = await page.getByRole("group", { name: "My video" }).locator("iframe").boundingBox();
     expect(frame!.width).toBeGreaterThanOrEqual(200);
     expect(frame!.height).toBeGreaterThanOrEqual(200);
     // Music players get exactly the height they were measured to fit.
-    await page.getByRole("button", { name: "Load music player: Spotify player" }).click();
-    await page.getByRole("button", { name: "Load music player: SoundCloud player" }).click();
-    expect((await page.getByRole("group", { name: "Spotify player" }).locator("iframe").boundingBox())!.height).toBe(152);
-    expect((await page.getByRole("group", { name: "SoundCloud player" }).locator("iframe").boundingBox())!.height).toBe(166);
+    for (const [name, height] of [["Spotify player", 152], ["SoundCloud player", 166]] as const) {
+      await page.getByRole("button", { name: `Play music: ${name}` }).click();
+      expect((await page.getByRole("dialog", { name }).locator("iframe").boundingBox())!.height).toBe(height);
+      await page.keyboard.press("Escape");
+    }
     expect(await noOverflow()).toBe(true);
     expect(violations).toEqual([]);
     await context.close();
@@ -279,7 +288,7 @@ test("without JavaScript the box and the Open link work and no inert control is 
   const { context, page, seen } = await visitor(browser, baseURL, { javaScriptEnabled: false });
   await page.goto(`/${HANDLE}`);
   await expect(page.getByRole("group", { name: "My video" })).toBeVisible();
-  await expect(page.locator(".pp-embed-box button")).toHaveCount(0);
+  await expect(page.locator(".pp-embed button")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open on YouTube: My video" })).toHaveAttribute("href", `https://www.youtube.com/watch?v=${YT_ID}`);
   await expect(page.locator("iframe")).toHaveCount(0);
   expect(seen).toEqual([]);
@@ -301,7 +310,7 @@ test("opened from the dashboard link, the page has the embed policy and the play
     if (m.type() === "error" && /Content Security Policy|Refused to/i.test(m.text())) problems.push(m.text());
   });
   await hydrated(publicPage);
-  await publicPage.getByRole("button", { name: "Load video: My video" }).click();
+  await publicPage.getByRole("button", { name: "Play video: My video" }).click();
   await expect(publicPage.locator("iframe")).toHaveCount(1);
   await expect(publicPage.frameLocator("iframe").locator("body")).toContainText("stub player");
   expect(problems).toEqual([]);
@@ -322,7 +331,7 @@ test.describe("containment", () => {
       (window as unknown as { __v: string[] }).__v = [];
       document.addEventListener("securitypolicyviolation", (e) => (window as unknown as { __v: string[] }).__v.push(e.effectiveDirective));
     });
-    await made.page.getByRole("button", { name: "Load video: My video" }).click();
+    await made.page.getByRole("button", { name: "Play video: My video" }).click();
     return { ...made, cspErrors, violated: () => made.page.evaluate(() => (window as unknown as { __v: string[] }).__v) };
   };
 
