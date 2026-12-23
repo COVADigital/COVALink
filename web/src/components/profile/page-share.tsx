@@ -7,14 +7,14 @@ import { SHARE_TARGETS, useCopy } from "./share-targets";
 import { SocialMark } from "./social-mark";
 
 /** A pop-up over the public page. Mounted only while open; Escape, the close button and a press beside it close it. */
-export function PageDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function PageDialog({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   const id = useId();
   return (
     <dialog
       ref={(d) => {
         if (d && !d.open) d.showModal();
       }}
-      className="pp-sheet"
+      className={className ? `pp-sheet ${className}` : "pp-sheet"}
       aria-labelledby={id}
       onClose={onClose}
       onClick={(e) => {

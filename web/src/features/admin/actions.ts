@@ -1,6 +1,10 @@
 "use server";
 
 import { z } from "zod";
+import { LEGAL_PAGES, MAX_LEGAL_BODY } from "@/features/legal/model";
+import { publishLegalPage, resetLegalPage, saveLegalPage, unpublishLegalPage } from "@/features/legal/service";
+import { REPORT_STATUSES } from "@/features/reports/schema";
+import { setReportStatus } from "@/features/reports/service";
 import { isSettingKey, setSetting, type SettingKey, type SettingValue } from "@/features/settings/service";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AppError, type ActionResult } from "@/lib/errors";
@@ -61,4 +65,30 @@ export async function updateSettingAction(input: unknown): Promise<ActionResult<
   return run("admin.updateSetting", input, settingInput, (actorId, data: z.output<typeof settingInput>) =>
     setSetting(data.key as SettingKey, data.value as SettingValue<SettingKey>, actorId),
   );
+}
+
+const pageInput = z.object({ page: z.enum(LEGAL_PAGES) }).strict();
+const pageBodyInput = z.object({ page: z.enum(LEGAL_PAGES), body: z.string().max(MAX_LEGAL_BODY) }).strict();
+const reportInput = z.object({ reportId: z.string().min(1).max(64), status: z.enum(REPORT_STATUSES) }).strict();
+
+// Site pages: `settings.manage`, checked and audited by the settings service.
+export async function saveLegalPageAction(input: unknown): Promise<ActionResult<{ changed: boolean }>> {
+  return run("admin.saveLegalPage", input, pageBodyInput, (actorId, data: z.output<typeof pageBodyInput>) => saveLegalPage(actorId, data.page, data.body));
+}
+
+export async function publishLegalPageAction(input: unknown): Promise<ActionResult<{ changed: boolean }>> {
+  return run("admin.publishLegalPage", input, pageInput, (actorId, data: z.output<typeof pageInput>) => publishLegalPage(actorId, data.page));
+}
+
+export async function unpublishLegalPageAction(input: unknown): Promise<ActionResult<{ changed: boolean }>> {
+  return run("admin.unpublishLegalPage", input, pageInput, (actorId, data: z.output<typeof pageInput>) => unpublishLegalPage(actorId, data.page));
+}
+
+export async function resetLegalPageAction(input: unknown): Promise<ActionResult<{ changed: boolean }>> {
+  return run("admin.resetLegalPage", input, pageInput, (actorId, data: z.output<typeof pageInput>) => resetLegalPage(actorId, data.page));
+}
+
+/** Reports: `profiles.moderate`, checked by the report service. */
+export async function setReportStatusAction(input: unknown): Promise<ActionResult<{ changed: boolean }>> {
+  return run("admin.setReportStatus", input, reportInput, (actorId, data: z.output<typeof reportInput>) => setReportStatus(actorId, data.reportId, data.status));
 }

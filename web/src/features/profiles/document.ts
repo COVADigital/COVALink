@@ -30,6 +30,8 @@ const settingsSchema = z.object({
   showBranding: z.boolean().default(true),
   /** A Subscribe button at the top of the page. Off until the owner turns it on, because it collects email addresses. */
   subscribeButton: z.boolean().default(false),
+  /** The footer's "About this account" pop-up. On unless the owner turns it off; older documents read as on. */
+  aboutAccount: z.boolean().default(true),
   // An unreadable shop setting falls back to off; failing here would reset every setting, `noindex` included.
   shop: shopSchema.default(DEFAULT_SHOP).catch(DEFAULT_SHOP),
   seo: z.object({
@@ -68,7 +70,7 @@ export function createDefaultDocument(displayName: string): ProfileDocument {
     header: { displayName, bio: "", avatarUrl: undefined },
     blocks: [],
     theme: DEFAULT_THEME,
-    settings: { openLinksInNewTab: false, showBranding: true, subscribeButton: false, shop: DEFAULT_SHOP, seo: { title: undefined, description: undefined, noindex: false } },
+    settings: { openLinksInNewTab: false, showBranding: true, subscribeButton: false, aboutAccount: true, shop: DEFAULT_SHOP, seo: { title: undefined, description: undefined, noindex: false } },
   };
 }
 

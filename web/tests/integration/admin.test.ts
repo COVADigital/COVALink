@@ -95,7 +95,7 @@ describe("authorized reads (every service checks the actor itself)", () => {
     expect(forAdmin.get("site.name")).toMatchObject({ editable: true, value: "COVALink" });
     expect(forSuper.get("registration.inviteOnly")).toMatchObject({ editable: true });
     expect([...forAdmin.keys()].sort()).toEqual(
-      ["analytics.retentionDays", "audience.subscribeEnabled", "media.quotaMb", "media.uploadsPerHour", "mediaKit.readProfiles", "messaging.enabled", "profiles.maxPerUser", "registration.enabled", "registration.inviteOnly", "shortLinks.enabled", "site.feedbackUrl", "site.name"].sort(),
+      ["analytics.retentionDays", "audience.subscribeEnabled", "media.quotaMb", "media.uploadsPerHour", "mediaKit.readProfiles", "messaging.enabled", "profiles.maxPerUser", "registration.enabled", "registration.inviteOnly", "shortLinks.enabled", "site.contactEmail", "site.feedbackUrl", "site.name"].sort(),
     );
   });
 });
@@ -298,7 +298,8 @@ describe("settings catalog matches the server schemas", () => {
         expect(await code(setSetting(key, spec.min as never, superId)), `${key} min`).toBe("ok");
         expect(await code(setSetting(key, spec.max as never, superId)), `${key} max`).toBe("ok");
       } else if (spec.kind === "text") {
-        const text = (length: number) => (key === "site.feedbackUrl" ? "https://example.com/" : "").padEnd(length, "x");
+        const text = (length: number) =>
+          key === "site.contactEmail" ? "x".repeat(length - "@example.com".length) + "@example.com" : (key === "site.feedbackUrl" ? "https://example.com/" : "").padEnd(length, "x");
         expect(await code(setSetting(key, text(spec.maxLength! + 1) as never, superId))).toBe("VALIDATION");
         expect(await code(setSetting(key, text(spec.maxLength!) as never, superId))).toBe("ok");
       } else {

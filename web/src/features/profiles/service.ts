@@ -120,6 +120,7 @@ export async function getOwnedProfile(ownerId: string, profileId: string) {
     draftRevision: row.draftRevision,
     publishedRevision: row.publishedRevision,
     draftUpdatedAt: row.draftUpdatedAt,
+    createdAt: row.createdAt,
     /** Raw business card settings; read with `readCard` (features/cards/card.ts). */
     card: row.card,
     messaging: row.messaging,
@@ -237,12 +238,13 @@ function readIncomplete(storedDraft: unknown): IncompleteDraft | null {
  * draft is unfinished, those are the kept ones, not the last valid ones, so
  * an unfinished part is never dropped or published by leaving it out.
  */
-function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; shop?: ShopSettings; followers?: Followers | null; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
+function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; shop?: ShopSettings; followers?: Followers | null; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
   if (!kept) return patch;
   return {
     ...patch,
     showBranding: patch.showBranding ?? kept.showBranding,
     subscribeButton: patch.subscribeButton ?? kept.subscribeButton,
+    aboutAccount: patch.aboutAccount ?? kept.aboutAccount,
     shop: patch.shop ?? kept.shop,
     followers: patch.followers === undefined ? kept.followers : patch.followers,
     blocks: patch.blocks ?? kept.blocks,
@@ -287,6 +289,7 @@ async function keepIncomplete(
     seo: patch.seo,
     ...(patch.showBranding !== undefined ? { showBranding: patch.showBranding } : {}),
     ...(patch.subscribeButton !== undefined ? { subscribeButton: patch.subscribeButton } : {}),
+    ...(patch.aboutAccount !== undefined ? { aboutAccount: patch.aboutAccount } : {}),
     ...(patch.shop !== undefined ? { shop: patch.shop } : {}),
     ...(patch.followers !== undefined ? { followers: patch.followers } : {}),
     ...(blocks ? { blocks: blocks.draft } : {}),
@@ -401,6 +404,7 @@ function mergePatch(storedDraft: unknown, storedPublished: unknown, patch: Draft
   const changed = {
     ...(patch.showBranding === undefined ? {} : { showBranding: patch.showBranding }),
     ...(patch.subscribeButton === undefined ? {} : { subscribeButton: patch.subscribeButton }),
+    ...(patch.aboutAccount === undefined ? {} : { aboutAccount: patch.aboutAccount }),
     ...(patch.shop === undefined ? {} : { shop: patch.shop }),
     ...(patch.followers === undefined ? {} : { followers: patch.followers ?? undefined }),
   };
@@ -525,7 +529,7 @@ export async function publishProfile(ownerId: string, profileId: string, input: 
     const patch = sent
       ? withKept(sent, kept)
       : kept
-        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, shop: kept.shop, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
+        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, aboutAccount: kept.aboutAccount, shop: kept.shop, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
         : undefined;
     if (patch) assertExternalAvatar(patch.header.avatarUrl);
     const merged = patch

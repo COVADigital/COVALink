@@ -617,6 +617,23 @@ describe("analytics:purge", () => {
     expect((await testSql()`select email from conversations order by 1`).map((r) => r.email)).toEqual(["kept@example.com", "new@example.com"]);
   });
 
+  it("clears reporter emails on reports older than 90 days, keeping the reports", async () => {
+    await testSql()`
+      insert into reports (profile_id, handle, category, details, reporter_email, created_at) values
+        (${profileId}, 'alice', 'other', 'old', 'old@example.com', now() - interval '91 days'),
+        (${profileId}, 'alice', 'other', 'new', 'new@example.com', now() - interval '89 days')`;
+    const dry = await purge(["--dry-run"]);
+    expect(dry.out).toMatch(/would clear 1 reporter emails/);
+    expect((await testSql()`select reporter_email from reports order by details`).map((r) => r.reporter_email)).toEqual(["new@example.com", "old@example.com"]);
+    const run = await purge();
+    expect(run.out).toMatch(/cleared 1 reporter emails/);
+    expect(run.out).not.toContain("@");
+    expect((await testSql()`select details, reporter_email from reports order by details`)).toEqual([
+      { details: "new", reporter_email: "new@example.com" },
+      { details: "old", reporter_email: null },
+    ]);
+  });
+
   it("two concurrent purges together delete each row once", async () => {
     await seed();
     const [a, b] = await Promise.all([purge(), purge()]);

@@ -29,6 +29,8 @@ export function DesignPanel({
   reveal,
   showBranding,
   onShowBranding,
+  aboutAccount,
+  onAboutAccount,
   media,
   selectedInEditor,
   disabled,
@@ -42,6 +44,8 @@ export function DesignPanel({
   reveal: { path: string } | null;
   showBranding: boolean;
   onShowBranding: (v: boolean) => void;
+  aboutAccount: boolean;
+  onAboutAccount: (v: boolean) => void;
   media: MediaLibraryState;
   selectedInEditor: readonly string[];
   disabled: boolean;
@@ -111,7 +115,7 @@ export function DesignPanel({
         {shown === "text" && <TextPanel {...panel} reveal={reveal} />}
         {shown === "colors" && <ColorsPanel {...panel} />}
         {shown === "layout" && <LayoutPanel {...panel} />}
-        {shown === "footer" && <FooterPanel showBranding={showBranding} onChange={onShowBranding} onBack={back} />}
+        {shown === "footer" && <FooterPanel showBranding={showBranding} onChange={onShowBranding} aboutAccount={aboutAccount} onAboutAccount={onAboutAccount} onBack={back} />}
       </Fragment>
     </fieldset>
   );

@@ -32,6 +32,8 @@ export interface SectionLink {
   current?: boolean;
   /** Conversations with something new to read. */
   unread?: number;
+  /** What the count counts, spoken after it (default "unread"). */
+  unreadNoun?: string;
 }
 
 /** In-page sections: the one whose top has passed the top third of the viewport, or the last at the bottom of the page. */
@@ -125,7 +127,7 @@ export function WorkspaceSidebar({
                       <li key={s.href}>
                         <Link href={s.href} aria-current={cur ? value : undefined} className={`${item} pl-8.5 ${cur ? on : idle}`}>
                           <span className="truncate">{s.label}</span>
-                          <UnreadDot count={s.unread} />
+                          <UnreadDot count={s.unread} noun={s.unreadNoun} />
                         </Link>
                       </li>
                     );

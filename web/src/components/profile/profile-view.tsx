@@ -14,6 +14,8 @@ import { isMediaUrl } from "@/lib/validation/media";
 import type { MessageIntro } from "@/features/messaging/settings";
 import { Picture } from "./picture";
 import { ShopCard, ShopPill, ShopProducts, type ProfileViewName } from "./shop";
+import type { FooterData } from "@/features/legal/footer";
+import { FooterLinks, previewFooter, type PreviewSite } from "./footer-links";
 import { TopBar } from "./top-bar";
 import "./theme-fonts";
 
@@ -113,6 +115,8 @@ export function ProfileView({
   view = "home",
   onView,
   handle,
+  footer,
+  site,
 }: {
   document: ViewDocument;
   verified: boolean;
@@ -136,6 +140,10 @@ export function ProfileView({
   onView?: (view: ProfileViewName) => void;
   /** Public page only: the profile's handle, so the Home | Shop switch and the Shop card are links. */
   handle?: string;
+  /** Public page: the footer row's data. */
+  footer?: FooterData;
+  /** Preview: the stored site facts for the footer row, so it matches the live page. Without it, a preview draws no footer row. */
+  site?: PreviewSite;
 }) {
   const Root = mode === "public" ? "main" : "div";
   // A blur background draws the avatar, only when it is an uploaded image (an external address never reaches CSS).
@@ -194,6 +202,14 @@ export function ProfileView({
             />
             {shopOpen && shop.onHome && <ShopCard products={products} env={env} handle={link} onView={onView} />}
           </>
+        )}
+        {(footer || (mode === "preview" && site)) && (
+          <FooterLinks
+            data={footer ?? previewFooter(document, shopOpen, now, site)}
+            profileId={share?.profileId ?? ""}
+            image={image || undefined}
+            inert={mode === "preview"}
+          />
         )}
         {document.settings.showBranding && (
           <footer className="pp-footer">

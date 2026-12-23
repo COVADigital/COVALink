@@ -120,6 +120,15 @@ Every response, including API routes and the app's own redirects, carries these 
 - **Stored per conversation:** the profile, the email address, the name if one was given, the messages with their times, and hashes of the browsers that can open it. No IP address or user agent. Messages aren't end-to-end encrypted: whoever can read the database or a backup can read them.
 - **Deletion:** either side can delete a conversation for both. It closes 90 days after its last message, stops being shown after a year, and is then deleted by the next new message to any profile or by the [scheduled purge](docs/DEPLOYMENT.md#12-analytics-retention). Deleting a profile deletes its conversations and block list. Backups keep what they contain until they are deleted themselves.
 
+### Visitor reports and site pages
+
+- **Report intake:** `POST /api/report` accepts only same-origin JSON with a small body, answers 404 for a page that isn't public, and drops honeypot and bot requests silently. Reports are stored only for live pages.
+- **Limits:** fixed windows, counted from the first attempt: 5 an hour per trusted client address (an IPv6 client is its /48), 3 a day per client for one page, and 1,000 a day for the installation. With a trusted client address the per-page limit is per client, so a page's owner can't block reports about their own page by filling it. **Set `TRUST_PROXY=true` behind a verified proxy** so reports are limited per visitor. Without it, all visitors share one limit of 300 an hour and 100 a day for each page, so one client can use them up for everyone; the admin Reports page says so.
+- **No raw addresses:** the limit table holds only a keyed hash of the client and a count and time, never the address, and reports store no IP address or user agent.
+- **Reporter email:** optional. It is deleted when a report is closed (dismissed or acted on) and in any case 90 days after the report was sent, by the next report or admin list load and by the [scheduled purge](docs/DEPLOYMENT.md#12-analytics-retention). The report itself stays.
+- **Review:** the queue is visible only to administrators who may moderate profiles, re-checked on every read and status change, and each status change writes an audit entry. Report text is shown as plain text.
+- **Site pages** (Privacy, Cookies, Terms, Community rules, Contact) are plain text with headings, lists and links: no HTML, no scripts, and link addresses must be `https` or `mailto`. Only administrators who manage settings can edit them; each change is audited. A page is public only while published.
+
 ### Account self-service
 
 - **Token transport:** reset and verification links carry their token only in the URL fragment, so it never reaches a request line, an access log, a referrer or a cache, and the page removes it from history at once. Endpoints that would accept a token in the URL answer 404, in every spelling.
@@ -152,7 +161,7 @@ Every response, including API routes and the app's own redirects, carries these 
 ### Known limitations
 
 - Browser tests cover one engine (Chromium) at one desktop and one phone size. There's no automated screen-reader or full WCAG audit.
-- With `TRUST_PROXY=false`, one client can use up an authentication endpoint's limit, the analytics ingestion budget, or a locked link's answers, for everyone, and visitor counts are unavailable.
+- With `TRUST_PROXY=false`, one client can use up an authentication endpoint's limit, the analytics ingestion budget, a locked link's answers, or the report limits, for everyone, and visitor counts are unavailable.
 - Email queued just before the server stops can be lost, and an account audit entry can be lost if the server crashes between the account change and the audit write.
 - Email addresses and phone numbers that owners publish are readable by anyone, including scrapers.
 - Link blocks may point at any http or https host the owner chooses, including private addresses. Visitors' browsers follow them; the server never does.

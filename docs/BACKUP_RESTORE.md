@@ -22,6 +22,8 @@ A COVALink installation has three parts. Back them up **as a set**:
 
 **Analytics:** analytics events and visitor-hash salts are part of `database.dump`. A backup therefore holds pseudonymous visitor hashes, plus the salts for the day of the backup and the day before. Until those salts are gone, someone with the backup and a candidate IP address could test whether it produced a hash, so protect backups accordingly. A restored older backup brings back events the live purge had deleted, so **run `analytics:purge` after restoring** ([DEPLOYMENT.md](DEPLOYMENT.md#12-analytics-retention)).
 
+**Visitor reports:** the `reports` table is part of `database.dump`. A backup holds each report's category, details and page handle, and the reporter's email address for reports that are still open and less than 90 days old. A restored older backup can bring back email addresses that were already deleted, so **run `analytics:purge` after restoring**: it clears reporter emails older than 90 days. The text of the site pages (Privacy, Cookies and the others) is stored in the settings table and is in the same dump.
+
 ## 2. Authoritative backup (consistent)
 
 ```sh

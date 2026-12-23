@@ -1,3 +1,4 @@
+import { LEGAL_TITLES, legalPageOfKey } from "@/features/legal/model";
 import { settingSpec } from "@/features/settings/catalog";
 import { isRole, type Role } from "@/lib/auth/permissions";
 
@@ -17,6 +18,7 @@ export const AUDIT_ACTIONS = [
   "account.password_reset",
   "account.password_changed",
   "account.deleted",
+  "report.status",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -30,6 +32,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "account.password_reset": "Password reset by email link",
   "account.password_changed": "Password changed",
   "account.deleted": "Account deleted by its owner",
+  "report.status": "Report status changed",
 };
 
 export const ROLE_LABELS: Record<Role, string> = { super_admin: "Super administrator", admin: "Administrator", user: "User" };
@@ -70,6 +73,17 @@ export function formatSettingValue(key: string, value: unknown): string {
   return typeof value === "string" ? clip(value) || "Not set" : "—";
 }
 
+const REPORT_STATUS_LABELS: Record<string, string> = { open: "Open", dismissed: "Dismissed", actioned: "Acted on" };
+const reportStatus = (v: unknown) => (typeof v === "string" && Object.hasOwn(REPORT_STATUS_LABELS, v) ? REPORT_STATUS_LABELS[v] : "Unknown");
+
+/** A site page's stored summary (state and size, never the text) as words. */
+function legalState(v: unknown): string {
+  const published = field(v, "published");
+  const length = field(v, "length");
+  if (typeof published !== "boolean" || typeof length !== "number" || !Number.isInteger(length)) return "Not written";
+  return `${published ? "Published" : "Not published"}, ${length} characters`;
+}
+
 export function formatAuditEntry(action: string, targetId: string | null, metadata: unknown): AuditDisplay {
   if (!isAuditAction(action)) return { title: "Other event", detail: clip(action), change: null };
   const title = AUDIT_ACTION_LABELS[action];
@@ -78,6 +92,8 @@ export function formatAuditEntry(action: string, targetId: string | null, metada
       return { title, detail: null, change: { label: "Role", from: roleLabel(field(metadata, "from")), to: roleLabel(field(metadata, "to")) } };
     case "settings.update": {
       const key = targetId ?? "";
+      const legal = legalPageOfKey(key);
+      if (legal) return { title, detail: `Site page: ${LEGAL_TITLES[legal]}`, change: { label: LEGAL_TITLES[legal], from: legalState(field(metadata, "from")), to: legalState(field(metadata, "to")) } };
       const spec = settingSpec(key);
       return {
         title,
@@ -85,6 +101,8 @@ export function formatAuditEntry(action: string, targetId: string | null, metada
         change: spec ? { label: spec.label, from: formatSettingValue(key, field(metadata, "from")), to: formatSettingValue(key, field(metadata, "to")) } : null,
       };
     }
+    case "report.status":
+      return { title, detail: null, change: { label: "Status", from: reportStatus(field(metadata, "from")), to: reportStatus(field(metadata, "to")) } };
     case "user.ban": {
       const reason = field(metadata, "reason");
       return { title, detail: typeof reason === "string" && reason.trim() ? `Reason: ${clip(reason.trim())}` : null, change: null };

@@ -415,7 +415,7 @@ A bind mount used instead of the named volume must be owned by uid 1000. Don't c
 
 Analytics events older than the retention period (the `analytics.retentionDays` setting, which defaults to `ANALYTICS_RETENTION_DAYS`, 395 days) and visitor-hash salts older than yesterday (UTC) are deleted **only when `analytics:purge` runs**. COVALink has no scheduler of its own, so **retention holds only if you schedule the purge**. Daily is enough.
 
-The script is in the image at `scripts/analytics-purge.mjs`. It needs only the database, so it runs in the read-only `app` container. It also deletes visitors' conversations a year after their last message, and messages that weren't confirmed within 48 hours. Those periods are fixed, and the dashboard stops showing such conversations even if the purge hasn't run. It prints the retention, the two boundaries and the counts, never event data or messages, and exits 0 on success. Running it twice at once, or again later, is harmless.
+The script is in the image at `scripts/analytics-purge.mjs`. It needs only the database, so it runs in the read-only `app` container. It also deletes visitors' conversations a year after their last message, and messages that weren't confirmed within 48 hours, and clears the email address from visitor reports that are older than 90 days (the reports stay). Those periods are fixed, and the dashboard stops showing such conversations even if the purge hasn't run. It prints the retention, the two boundaries and the counts, never event data or messages, and exits 0 on success. Running it twice at once, or again later, is harmless.
 
 ```sh
 docker compose -p covalink -f compose.prod.yaml --env-file <env file> exec -T app node scripts/analytics-purge.mjs --dry-run

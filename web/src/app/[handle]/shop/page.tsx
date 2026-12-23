@@ -10,6 +10,7 @@ import { getLiveProfile, getPublishedDocument } from "@/features/profiles/public
 import { getSetting } from "@/features/settings/service";
 import { isShopOpen } from "@/features/shop/products";
 import { env } from "@/lib/env";
+import { loadFooter } from "../footer-data";
 import { loadPageServices } from "../page-services";
 
 /**
@@ -55,7 +56,7 @@ async function visit() {
 export default async function PublicShopPage({ params }: PageProps<"/[handle]/shop">) {
   const { live, published } = await load((await params).handle);
   const { now, visitor } = await visit();
-  const { subscribeLive, messages } = await loadPageServices(live, published, now);
+  const [{ subscribeLive, messages }, footer] = await Promise.all([loadPageServices(live, published, now), loadFooter(live.handle, now)]);
   return (
     <>
       <ProfileView
@@ -70,6 +71,7 @@ export default async function PublicShopPage({ params }: PageProps<"/[handle]/sh
         share={{ pageUrl: new URL(`/${live.handle}/shop`, env().APP_URL).toString(), profileId: live.id }}
         visitor={visitor}
         now={now}
+        footer={footer}
       />
       {/* Analytics: one shop-view beacon after hydration; products go through /go. */}
       <ViewBeacon profileId={live.id} kind="shop" />

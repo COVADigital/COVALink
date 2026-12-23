@@ -32,12 +32,12 @@ export type { WorkspaceLink };
 export const WORKSPACE_ICONS: Record<WorkspaceLink["icon"], LucideIcon> = { home: House, profiles: LayoutGrid, analytics: ChartLine, shop: Store, audience: Users, messages: Send, card: IdCard, mediaKit: Newspaper, shortLinks: Link2, account: User, admin: Shield };
 
 /** A dot, read out as a count, on a menu entry with something new. */
-export function UnreadDot({ count = 0 }: { count?: number }) {
+export function UnreadDot({ count = 0, noun = "unread" }: { count?: number; noun?: string }) {
   if (count < 1) return null;
   return (
     <>
       <span aria-hidden="true" className="ml-auto size-2 shrink-0 rounded-full bg-cl-accent" />
-      <span className="sr-only">, {count} unread</span>
+      <span className="sr-only">, {count} {noun}</span>
     </>
   );
 }
