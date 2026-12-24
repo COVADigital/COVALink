@@ -60,7 +60,7 @@ export function ContactsTable({ profileId, contacts, empty }: { profileId: strin
       {contacts.length === 0 ? (
         empty
       ) : (
-      <div className="overflow-x-auto rounded-cl-lg border border-cl-line bg-cl-surface">
+      <div className="relative overflow-x-auto rounded-3xl border border-cl-line bg-cl-surface">
         <table className="w-full text-sm" data-testid="audience-contacts">
           <caption className="sr-only">Contacts</caption>
           <thead className="border-b border-cl-line text-left text-xs text-cl-ink-2">
