@@ -2,7 +2,7 @@ import { BadgeCheck, ImageIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Visitor } from "@/features/blocks/visibility";
 import type { Block } from "@/features/blocks/block";
-import { ProfileBlocks, type SharePlace, type ViewBlock } from "@/components/profile/blocks";
+import { ProfileBlocks, type RenderContext, type SharePlace, type ViewBlock } from "@/components/profile/blocks";
 import { stillUrl } from "@/features/media/layout.mjs";
 import type { ProfileDocument } from "@/features/profiles/document";
 import { followersText, type Followers } from "@/features/profiles/followers";
@@ -17,6 +17,7 @@ import { ShopCard, ShopPill, ShopProducts, type ProfileViewName } from "./shop";
 import type { FooterData } from "@/features/legal/footer";
 import { FooterLinks, previewFooter, type PreviewSite } from "./footer-links";
 import { TopBar } from "./top-bar";
+import { ViewOnMobile } from "./view-on-mobile";
 import "./theme-fonts";
 
 export type { ProfileViewName };
@@ -164,7 +165,21 @@ export function ProfileView({
   const link = mode === "public" ? handle : undefined;
   const env = { mode, profileId: clickTrackingProfileId, pageUrl: share?.pageUrl, newTab: document.settings.openLinksInNewTab };
   const message = messages && share && { profileId: share.profileId, name: displayName, image, intro: messages, inert: mode === "preview" };
+  const ctx: RenderContext = {
+    mode,
+    share,
+    openLinksInNewTab: document.settings.openLinksInNewTab,
+    clickTrackingProfileId,
+    socialStyle: document.theme.social.style,
+    socialLook: document.theme.social,
+    displayName: document.header.displayName,
+    subscribeLive,
+    message,
+    visitor,
+    now,
+  };
   return (
+    <>
     <div className="pp-root" data-mode={mode} data-blur={blurImage ? "" : undefined}
       data-animate={animate ? "" : undefined} data-photo={photo ? "" : undefined} style={themeToStyle(document.theme, { blurImage, photo })}>
       <Root className="pp-container">
@@ -178,28 +193,15 @@ export function ProfileView({
           />
         )}
         <ProfileHeader header={document.header} look={look} followers={document.settings.followers} verified={verified} mode={mode} />
+        {/* A social row that starts the page sits above the switch, as it does on the Home page without a shop. */}
+        {shopOpen && <ProfileBlocks blocks={document.blocks} ctx={ctx} part="lead" />}
         {shopOpen && <ShopPill view={view} handle={link} onView={onView} />}
         {view === "shop" ? (
           <ShopProducts products={products} layout={shop.layout} env={env} />
         ) : (
           <>
             {intro}
-            <ProfileBlocks
-              blocks={document.blocks}
-              ctx={{
-                mode,
-                share,
-                openLinksInNewTab: document.settings.openLinksInNewTab,
-                clickTrackingProfileId,
-                socialStyle: document.theme.social.style,
-                socialLook: document.theme.social,
-                displayName: document.header.displayName,
-                subscribeLive,
-                message,
-                visitor,
-                now,
-              }}
-            />
+            <ProfileBlocks blocks={document.blocks} ctx={ctx} part={shopOpen ? "rest" : "all"} />
             {shopOpen && shop.onHome && <ShopCard products={products} env={env} handle={link} onView={onView} />}
           </>
         )}
@@ -225,5 +227,7 @@ export function ProfileView({
         )}
       </Root>
     </div>
+    {mode === "public" && share && <ViewOnMobile url={share.pageUrl} />}
+    </>
   );
 }

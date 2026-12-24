@@ -87,7 +87,7 @@ test("each size lays the page out at its own width, never drawn larger than the 
     expect(box.width).toBe(width);
     expect(box.drawn / box.width).toBeLessThanOrEqual(0.7873);
     // The wide layout follows the page's width: the window is 1440 wide throughout.
-    await expect(column(page)).toHaveCSS("margin-top", "40px");
+    await expect(column(page)).toHaveCSS("margin-top", "34px");
     expect(await fits(page)).toBe(true);
     // The buttons beside it keep clear of the window's edge.
     const button = (await sizeButton(page).boundingBox())!;
@@ -211,13 +211,13 @@ test("the public page is a column on a computer and unchanged on a phone", async
   await open(page);
   await page.getByRole("button", { name: /^Publish/ }).click();
   await expect(page.getByTestId("editor-status").filter({ visible: true })).toContainText("Published");
-  for (const [width, margin, radius] of [[1280, "40px", "24px"], [390, "0px", "0px"]] as const) {
+  for (const [width, margin, radius] of [[1280, "34px", "24px"], [390, "0px", "0px"]] as const) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, extraHTTPHeaders: { "x-forwarded-for": nextIp() } });
     const visitor = await context.newPage();
     await visitor.goto(new URL(`/${HANDLE}`, editorUrl).toString());
     await expect(column(visitor)).toHaveCSS("margin-top", margin);
     await expect(column(visitor)).toHaveCSS("border-top-left-radius", radius);
-    expect((await column(visitor).boundingBox())!.width).toBe(width === 390 ? 390 : 576);
+    expect((await column(visitor).boundingBox())!.width).toBe(width === 390 ? 390 : 496);
     expect(await fits(visitor)).toBe(true);
     // Dialogs still cover the window, not just the column.
     await visitor.getByRole("button", { name: "Share this page" }).click();
@@ -301,7 +301,7 @@ test("the header's large picture is the backdrop of a plain wide page, and no ot
     if (photo) expect(wide.photo, name).toContain(photo);
     else expect(wide.photo, name).toBe("none");
     expect(wide.column, name).toEqual(wide.root);
-    await expect(column(page)).toHaveCSS("margin-top", "40px");
+    await expect(column(page)).toHaveCSS("margin-top", "34px");
     // The enlarged picture doesn't widen the page.
     expect(await preview(page).evaluate((el) => el.scrollWidth <= el.clientWidth), name).toBe(true);
   }

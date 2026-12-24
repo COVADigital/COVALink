@@ -231,7 +231,7 @@ test("another owner's shop is a 404 and shows nothing of it", async ({ page, bas
   await signIn(page, baseURL!, OTHER);
   const res = await page.goto(`/dashboard/profiles/${ownerId}/shop`);
   expect(await res?.text()).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
-  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await expect(page.getByText("The page you're looking for doesn't exist.")).toBeVisible();
   await expect(page.getByText("Ceramic mug")).toHaveCount(0);
 });
 

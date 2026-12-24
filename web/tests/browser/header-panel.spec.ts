@@ -106,7 +106,7 @@ test("a banner can be added, published and removed again", async ({ page }) => {
   await expect(page.locator(".pp-header")).toHaveAttribute("data-layout", "banner");
   await expect.poll(() => banner.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(1600);
   // At the default 1280 px window the page is a column with a gap above it; the banner starts where the column does.
-  expect((await banner.boundingBox())?.y).toBe(40);
+  expect((await banner.boundingBox())?.y).toBe(34);
   await expect(page.getByRole("heading", { level: 1, name: "Hana" })).toBeVisible();
 
   await openHeader(page);

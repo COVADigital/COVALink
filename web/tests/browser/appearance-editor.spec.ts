@@ -165,6 +165,8 @@ test("chooses a preset and sets every supported control; the preview follows and
   await page.locator('[id^="blk-"][id$="-title"]').fill("Shop");
   await page.locator('[id^="blk-"][id$="-url"]').fill("shop.example.com");
   await addBlock(page, "text");
+  // New text blocks start as cards; the plain paragraph is what carries the link styles under test.
+  await page.getByRole("switch", { name: "Show as card" }).click();
   await page.locator('[id^="blk-"][id$="-markdown"]').fill("Read [the blog](https://blog.example.com) today.");
 
   await openDesignPanel(page, "Theme");

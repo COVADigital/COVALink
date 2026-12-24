@@ -114,7 +114,8 @@ export function createItem(type: EditableBlockType): EditableItem {
   const defaults = BLOCK_DEFINITIONS[type].defaults();
   const rows = initialRows(type, defaults);
   const rules = initialRules(type, defaults);
-  return { id: newBlockId(), type, visible: true, values: toValues(defaults), ...(rows ? { rows } : {}), ...(rules ? { rules } : {}), ...(type === "product" ? { photos: [] } : {}) };
+  // A new text block starts as a card; stored ones without the field stay plain.
+  return { id: newBlockId(), type, visible: true, values: { ...toValues(defaults), ...(type === "text" ? { card: "true" } : {}) }, ...(rows ? { rows } : {}), ...(rules ? { rules } : {}), ...(type === "product" ? { photos: [] } : {}) };
 }
 
 export function duplicateItem(item: EditableItem): EditableItem {
@@ -145,6 +146,10 @@ export function itemConfig(item: EditableItem): Record<string, unknown> {
     return { src, alt, decorative: decorative === "true", caption, href, aspect };
   }
   if (item.type === "link") return { ...item.values, rules: item.rules ?? [] };
+  if (item.type === "text") {
+    const card = item.values.card === "true";
+    return { ...item.values, title: card ? item.values.title : "", card };
+  }
   // `addedAt` is the server's: the contract refuses it from a form, and the saved one is kept.
   // The switches and the collection are stored only when set; a product that isn't on Home has no collection.
   if (item.type === "product") {
@@ -255,6 +260,7 @@ export const SPACER_SIZES: Record<string, string> = { xs: "extra small", sm: "sm
 export const imageSources = (items: readonly EditableItem[]) =>
   items.flatMap((i) => {
     if (i.type === "product") return (i.photos ?? []).flatMap((p) => (p.src ? [p.src] : []));
+    if (i.type === "video" || i.type === "music") return i.values.cover ? [i.values.cover] : [];
     const src = i.type === "image" ? i.values.src : i.type === "link" ? i.values.thumbnail : "";
     return src ? [src] : [];
   });

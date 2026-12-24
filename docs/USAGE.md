@@ -96,16 +96,16 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 
 | Block | What it shows |
 |---|---|
-| Link | A button that links to a web address, with an optional description, thumbnail and featured layout |
+| Link | A button that links to a web address, with an optional description (shown as a second line under the title), thumbnail and featured layout |
 | Collection | A titled group of links, shown as a list, a grid, a carousel or a showcase with a large first link |
 | Heading | A section heading |
-| Text | A paragraph, with Markdown links |
+| Text | A paragraph, with Markdown links; or a card with an optional title that opens the full text |
 | Divider | A horizontal line |
 | Spacer | Empty space of a fixed height |
 | Social links | Badges with each platform's logo, linking to your profiles on supported platforms (any https address for Mastodon and Website) |
 | Email | A button that opens the visitor's email app, with an optional subject |
 | Phone | A button that starts a call |
-| Contact card | A downloadable contact card (vCard) with a name or organization, and optionally a job title, email, phone, website and note |
+| Contact card | A button that opens your contact details, with a **Save contact** button that downloads a contact card (vCard); a name or organization, and optionally a job title, email, phone, website and note |
 | Image | One of your uploaded images, with alternative text, an optional caption and an optional link |
 | Video | A YouTube or Vimeo video |
 | Music | A Spotify track, album, playlist, artist, episode or show, or a SoundCloud track or playlist |
@@ -128,9 +128,19 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 
 **What a lock does and doesn't do:** it keeps the address from people who don't have the code. Once someone opens the link they can pass the address on, so protect the destination itself if it matters. The code or password is shared with your visitors and stored readably, because the editor shows it to you: never reuse a real password. The date of birth isn't verified and isn't stored. After 10 wrong answers from one visitor (when the installation can tell visitors apart), or 150 for one link from everyone together, a code or password lock refuses answers for up to 15 minutes.
 
+**Featured links** need a thumbnail. On their own they show it as a picture inset in the card, with the title and description under it.
+
+**Text cards:** a new Text block has **Show as card** on. The card shows its optional **Title** and the first lines of the text; pressing it opens the full text in a pop-up. Text blocks made before this option stay plain paragraphs until you turn it on. The card shows the text without its links; the pop-up keeps them.
+
+**Contact card:** the button opens a pop-up with the details you entered, and **Save contact** in it downloads the card. The email, phone, website and note in a contact block are visible to anyone who views the page, because the page itself carries them. Without JavaScript the button downloads the card directly.
+
+**Social row and tabs:** when your first block is the social links and your shop is on, the social links appear above the **Home | Shop** switch.
+
 **Images:** describe each image for people using screen readers, or mark it as decorative. A decorative image has no description and can't be a link.
 
-**Video and music:** paste the link to the video or track from the provider's site; embed codes aren't accepted. Visitors see a box with a **Load** button and an **Open on** link. Nothing is loaded from the provider until the visitor presses Load, and then the provider can collect data about that visitor. The editor preview never loads the player.
+**Video and music:** paste the link to the video or track from the provider's site; embed codes aren't accepted. Each one shows on your page as a picture card with a play button, the title and the provider's name. Pressing play on a video plays it in place of the card. Pressing play on music opens the player in a pop-up with an **Open on** button. Nothing is loaded from the provider until the visitor presses play, and then the provider can collect data about that visitor. The editor preview never loads the player.
+
+**Covers for video and music:** when you save a block with a new link, COVALink asks the provider (YouTube, Vimeo, Spotify or SoundCloud) for its cover picture and keeps a copy in your own images, where it counts toward your storage. Lookups are limited to 20 an hour for each account. Visitors only ever see that copy, so a page never contacts a provider for a picture. A link is looked up once, not on every save. If the provider has no picture or can't be reached, the card shows a plain background. To use a picture of your own, choose one under **Cover picture**; it always wins. A copied cover is removed when you change the link or delete the block (once your published page no longer uses it). An administrator can turn the lookups off with `MEDIA_COVER_FETCH=false`.
 
 ### Appearance
 
@@ -149,6 +159,8 @@ Upload avatars, background images, link thumbnails and images for image blocks f
 **Design in Canva** opens Canva in a new tab and shows how to bring your design back: download it there as a PNG or GIF, then upload it here. COVALink isn't connected to Canva, so you need your own Canva account.
 
 An image can't be deleted while any of your profiles, draft or published, still uses it. Image addresses are hard to guess but not secret: anyone with an image's address can view it.
+
+**On a computer,** the public page shows a small QR code in the corner so a visitor can open it on their phone. Phones and the editor preview don't show it. Scans are counted under the QR source.
 
 ## Insights and QR codes
 
@@ -170,7 +182,7 @@ How it counts:
   - Links, linked images, and each social icon on its own.
   - **Email**, **Phone**, **Contact card** (when the download is sent), **Message** and **Subscribe**, whether they are blocks or the buttons at the top of your page.
   - The **share** button at the top of your page, and a block's ⋮ share menu, each time it's opened.
-  - A **Video** or **Music** player: only the press that loads the player. Nothing a visitor does inside the player is counted.
+  - A **Video** or **Music** player: only the press of its play button. Nothing a visitor does inside the player is counted.
   - A product, and **Visit store** in a product's panel.
   - Headings, text, dividers and spacers can't be clicked and have no count.
   - All of these are included in your click totals and click rate.

@@ -10,6 +10,13 @@ import { assertTestDatabaseMarker } from "../../scripts/test-db-guard.mjs";
 const { name, storageRoot } = configureTestEnvironment("TEST_DATABASE_URL");
 await assertTestDatabaseMarker(testSql(), name);
 
+// No integration test reaches the network: a request to any other machine fails like an offline one, unless the test stubs `fetch` itself.
+const localFetch = globalThis.fetch;
+globalThis.fetch = ((input, init) => {
+  const host = new URL(input instanceof Request ? input.url : String(input)).hostname;
+  return ["localhost", "127.0.0.1", "[::1]"].includes(host) ? localFetch(input, init) : Promise.reject(new TypeError("fetch failed: no network in tests"));
+}) as typeof fetch;
+
 // Imported dynamically: app modules read the (now configured) environment on load.
 const { setPublicCacheInvalidator } = await import("@/features/profiles/cache");
 setPublicCacheInvalidator(recordInvalidation);

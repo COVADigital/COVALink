@@ -42,7 +42,7 @@ export const FONT_STACKS: Record<FontId, string> = {
 };
 
 const RADIUS = { none: "0px", sm: "6px", md: "12px", lg: "18px", full: "999px" } as const;
-const WIDTH = { narrow: "28rem", normal: "36rem", wide: "44rem" } as const;
+const WIDTH = { narrow: "26rem", normal: "31rem", wide: "40rem" } as const;
 const GAP = { compact: "0.5rem", normal: "0.75rem", relaxed: "1.125rem" } as const;
 const SCALE = { sm: "15px", md: "16px", lg: "17.5px" } as const;
 const AVATAR = { sm: "72px", md: "96px", lg: "120px" } as const;

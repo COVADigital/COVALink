@@ -206,8 +206,12 @@ const textBlock = define({
   schema: z.object({
     markdown: z.string().trim().min(1, "Add some text").max(2000, "Use at most 2000 characters"),
     align: ALIGN.default("inherit"),
+    /** The card's heading and the pop-up's title; only used while `card` is on. */
+    title: optionalPlainText(100).optional(),
+    /** Drawn as a button-style card that opens the full text. Stored only when true, so older blocks stay plain. */
+    card: z.boolean().transform((v) => v || undefined).optional(),
   }),
-  defaults: () => ({ markdown: "", align: "inherit" as const }),
+  defaults: () => ({ markdown: "", align: "inherit" as const, title: "", card: false }),
 });
 
 const dividerBlock = define({
@@ -361,6 +365,26 @@ const embedUrl = (kind: EmbedKind) =>
   });
 
 /**
+ * The picture on a video or music card. `cover` is the owner's own choice and always wins. `coverAuto` and
+ * `coverFor` belong to the server: the copy of the provider's cover taken when the address was saved, and the
+ * address it was looked up for (so an address is looked up once). The server rewrites both on every save.
+ */
+const mediaOrBlank = z
+  .string()
+  .refine((v) => !v || isMediaUrl(v), "Choose or upload an image")
+  .transform((v) => (v ? v : undefined))
+  .optional();
+const embedCoverFields = {
+  cover: mediaOrBlank,
+  coverAuto: mediaOrBlank,
+  coverFor: z
+    .string()
+    .max(2048)
+    .transform((v) => (v ? v : undefined))
+    .optional(),
+};
+
+/**
  * v2: strict, with an allowlisted canonical URL. A stored v1 block
  * that meets these rules reads as v2 and is canonicalized on its next save; one
  * that doesn't (`http:`, a loose path, an unknown key) is unreadable.
@@ -371,8 +395,8 @@ const videoBlock = define({
   label: "Video",
   description: "A YouTube or Vimeo video that loads when a visitor asks for it.",
   category: "media",
-  schema: z.object({ url: embedUrl("video"), title: optionalPlainText(100) }).strict(),
-  defaults: () => ({ url: "", title: "" }),
+  schema: z.object({ url: embedUrl("video"), title: optionalPlainText(100), ...embedCoverFields }).strict(),
+  defaults: () => ({ url: "", title: "", cover: "" }),
   migrate: sameConfig,
 });
 
@@ -383,8 +407,8 @@ const musicBlock = define({
   label: "Music",
   description: "A Spotify or SoundCloud player that loads when a visitor asks for it.",
   category: "media",
-  schema: z.object({ url: embedUrl("music"), title: optionalPlainText(100) }).strict(),
-  defaults: () => ({ url: "", title: "" }),
+  schema: z.object({ url: embedUrl("music"), title: optionalPlainText(100), ...embedCoverFields }).strict(),
+  defaults: () => ({ url: "", title: "", cover: "" }),
   migrate: sameConfig,
 });
 

@@ -159,7 +159,8 @@ for (const sample of SAMPLES.filter((s) => !s.only || s.only === mode)) {
       const cookiesBeforeLoad = (await context.cookies()).length;
 
       await load.click();
-      const iframe = box.locator("iframe");
+      // Video plays in place of its card; music opens in the pop-up sheet.
+      const iframe = (sample.type === "music" ? page.getByRole("dialog", { name: sample.name, exact: true }) : box).locator("iframe");
       await iframe.waitFor();
       const attributes = await iframe.evaluate((el) => ({ src: el.getAttribute("src"), allow: el.getAttribute("allow"), sandbox: el.getAttribute("sandbox"), referrerpolicy: el.getAttribute("referrerpolicy"), focused: document.activeElement === el }));
       const frameBox = await iframe.boundingBox();

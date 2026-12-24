@@ -288,23 +288,39 @@ describe("shared renderer", () => {
     }
   });
 
-  it("names the box and the Open link, which is outside the box and opens a new tab", () => {
+  it("names the card and the provider link, which opens a new tab and is the whole card until the page is interactive", () => {
     const html = render([block("video", { url: VIDEO_YT, title: "My video" })]);
-    expect(html).toContain('role="group" aria-label="My video" data-box="16:9"');
+    expect(html).toContain('class="pp-embed-card" role="group" aria-label="My video"');
     expect(html).toContain(
-      `<a class="pp-embed-open" href="${VIDEO_YT}" target="_blank" rel="noopener nofollow ugc" aria-label="Open on YouTube: My video">Open on YouTube</a>`,
+      `<a class="pp-embed-open" href="${VIDEO_YT}" target="_blank" rel="noopener nofollow ugc" aria-label="Open on YouTube: My video" data-overlay="">Open on YouTube</a>`,
     );
-    expect(html).toContain("Loads from YouTube, which can then collect data about you.");
-    const box = html.slice(html.indexOf("pp-embed-box"), html.indexOf('<a class="pp-embed-open"'));
-    expect(box.match(/<a /g)).toBeNull();
+    expect(html).toContain('<span class="pp-embed-provider">YouTube</span>');
+    // The long privacy sentence is gone from the card; the documentation explains it.
+    expect(html).not.toContain("Loads from");
+    expect(html).not.toContain("collect data about you");
   });
 
-  it("falls back to a provider name and reserves the right box", () => {
-    expect(render([block("video", { url: "https://vimeo.com/76979871" })])).toContain('aria-label="Vimeo video" data-box="16:9"');
-    expect(render([block("music", { url: MUSIC_SP })])).toContain('aria-label="Spotify player" data-box="152" style="min-height:152px"');
-    expect(render([block("music", { url: `https://open.spotify.com/album/${SP}` })])).toContain('data-box="352" style="min-height:352px"');
-    expect(render([block("music", { url: "https://soundcloud.com/forss/flickermood" })])).toContain('data-box="166" style="min-height:166px"');
-    expect(render([block("music", { url: "https://soundcloud.com/forss/sets/soulhack" })])).toContain('data-box="300" style="min-height:300px"');
+  it("falls back to a provider name, and draws music and video as different cards", () => {
+    expect(render([block("video", { url: "https://vimeo.com/76979871" })])).toContain('data-kind="video"');
+    expect(render([block("video", { url: "https://vimeo.com/76979871" })])).toContain('aria-label="Vimeo video"');
+    const music = render([block("music", { url: MUSIC_SP })]);
+    expect(music).toContain('data-kind="music"');
+    expect(music).toContain('aria-label="Spotify player"');
+    expect(render([block("music", { url: "https://soundcloud.com/forss/flickermood" })])).toContain('<span class="pp-embed-provider">SoundCloud</span>');
+  });
+
+  it("draws the owner's cover first, else the stored copy of the provider's, and nothing else", () => {
+    const own = "/media/00000000-0000-4000-9000-000000000001.webp";
+    const copy = "/media/00000000-0000-4000-9000-000000000002.webp";
+    const both = render([block("video", { url: VIDEO_YT, cover: own, coverAuto: copy })]);
+    expect(both).toContain(`src="${own}"`);
+    expect(both).not.toContain(copy);
+    expect(render([block("video", { url: VIDEO_YT, coverAuto: copy })])).toContain(`src="${copy}"`);
+    const none = render([block("music", { url: MUSIC_SP })]);
+    expect(none).not.toContain("<img");
+    expect(none).toContain("pp-embed-nocover");
+    // A tampered stored address is never drawn: only our own /media/ copies are.
+    expect(render([block("video", { url: VIDEO_YT, coverAuto: "https://i.ytimg.com/vi/x/hq.jpg" })])).not.toContain("ytimg");
   });
 
   it("shows no inert Load control before hydration, and the note in the preview", () => {
@@ -361,7 +377,7 @@ describe("editor state", () => {
   it("creates empty, focusable, incomplete blocks that the preview shows as placeholders", () => {
     for (const type of ["video", "music"] as const) {
       const item = createItem(type);
-      expect(item.values).toEqual({ url: "", title: "" });
+      expect(item.values).toEqual({ url: "", title: "", cover: "" });
       expect(validateItem(item)).toMatchObject({ ok: false, fields: { url: [expect.any(String)] } });
       expect(toViewBlocks([item])).toEqual([{ id: item.id, type, visible: true, incomplete: true }]);
     }
@@ -377,7 +393,7 @@ describe("editor state", () => {
 
   it("loads a stored block with its canonical URL", () => {
     const [item] = toEditorItems([{ id: ID(1), type: "music", version: 2, visible: true, config: { url: MUSIC_SP } } as Block]);
-    expect(item.values).toEqual({ url: MUSIC_SP, title: "" });
+    expect(item.values).toEqual({ url: MUSIC_SP, title: "", cover: "" });
     expect(validateItem(item)).toMatchObject({ ok: true });
   });
 });

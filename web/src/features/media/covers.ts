@@ -1,0 +1,103 @@
+import "server-only";
+import { and, eq, isNull } from "drizzle-orm";
+import { db } from "@/db";
+import { mediaAssets } from "@/db/schema";
+import { consumeAttempt } from "@/features/account/throttle";
+import { parseEmbed, type EmbedKind } from "@/features/blocks/embeds";
+import { addressesToLookUp, lookedUp } from "./cover-fields";
+import { env } from "@/lib/env";
+import { logger } from "@/lib/logger";
+import { ImageRejectedError, processImage } from "./pipeline";
+import { fetchProviderCover } from "./oembed";
+import { mediaKeyFromUrl } from "./layout.mjs";
+import { deleteMedia, storeAsset } from "./service";
+import { mediaStorage } from "./storage";
+import { decodeGate } from "./upload";
+import { ConcurrencyGate, DeadlineError, GateSaturatedError, withDeadline } from "./gate";
+
+/**
+ * Covers for video and music blocks. When a save carries an address that no
+ * stored block has been looked up for, the server asks the provider for its
+ * cover (`oembed.ts`) and keeps a copy as the owner's own image, counted in
+ * their storage quota. `coverAuto` and `coverFor` are the server's:
+ * every save rewrites them from what is stored, so what a browser sends there
+ * is never used. A final failure is remembered; one that may be temporary
+ * (network, timeout, 5xx, a busy server) is retried on a later save.
+ */
+
+/** Provider lookups per owner per hour, counted whether or not they work. */
+export const COVER_FETCHES_PER_HOUR = 20;
+/** Provider requests in flight at once, for the whole server; more wait briefly, then the look-up is skipped and tried on a later save. */
+export const lookupGate = new ConcurrencyGate({ maxActive: 4, maxQueued: 16, queueTimeoutMs: 10_000 });
+/** Addresses looked up in one save. */
+const MAX_PER_SAVE = 4;
+
+type Outcome = string | null | undefined;
+
+/**
+ * Fetches, re-encodes and stores one cover. A string is its `/media/` address; null, the provider had none or the picture
+ * is unusable (final); undefined, it wasn't done and may pass (a limit, a busy server, a network or 5xx failure), so a later save tries again.
+ * Only the owner's storage quota applies to the copy; the lookup limit above is what bounds how often this runs.
+ */
+async function storeCover(ownerId: string, address: string, kind: EmbedKind): Promise<Outcome> {
+  const embed = parseEmbed(address, kind);
+  if (!embed) return null;
+  if (!(await consumeAttempt(`cover-fetch:${ownerId}`, 3600, COVER_FETCHES_PER_HOUR, { refusedExtend: false }))) return undefined;
+  let bytes: Uint8Array | null | undefined;
+  try {
+    bytes = await lookupGate.run(() => fetchProviderCover(embed));
+  } catch (err) {
+    if (err instanceof GateSaturatedError) return undefined;
+    throw err;
+  }
+  if (!bytes) return bytes;
+  const storage = mediaStorage();
+  const temp = await storage.writeTemp(bytes);
+  try {
+    const image = await withDeadline(decodeGate.run(() => processImage(temp, "background")), 20_000);
+    return (await storeAsset(ownerId, "background", image, `${embed.label} cover`, storage)).asset.url;
+  } catch (err) {
+    if (err instanceof ImageRejectedError) return null;
+    if (!(err instanceof GateSaturatedError || err instanceof DeadlineError)) logger.warn({ provider: embed.provider, errCode: (err as { code?: string })?.code }, "Cover could not be stored");
+    return undefined;
+  } finally {
+    await storage.removeTemp(temp).catch(() => {});
+  }
+}
+
+/**
+ * Looks up every address in `blocks` that no stored block has been looked up
+ * for. Slow (network), so call it before opening a transaction. Never throws.
+ */
+export async function prepareCovers(ownerId: string, stored: unknown[], blocks: unknown): Promise<Map<string, string | null>> {
+  const found = new Map<string, string | null>();
+  if (!env().MEDIA_COVER_FETCH) return found;
+  try {
+    // Together, so a save waits for the slowest provider, not for each in turn.
+    const wanted = addressesToLookUp(blocks, lookedUp(stored)).slice(0, MAX_PER_SAVE);
+    const outcomes = await Promise.all(wanted.map(({ address, kind }) => storeCover(ownerId, address, kind)));
+    wanted.forEach(({ address }, i) => {
+      if (outcomes[i] !== undefined) found.set(address, outcomes[i]);
+    });
+  } catch (err) {
+    logger.warn({ errCode: (err as { code?: string })?.code }, "Cover look-up failed");
+  }
+  return found;
+}
+
+/** Removes the copies the owner no longer has any use for; a copy a draft or published page still holds is refused by `deleteMedia` and kept. Never throws. */
+export async function removeUnusedCovers(ownerId: string, urls: Iterable<string>): Promise<void> {
+  for (const url of urls) {
+    try {
+      const key = mediaKeyFromUrl(url);
+      if (!key) continue;
+      const [row] = await db
+        .select({ id: mediaAssets.id })
+        .from(mediaAssets)
+        .where(and(eq(mediaAssets.ownerId, ownerId), eq(mediaAssets.storageKey, key), isNull(mediaAssets.stillOf)));
+      if (row) await deleteMedia(ownerId, row.id);
+    } catch {
+      // Still in use, or already gone.
+    }
+  }
+}

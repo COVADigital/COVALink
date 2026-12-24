@@ -424,6 +424,8 @@
     transform: scale(1.2);
   }
   .pp-container {
+    /* The space between the column's edge and its buttons. */
+    --pp-pad: 1.5rem;
     position: relative;
     margin-inline: auto;
     display: flex;
@@ -431,8 +433,14 @@
     gap: var(--pp-gap, 0.75rem);
     width: 100%;
     max-width: var(--pp-width, 36rem);
-    padding: var(--pp-top, 3rem) 1rem 2rem;
+    padding: var(--pp-top, 3rem) var(--pp-pad) 2rem;
     text-align: var(--pp-align, center);
+  }
+  /* The narrowest phones keep the smaller inset, so product rows and cards have room. */
+  @container pp-page (max-width: 21.25rem) {
+    .pp-container {
+      --pp-pad: 1rem;
+    }
   }
   /* Room for the buttons at the top, so a wide title never runs under them. */
   .pp-container:has(> .pp-bar) {
@@ -444,21 +452,21 @@
    */
   .pp-bar {
     position: absolute;
-    top: 0.75rem;
-    right: 1rem;
+    top: 1.4375rem;
+    right: var(--pp-pad, 1.5rem);
     z-index: 2;
     display: flex;
-    gap: 0.25rem;
+    gap: 0.5rem;
   }
   .pp-bar > button {
     position: relative;
     display: grid;
     place-items: center;
-    min-width: 2.5rem;
-    height: 2.5rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
     padding: 0 0.7rem;
     border: 1px solid transparent;
-    border-radius: 14px;
+    border-radius: 12px;
     background: rgb(255 255 255 / 0.9);
     color: #18181b;
     backdrop-filter: blur(12px);
@@ -473,11 +481,11 @@
   .pp-bar > button::after {
     content: "";
     position: absolute;
-    inset: -3px;
+    inset: -4px;
   }
   .pp-bar > button > svg {
-    width: 1.1rem;
-    height: 1.1rem;
+    width: 1rem;
+    height: 1rem;
   }
   /* Two rings, so one of them shows over any photo. */
   .pp-bar > button:focus-visible {
@@ -500,11 +508,11 @@
     background: color-mix(in srgb, var(--pp-text, #18181b) 8%, transparent);
   }
   /*
-   * Header layouts. The container's padding (`--pp-top` above, 1rem at the sides) is
+   * Header layouts. The container's padding (`--pp-top` above, `--pp-pad` at the sides) is
    * undone where an image reaches the edges of the page.
    */
   .pp-banner {
-    width: calc(100% + 2rem);
+    width: calc(100% + 2 * var(--pp-pad));
     max-width: none;
     aspect-ratio: 11 / 5;
     flex: none;
@@ -532,7 +540,7 @@
   }
   /* The photo fills the top of the page and fades out. Where the name starts it is down to 15%, so large text that passes 4.5:1 on the page color stays above 3:1 over any photo; the rest starts below the photo. */
   .pp-header[data-layout="hero"] .pp-avatar {
-    width: calc(100% + 2rem);
+    width: calc(100% + 2 * var(--pp-pad));
     max-width: none;
     height: auto;
     aspect-ratio: 1;
@@ -608,7 +616,7 @@
       .pp-container {
         flex-grow: 1;
         isolation: isolate;
-        margin-top: 2.5rem;
+        margin-top: 2.125rem;
         overflow: clip;
         border-radius: 1.5rem 1.5rem 0 0;
         background: var(--pp-bg, #fafafa);
@@ -757,8 +765,9 @@
    * validated button text color (4.5:1). Never fade it with opacity.
    */
   .pp-btn-desc {
-    font-size: 0.85em;
+    font-size: 0.8em;
     font-weight: 400;
+    line-height: 1.3;
   }
   .pp-heading {
     margin: 0.75rem 0 0;
@@ -940,6 +949,55 @@
     color: var(--pp-text, #18181b);
     transform: none;
   }
+  /* A featured link on its own: the picture sits inset with its own corners, the title and subtitle below it. */
+  .pp-link > .pp-card.pp-feature.pp-feature,
+  .pp-card.pp-feature {
+    padding: 0.75rem;
+  }
+  .pp-feature .pp-thumb {
+    border-radius: min(var(--pp-btn-radius, 12px), 16px);
+  }
+  .pp-link > .pp-card.pp-feature > .pp-btn-label,
+  .pp-feature > .pp-btn-label {
+    min-height: 0;
+    padding: 0.75rem 2rem 0.25rem;
+  }
+  /* A text block drawn as a card: its title and the first four lines. */
+  .pp-btn.pp-text-card,
+  .pp-link > .pp-btn.pp-text-card {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 1rem 2.75rem 1rem 1.1rem;
+    text-align: left;
+    font-weight: 400;
+    line-height: 1.45;
+  }
+  .pp-text-card-title {
+    font-weight: 650;
+  }
+  /* Before the page is interactive the card shows all its text, so its links work. */
+  .pp-text-card[data-static] {
+    cursor: default;
+  }
+  .pp-text-card-full {
+    min-width: 0;
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
+  .pp-text-card-full > :first-child {
+    margin-top: 0;
+  }
+  .pp-text-card-full > :last-child {
+    margin-bottom: 0;
+  }
+  .pp-text-card-body {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+  }
   /* The share menu on a link. A sibling of the link, never inside it. */
   .pp-link {
     position: relative;
@@ -1034,14 +1092,14 @@
   }
   .pp-carousel {
     position: relative;
-    margin-inline: -1rem;
+    margin-inline: calc(-1 * var(--pp-pad, 1.5rem));
   }
   .pp-cards[data-layout="carousel"] {
     flex-direction: row;
     gap: 0.75rem;
     overflow-x: auto;
-    padding: 0.25rem 1rem;
-    scroll-padding-inline: 1rem;
+    padding: 0.25rem var(--pp-pad, 1.5rem);
+    scroll-padding-inline: var(--pp-pad, 1.5rem);
     scroll-snap-type: x proximity;
     scrollbar-width: none;
   }
@@ -1049,25 +1107,34 @@
     flex: 0 0 min(12rem, 62%);
     scroll-snap-align: start;
   }
+  /* A small light, see-through circle with a dark chevron, over any picture. */
   .pp-carousel-move {
     position: absolute;
     top: 50%;
-    right: 1rem;
+    right: var(--pp-pad, 1.5rem);
     display: grid;
     place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 2rem;
+    height: 2rem;
     padding: 0;
-    border: 1px solid color-mix(in srgb, var(--pp-text, #18181b) 20%, transparent);
+    border: 0;
     border-radius: 999px;
-    background: var(--pp-bg, #fafafa);
-    color: var(--pp-text, #18181b);
+    background: rgb(255 255 255 / 0.8);
+    color: #18181b;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+    backdrop-filter: blur(6px);
     transform: translateY(-50%);
     cursor: pointer;
   }
+  /* 44 px to press. */
+  .pp-carousel-move::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
   .pp-carousel-move[data-direction="-1"] {
     right: auto;
-    left: 1rem;
+    left: var(--pp-pad, 1.5rem);
   }
   .pp-carousel-move[hidden],
   .pp-carousel-move[aria-disabled]:not(:focus) {
@@ -1077,8 +1144,9 @@
     opacity: 0.5;
   }
   .pp-carousel-move:focus-visible {
-    outline: 2px solid var(--pp-accent, currentColor);
+    outline: 2px solid #18181b;
     outline-offset: 2px;
+    box-shadow: 0 0 0 2px #fff;
   }
   /*
    * Shop: the Home | Shop switch, product rows and cards, the Shop card and the product pop-up. Everything sizes against
@@ -1474,6 +1542,163 @@
     height: 5rem;
     border-radius: 999px;
     object-fit: cover;
+  }
+  /* The pop-up panel (text card, contact): title on top, a scrolling body, an action pill and the share and close circles below. */
+  .pp-sheet.pp-panel {
+    width: min(27.75rem, calc(100vw - 2rem));
+    height: min(40rem, calc(100dvh - 4rem));
+    max-height: none;
+    overflow: hidden;
+    text-align: left;
+  }
+  .pp-panel[open] {
+    display: flex;
+  }
+  .pp-panel-body {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  .pp-panel-title {
+    margin: 0;
+    padding: 1.1rem 3rem 0.75rem;
+    text-align: center;
+    font-size: 0.9375rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  .pp-panel-scroll {
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+    padding: 0.25rem 1.25rem 1rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    line-height: 1.5;
+  }
+  .pp-panel-text {
+    font-size: 0.9375rem;
+  }
+  .pp-panel-name {
+    margin: 0;
+    text-align: center;
+    font-size: 1.0625rem;
+    font-weight: 650;
+    color: #18181b;
+  }
+  .pp-panel-sub {
+    margin: -0.25rem 0 0;
+    text-align: center;
+    color: #52525b;
+  }
+  .pp-panel-group {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0.9rem 1rem;
+    list-style: none;
+    border-radius: 16px;
+    background: #f1f1ef;
+    font-size: 0.875rem;
+  }
+  .pp-panel-group > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+  .pp-panel-group svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin-top: 0.15rem;
+  }
+  .pp-panel-group a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  .pp-panel-note {
+    white-space: pre-line;
+  }
+  .pp-panel-foot {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem 1rem;
+  }
+  .pp-panel-end {
+    display: flex;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+  .pp-panel-end > button {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: inherit;
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.2);
+    cursor: pointer;
+  }
+  .pp-panel-end svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  .pp-panel-action {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+    border-radius: 999px;
+    background: #000;
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .pp-panel-action:focus-visible {
+    outline-offset: 3px;
+  }
+  /* On a phone the panel fills the screen from the bottom. */
+  @media (max-width: 30rem) {
+    .pp-sheet.pp-panel {
+      width: 100vw;
+      max-width: none;
+      height: calc(100dvh - 1.5rem);
+      margin: auto 0 0;
+      border-radius: 24px 24px 0 0;
+    }
+  }
+  /* View on mobile: a QR code in the corner of the wide public page. Hidden where the page already is on a phone. */
+  .pp-qr {
+    display: none;
+  }
+  @media screen and (min-width: 62rem) {
+    .pp-qr {
+      position: fixed;
+      right: 1.5rem;
+      bottom: 1.5rem;
+      z-index: 1;
+      display: grid;
+      justify-items: center;
+      gap: 0.4rem;
+      padding: 0.6rem 0.6rem 0.5rem;
+      border-radius: 14px;
+      background: #fff;
+      color: #18181b;
+      font: 600 0.75rem / 1 var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+      box-shadow: 0 2px 12px rgb(0 0 0 / 0.25);
+    }
+    .pp-qr > p {
+      margin: 0;
+    }
+    .pp-qr > svg {
+      width: 5.5rem;
+      height: 5.5rem;
+      fill: #000;
+    }
   }
   /* About this account and Report: the pop-up's card, with a grey round close button and left-aligned text. */
   .pp-sheet-info {
@@ -2211,23 +2436,163 @@
     text-align: center;
   }
   /*
-   * Video and music: the box is reserved before anything loads and keeps
-   * its size when the iframe replaces the placeholder. A video box never drops
-   * below YouTube's required 200 x 200 px, so on very narrow screens it's
-   * slightly taller than 16:9 and the player letterboxes. Text uses the theme's
-   * validated text and button colors; the box itself has no animation.
+   * Video and music: a picture card (the cover, a play button, the title and the provider's name).
+   * It holds only the owner's own copy of the cover until play is pressed. A video's player takes
+   * the card's place at the same size (never below YouTube's required 200 x 200 px, so on very
+   * narrow screens the box is slightly taller than 16:9 and the player letterboxes); music opens
+   * in the pop-up sheet. Text on a video uses white over a dark shade, a music card the button colors.
    */
   .pp-embed {
+    position: relative;
+  }
+  .pp-embed-card {
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    overflow: hidden;
+    border-radius: min(var(--pp-btn-radius, 12px), 24px);
+    text-align: center;
+  }
+  .pp-embed[data-kind="video"] .pp-embed-card {
+    /* An explicit width: the minimum height would otherwise widen the card through its aspect ratio. */
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    min-width: 200px;
+    min-height: 200px;
+    background: #2a2a2f;
+    color: #fff;
+  }
+  .pp-embed[data-kind="music"] .pp-embed-card {
+    padding: 0.75rem 0.75rem 0.5rem;
+    background: var(--pp-btn-bg, #18181b);
+    color: var(--pp-btn-text, #fafafa);
+    border: 1px solid var(--pp-btn-border, transparent);
+    box-shadow: var(--pp-btn-shadow, none);
+    backdrop-filter: var(--pp-btn-blur, none);
+  }
+  .pp-embed-art {
+    position: relative;
+    overflow: hidden;
+  }
+  .pp-embed[data-kind="video"] .pp-embed-art {
+    position: absolute;
+    inset: 0;
+  }
+  .pp-embed[data-kind="video"] .pp-embed-art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0) 58%);
+    pointer-events: none;
+  }
+  .pp-embed[data-kind="music"] .pp-embed-art {
+    width: 54%;
+    min-width: 9rem;
+    max-width: 100%;
+    aspect-ratio: 1;
+    margin-inline: auto;
+    border-radius: min(var(--pp-btn-radius, 12px), 16px);
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .pp-embed-cover {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .pp-embed-nocover {
+    position: absolute;
+    top: 22%;
+    left: 50%;
+    width: 2rem;
+    height: 2rem;
+    translate: -50% -50%;
+    opacity: 0.45;
+  }
+  .pp-embed-play {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.62);
+    color: #fff;
+    translate: -50% -50%;
+  }
+  button.pp-embed-play {
+    cursor: pointer;
+  }
+  .pp-embed-play svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-left: 0.1rem;
+  }
+  @media (hover: hover) {
+    button.pp-embed-play:hover {
+      background: rgb(0 0 0 / 0.78);
+    }
+  }
+  .pp-embed-play:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgb(0 0 0 / 0.7);
+  }
+  .pp-embed-caption {
+    position: relative;
+    display: grid;
+    gap: 0.1rem;
+    min-width: 0;
+    padding-inline: 2.75rem;
+    line-height: 1.25;
+  }
+  .pp-embed[data-kind="video"] .pp-embed-caption {
+    margin-top: auto;
+    padding-block: 0 0.7rem;
+  }
+  .pp-embed[data-kind="music"] .pp-embed-caption {
+    padding-block: 0.65rem 0.4rem;
+  }
+  .pp-embed-title {
+    overflow: hidden;
+    font-size: 0.9375rem;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pp-embed-provider,
+  .pp-embed-note {
+    font-size: 0.75rem;
+    opacity: 0.78;
+  }
+  .pp-embed-note {
+    font-style: italic;
+  }
+  /* The share menu sits in the card's bottom-right corner, over the caption's side padding; a playing video has no room for it. */
+  .pp-link:has(> .pp-embed) > .pp-link-share {
+    top: auto;
+    right: 0.35rem;
+    bottom: 0.35rem;
+    transform: none;
+  }
+  .pp-link:has(> .pp-embed[data-kind="video"]) > .pp-link-share {
+    color: #fff;
+  }
+  .pp-link:has(> .pp-embed[data-loaded]) > .pp-link-share {
+    display: none;
   }
   .pp-embed-box {
     position: relative;
     display: flex;
     width: 100%;
     overflow: hidden;
-    border-radius: var(--pp-btn-radius, 12px);
+    border-radius: min(var(--pp-btn-radius, 12px), 24px);
     /* Not a border: that would take 2 px from the player's required size. */
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pp-text, #18181b) 35%, transparent);
   }
@@ -2244,74 +2609,48 @@
     height: 100%;
     border: 0;
   }
-  .pp-embed-placeholder {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    min-width: 0;
-    padding: 0.5rem 0.75rem;
-    text-align: center;
+  .pp-sheet .pp-embed-box {
+    box-shadow: none;
+    border-radius: 12px;
   }
-  .pp-embed-icon {
-    flex: none;
-    color: var(--pp-muted, #52525b);
-  }
-  .pp-embed-title {
-    max-width: 100%;
-    margin: 0;
+  /* The way out to the provider: hidden until it takes focus. Before the page is interactive (or without JavaScript) it is the whole card. */
+  .pp-embed-open {
+    position: absolute;
+    z-index: 2;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
     overflow: hidden;
-    color: var(--pp-text, #18181b);
-    font-size: 0.875rem;
-    font-weight: 600;
-    text-overflow: ellipsis;
+    clip-path: inset(50%);
     white-space: nowrap;
   }
-  .pp-embed-notice {
+  .pp-embed-open:focus-visible {
+    inset: 0.5rem auto auto 0.5rem;
+    width: auto;
+    height: auto;
     margin: 0;
-    color: var(--pp-muted, #52525b);
-    font-size: 0.75rem;
-    line-height: 1.25;
-  }
-  .pp-embed-action {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    min-height: 2.75rem;
-  }
-  .pp-btn.pp-embed-load {
-    min-height: 2.75rem;
-    padding: 0.25rem 1rem;
-    font: inherit;
+    padding: 0.5rem 0.9rem;
+    overflow: visible;
+    clip-path: none;
+    border-radius: 999px;
+    background: #fff;
+    color: #18181b;
     font-size: 0.875rem;
     font-weight: 600;
-    cursor: pointer;
-    transition: none;
+    outline: 2px solid var(--pp-accent, #18181b);
+    outline-offset: 2px;
   }
-  .pp-btn.pp-embed-load:hover {
-    transform: none;
-  }
-  .pp-embed-open {
-    display: inline-flex;
-    align-items: center;
-    align-self: center;
-    min-height: 2.75rem;
-    padding-inline: 0.5rem;
-    color: var(--pp-text, #18181b);
-    font-size: 0.875rem;
-    text-decoration: underline;
-    text-decoration-color: var(--pp-accent, currentColor);
-    text-underline-offset: 0.2em;
-  }
-  .pp-embed-frame:focus-visible,
-  .pp-embed-open:focus-visible {
-    outline: 2px solid var(--pp-accent, currentColor);
-    outline-offset: 3px;
+  .pp-embed-open[data-overlay] {
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip-path: none;
+    overflow: hidden;
+    color: transparent;
   }
   .pp-embed-frame:focus-visible {
+    outline: 2px solid var(--pp-accent, currentColor);
     outline-offset: -2px;
   }
   /*

@@ -24,11 +24,12 @@ import { EmbedPlayer } from "./embed-player";
 import { LINK_ICON_COMPONENTS } from "./link-icons";
 import { LockedLink } from "./locked-link";
 import { MessageButton, type MessagePlace } from "./message-button";
-import { ShareMenu } from "./page-share";
+import { ShareMenu, type Shared } from "./page-share";
 import { Picture } from "./picture";
 import { ProductItem } from "./shop";
 import type { Press } from "./press";
 import { PressLink } from "./press-link";
+import { ContactCard, TextCard } from "./sheet-blocks";
 import { SocialMark, socialBrandColor } from "./social-mark";
 import { SubscribeForm } from "./subscribe-form";
 
@@ -114,6 +115,11 @@ function pressOf(ctx: RenderContext, blockId: string): Press | undefined {
   return ctx.mode === "public" && ctx.clickTrackingProfileId ? { profileId: ctx.clickTrackingProfileId, blockId } : undefined;
 }
 
+/** What the share button of a pop-up sheet shares: the block's place on the page. */
+function sharedPlace(ctx: RenderContext, blockId: string, name: string): Shared | undefined {
+  return ctx.share && { name, pageUrl: ctx.share.pageUrl, url: `${ctx.share.pageUrl}#profile-block-${blockId}`, preview: ctx.mode === "preview" };
+}
+
 function linkBlockHref(block: { id: string }, url: string, ctx: RenderContext, rule?: number): string {
   if (ctx.mode !== "public" || !ctx.clickTrackingProfileId) return url;
   return clickPath(ctx.clickTrackingProfileId, block.id, rule);
@@ -176,7 +182,8 @@ const LinkRenderer = ({ block, config: stored, ctx, card: inCards = false }: Blo
   const rule = config === stored ? undefined : match?.index;
   // A featured link needs a picture; without one it stays a button.
   const card = inCards || (config.layout === "featured" && isMediaUrl(config.thumbnail));
-  const className = card ? "pp-btn pp-card" : config.thumbnail || config.icon ? "pp-btn pp-btn-media" : "pp-btn";
+  // A featured link on its own sits inset in its card; the cards of a grid, carousel or showcase fill theirs.
+  const className = card ? (inCards ? "pp-btn pp-card" : "pp-btn pp-card pp-feature") : config.thumbnail || config.icon ? "pp-btn pp-btn-media" : "pp-btn";
   const face = <LinkFace config={config} card={card} mode={ctx.mode} />;
   const link = config.lock ? (
     <LockedLink
@@ -213,11 +220,22 @@ const HeadingRenderer = ({ config }: BlockRendererProps<"heading">) => (
   </h2>
 );
 
-const TextRenderer = ({ config, ctx }: BlockRendererProps<"text">) => (
-  <div className="pp-text" style={config.align !== "inherit" ? { textAlign: config.align } : undefined}>
-    <Markdown source={config.markdown} linkProps={linkProps(ctx)} />
-  </div>
-);
+const TextRenderer = ({ block, config, ctx }: BlockRendererProps<"text">) =>
+  config.card ? (
+    <WithShare blockId={block.id} name={config.title || "Text"} ctx={ctx}>
+      <TextCard
+        title={config.title}
+        markdown={config.markdown}
+        align={config.align !== "inherit" ? config.align : undefined}
+        links={linkProps(ctx)}
+        share={sharedPlace(ctx, block.id, config.title || ctx.displayName || "Text")}
+      />
+    </WithShare>
+  ) : (
+    <div className="pp-text" style={config.align !== "inherit" ? { textAlign: config.align } : undefined}>
+      <Markdown source={config.markdown} linkProps={linkProps(ctx)} />
+    </div>
+  );
 
 const DividerRenderer = ({ config }: BlockRendererProps<"divider">) => <hr className="pp-divider" data-style={config.style} />;
 
@@ -289,7 +307,15 @@ const PhoneRenderer = ({ block, config, ctx }: BlockRendererProps<"phone">) => {
 const ContactRenderer = ({ block, config, ctx }: BlockRendererProps<"contact">) => {
   const href =
     ctx.mode === "public" && ctx.clickTrackingProfileId ? vcardPath(ctx.clickTrackingProfileId, block.id) : vcardDataUrl(config);
-  return href ? <ActionButton blockId={block.id} ctx={ctx} href={href} label={config.label} download={vcardFileNames(config).ascii} /> : null;
+  if (!href) return null;
+  return (
+    <WithShare blockId={block.id} name={config.label} ctx={ctx}>
+      <ContactCard
+        label={config.label}
+        contact={{ firstName: config.firstName, lastName: config.lastName, organization: config.organization, jobTitle: config.jobTitle, email: config.email, phone: config.phone, website: config.website, note: config.note }}
+        href={href} fileName={vcardFileNames(config).ascii} share={sharedPlace(ctx, block.id, config.label)} />
+    </WithShare>
+  );
 };
 
 /**
@@ -330,24 +356,36 @@ const ImageRenderer = ({ block, config, ctx }: BlockRendererProps<"image">) => {
 /**
  * Video and music: the player's details are rebuilt from the
  * canonical URL through the parser on every render, so the raw stored string
- * never reaches an attribute. The Open link sits outside the box: it works
- * without JavaScript, isn't counted, and stays as the way out when a player fails.
+ * never reaches an attribute. The cover is the owner's own picture, or the copy the
+ * server took of the provider's when the address was saved: never a provider's address.
+ * The provider link sits outside the player: it works without JavaScript, isn't
+ * counted, and stays as the way out when a player fails.
  */
-function Embed({ embed, title, ctx, blockId }: { embed: EmbedInfo | null; title?: string; ctx: RenderContext; blockId: string }) {
+function Embed({ embed, title, cover, ctx, blockId }: { embed: EmbedInfo | null; title?: string; cover?: string; ctx: RenderContext; blockId: string }) {
   if (!embed) return null;
   const name = title ?? embed.defaultTitle;
+  const image = isMediaUrl(cover) ? cover : undefined;
   return (
-    <div className="pp-embed">
-      <EmbedPlayer frame={embedFrameAttributes(embed)} box={embed.box} kind={embed.kind} label={embed.label} name={name} loadable={ctx.mode === "public"} press={pressOf(ctx, blockId)} />
-      <a className="pp-embed-open" href={embed.canonicalUrl} target="_blank" rel="noopener nofollow ugc" aria-label={`Open on ${embed.label}: ${name}`}>
-        Open on {embed.label}
-      </a>
-    </div>
+    <WithShare blockId={blockId} name={name} image={image} ctx={ctx}>
+      <EmbedPlayer
+        frame={embedFrameAttributes(embed)}
+        box={embed.box}
+        kind={embed.kind}
+        label={embed.label}
+        name={name}
+        openUrl={embed.canonicalUrl}
+        cover={image}
+        mode={ctx.mode}
+        loadable={ctx.mode === "public"}
+        press={pressOf(ctx, blockId)}
+        share={sharedPlace(ctx, blockId, name)}
+      />
+    </WithShare>
   );
 }
 
-const VideoRenderer = ({ block, config, ctx }: BlockRendererProps<"video">) => <Embed embed={parseEmbed(config.url, "video")} title={config.title} ctx={ctx} blockId={block.id} />;
-const MusicRenderer = ({ block, config, ctx }: BlockRendererProps<"music">) => <Embed embed={parseEmbed(config.url, "music")} title={config.title} ctx={ctx} blockId={block.id} />;
+const VideoRenderer = ({ block, config, ctx }: BlockRendererProps<"video">) => <Embed embed={parseEmbed(config.url, "video")} title={config.title} cover={config.cover ?? config.coverAuto} ctx={ctx} blockId={block.id} />;
+const MusicRenderer = ({ block, config, ctx }: BlockRendererProps<"music">) => <Embed embed={parseEmbed(config.url, "music")} title={config.title} cover={config.cover ?? config.coverAuto} ctx={ctx} blockId={block.id} />;
 
 /** Fixed sizes only (`data-size` → globals.css); never focusable or announced. */
 const SpacerRenderer = ({ config }: BlockRendererProps<"spacer">) => <div className="pp-spacer" data-size={config.size} aria-hidden="true" />;
@@ -477,15 +515,21 @@ export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext,
 
 const collectionOf = (b: ViewBlock) => (isIncomplete(b) ? b.collection : b.type === "link" || b.type === "product" ? b.config.collection : undefined);
 
-export function ProfileBlocks({ blocks, ctx }: { blocks: readonly ViewBlock[]; ctx: RenderContext }) {
+/**
+ * `part` splits off a leading social row: with a shop, the page draws it above the Home | Shop switch
+ * (`"lead"`) and the rest below it (`"rest"`).
+ */
+export function ProfileBlocks({ blocks, ctx, part = "all" }: { blocks: readonly ViewBlock[]; ctx: RenderContext; part?: "all" | "lead" | "rest" }) {
   const shown = blocksFor(blocks, ctx);
   const collections = new Set(shown.filter((b) => b.type === "collection").map((b) => b.id));
   const inCollection = (b: ViewBlock) => collections.has(collectionOf(b) ?? "");
   const top = shown.filter((b) => !inCollection(b) && (ctx.mode === "preview" || b.type !== "collection" || shown.some((l) => collectionOf(l) === b.id)));
-  if (top.length === 0) return null;
+  const lead = top[0]?.type === "social" ? 1 : 0;
+  const drawn = part === "lead" ? top.slice(0, lead) : part === "rest" ? top.slice(lead) : top;
+  if (drawn.length === 0) return null;
   return (
     <div className="pp-blocks">
-      {top.map((block) => (
+      {drawn.map((block) => (
         <div key={block.id} className="pp-block" id={`profile-block-${block.id}`} data-block-id={block.id} data-block-type={block.type}>
           <BlockContent block={block} ctx={ctx} {...(block.type === "collection" ? { links: shown.filter((l) => collectionOf(l) === block.id) } : {})} />
         </div>
