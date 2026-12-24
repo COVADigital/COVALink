@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type ReactNode } from "react";
 import { FormAlert, FormField } from "@/components/auth/form-field";
@@ -73,7 +74,7 @@ export function CardExtras({ profileId, saved, shareBackNote }: { profileId: str
     save({ contact, ...(turnOn && { saveContact: true }) }, done, () => setEditing(false), turnOn ? undefined : card.saveContact);
   }
 
-  const row = "grid gap-3 rounded-cl-lg border border-cl-line bg-cl-surface p-4";
+  const row = "grid gap-3 rounded-3xl border border-cl-line bg-cl-surface p-4";
   return (
     <section aria-labelledby={`${id}-heading`} className="grid gap-3">
       <h2 id={`${id}-heading`} className="text-base font-medium">
@@ -108,7 +109,8 @@ export function CardExtras({ profileId, saved, shareBackNote }: { profileId: str
       </div>
 
       <div className={row} data-testid="card-row-contact">
-        <div className="flex items-start justify-between gap-4">
+        {/* The button sits beside the switch, and under the text on phones. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           <div className="grid gap-1 text-sm">
             <label htmlFor={`${id}-contact`} className="font-medium">
               Let visitors save your contact
@@ -117,6 +119,12 @@ export function CardExtras({ profileId, saved, shareBackNote }: { profileId: str
               A Save contact button that adds your details to their phone. While it&apos;s on, anyone who visits your page can download these details.
             </p>
           </div>
+          {!editing && (
+            <Button type="button" variant="secondary" className="min-h-11 w-fit rounded-full px-4 max-sm:col-span-2 max-sm:row-start-2 ed-lg:min-h-8.5" onClick={() => edit(false)}>
+              {!card.contact && <Plus aria-hidden="true" />}
+              {card.contact ? "Edit contact details" : "Add contact details"}
+            </Button>
+          )}
           <Switch
             id={`${id}-contact`}
             checked={card.saveContact}
@@ -126,14 +134,9 @@ export function CardExtras({ profileId, saved, shareBackNote }: { profileId: str
               if (on && !card.contact) edit(true);
               else save({ saveContact: on }, on ? "Save contact is on." : "Save contact is off.");
             }}
-            className="mt-1"
+            className="mt-1 max-sm:col-start-2 max-sm:row-start-1 sm:col-start-3"
           />
         </div>
-        {!editing && (
-          <Button type="button" variant="outline" className="min-h-11 w-fit rounded-full sm:min-h-0" onClick={() => edit(false)}>
-            {card.contact ? "Edit contact details" : "Add contact details"}
-          </Button>
-        )}
         {editing && (
           <form onSubmit={saveContact} noValidate className="grid gap-3" aria-label="Contact details">
             <div className="grid gap-3 sm:grid-cols-2">

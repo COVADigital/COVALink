@@ -110,6 +110,9 @@ describe("business card", () => {
     const svg = await (await download(profileId)).text();
     expect(svg).toContain(">Alice Card</text>");
     expect(svg).toContain('fill="#1e3a8a"');
+    expect(svg).toContain("<circle"); // COVALink's mark, while the footer switch is on.
+    await testSql()`update profiles set draft = jsonb_set(draft, '{settings,showBranding}', 'false') where id = ${profileId}`;
+    expect(await (await download(profileId)).text()).not.toContain("<circle");
 
     as(bob);
     res = await download(profileId);

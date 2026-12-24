@@ -1,5 +1,8 @@
 import type { Browser } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { config } from "dotenv";
+import postgres from "postgres";
+import { assertTestDatabaseMarker, assertTestDatabaseUrl } from "../../scripts/test-db-guard.mjs";
 import { expect, test } from "./fixtures";
 
 /**
@@ -22,6 +25,20 @@ const VISITOR = "card-visitor@example.com";
 let ip = 0;
 const nextIp = () => `198.51.140.${++ip}`;
 let profileUrl = "";
+
+/** Guarded access to the E2E database (same checks as global-setup.ts). */
+async function withDb<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+  const fileEnv: Record<string, string> = {};
+  config({ path: ".env", quiet: true, processEnv: fileEnv });
+  const { url } = assertTestDatabaseUrl(process.env.E2E_DATABASE_URL ?? fileEnv.E2E_DATABASE_URL, { devDatabaseUrl: fileEnv.DATABASE_URL ?? process.env.DATABASE_URL });
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await assertTestDatabaseMarker(sql, new URL(url).pathname.slice(1));
+    return await fn(sql);
+  } finally {
+    await sql.end();
+  }
+}
 
 interface SinkMessage {
   to: string[];
@@ -85,6 +102,12 @@ test("the owner styles the card, and the saved name and colour come back after a
   await expect(page).toHaveURL(`${profileUrl}/card`);
   await expect(page.getByRole("heading", { level: 1, name: "Business card" })).toBeVisible();
   await expect(page.getByTestId("card-preview")).toHaveAttribute("alt", "Business card preview: Ada");
+  // The published page is drawn beside the settings.
+  await expect(page.getByRole("region", { name: "Page preview" })).toContainText("Ada");
+  await expect(page.getByText("Your published page")).toBeVisible();
+  await page.getByRole("button", { name: "Close introduction" }).click();
+  await expect(page.getByTestId("card-intro")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Business card" })).toBeFocused();
 
   await page.getByLabel("Display name").filter({ visible: true }).fill("Ada Card");
   await page.getByRole("radio", { name: "Navy" }).click();
@@ -96,6 +119,7 @@ test("the owner styles the card, and the saved name and colour come back after a
   await page.reload();
   await expect(page.getByLabel("Display name").filter({ visible: true })).toHaveValue("Ada Card");
   await expect(page.getByRole("radio", { name: "Navy" })).toBeChecked();
+  await expect(page.getByTestId("card-intro")).toHaveCount(0); // Closed for good in this browser.
 
   const download = page.waitForEvent("download");
   await page.getByTestId("card-download").click();
@@ -108,6 +132,34 @@ test("the owner styles the card, and the saved name and colour come back after a
   // With both extras off, the public page carries nothing of the card, not even its name.
   const html = await (await page.request.get(`/${HANDLE}?src=card`)).text();
   expect(html).not.toContain("Ada Card");
+});
+
+test("while nothing is published the preview shows the draft, without a locked link's code or address, or sign-ups that can't run", async ({ page }) => {
+  const id = profileUrl.split("/").pop()!;
+  const link = {
+    id: "00000000-0000-4000-8000-0000000000c1",
+    type: "link",
+    version: 2,
+    visible: true,
+    config: { title: "Members area", url: "https://example.com/members-only-address", lock: "code", lockSecret: "73421986" },
+  };
+  const [before] = await withDb((sql) => sql`select draft from profiles where id = ${id}`);
+  await withDb(
+    (sql) => sql`update profiles set is_published = false, draft = jsonb_set(jsonb_set(draft, '{blocks}', ${sql.json([link])}), '{settings,subscribeButton}', 'true') where id = ${id}`,
+  );
+  const sent: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && r.url().includes("/api/") && sent.push(r.url()));
+  await page.goto(`${profileUrl}/card`);
+  const preview = page.getByRole("region", { name: "Page preview" });
+  await expect(preview).toContainText("Members area");
+  await expect(page.getByText("Draft, not published yet")).toBeVisible();
+  await expect(preview.getByRole("button", { name: "Subscribe" })).toHaveCount(0); // This server has no email.
+  const html = await (await page.request.get(`${profileUrl}/card`)).text();
+  expect(html).toContain("Members area");
+  expect(html).not.toContain("73421986");
+  expect(html).not.toContain("members-only-address");
+  expect(sent).toEqual([]); // No view, press, message or sign-up is recorded.
+  await withDb((sql) => sql`update profiles set is_published = true, draft = ${sql.json(before.draft)} where id = ${id}`);
 });
 
 test("with email, the verified owner turns on sharing back and Save contact (which asks for contact details first)", async ({ page }) => {
@@ -230,6 +282,11 @@ test("phone width: the card page and the scan panel fit, and the panel's control
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto(`${profileUrl}/card`);
   await expect(page.getByTestId("card-preview")).toBeVisible();
+  await expect(page.getByTestId("card-intro")).toBeVisible();
+  await expect(page.getByTestId("card-page-preview")).toBeHidden();
+  for (const control of [page.getByRole("radio", { name: "Navy" }), page.getByRole("button", { name: "Edit contact details" }), page.getByRole("button", { name: "Close introduction" })]) {
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
   const { context, page: scan } = await visitor(browser, { width: 375, height: 740 });
