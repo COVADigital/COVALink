@@ -86,7 +86,9 @@ const RUMBLE_PLAYER = /<iframe[^>]{0,500}?\ssrc=\\?"https:\/\/rumble\.com\/embed
 
 // "image/jpg" is not a registered type, but Streamable serves its pictures with it; the decode step still rejects anything that isn't an image.
 const IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
-const answer = z.object({ thumbnail_url: z.string().min(1).max(2048), html: z.string().max(4096).optional() });
+const answer = z.object({ thumbnail_url: z.string().min(1).max(2048) });
+/** Only Rumble's answer is read for its `html`; every other provider's is ignored. */
+const rumbleAnswer = answer.extend({ html: z.string().max(4096).optional() });
 
 /** A refusal. `transient` ones (a 5xx answer) may go away, so they are not remembered as "no cover". */
 class Refused extends Error {
@@ -186,7 +188,9 @@ async function get(url: string, accept: string, types: (type: string) => boolean
   }
   if (res.status !== 200) {
     await res.body?.cancel().catch(() => {});
-    throw new Refused(res.status >= 500 ? "server_error" : res.status >= 300 && res.status < 400 ? "redirect" : "status", res.status >= 500);
+    // A rate limit or request timeout may pass, like a 5xx answer.
+    const transient = res.status >= 500 || res.status === 429 || res.status === 408;
+    throw new Refused(res.status >= 500 ? "server_error" : res.status >= 300 && res.status < 400 ? "redirect" : "status", transient);
   }
   const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   if (!types(type)) {
@@ -204,8 +208,8 @@ async function get(url: string, accept: string, types: (type: string) => boolean
 export async function fetchProviderCover(
   embed: Pick<EmbedInfo, "provider" | "canonicalUrl">,
   fetchImpl: typeof fetch = fetch,
-  /** Filled in with the player id of a Bandcamp or Rumble link, when the provider's answer has one. */
-  extras: { playerId?: string } = {},
+  /** Filled in with the player id of a Bandcamp or Rumble link, when the provider's answer has one. `idOnly` stops (null) once that is read, without downloading the cover. */
+  extras: { playerId?: string; idOnly?: boolean } = {},
 ): Promise<Uint8Array | null | undefined> {
   try {
     let address: string | null;
@@ -213,6 +217,7 @@ export async function fetchProviderCover(
       const page = await get(embed.canonicalUrl, "text/html", (t) => t === "text/html", MAX_PAGE_BYTES, fetchImpl, true, embed.provider === "tidal" ? followTidal : undefined);
       const html = new TextDecoder("utf-8").decode(page);
       if (embed.provider === "bandcamp") extras.playerId = bandcampPlayerId(html, embed.canonicalUrl) ?? undefined;
+      if (extras.idOnly) return null;
       address = ogImageAddress(html);
       if (!address) throw new Refused("no_og_image");
     } else {
@@ -223,9 +228,10 @@ export async function fetchProviderCover(
       } catch {
         throw new Refused("bad_json");
       }
-      const parsed = answer.safeParse(body);
+      const parsed = (embed.provider === "rumble" ? rumbleAnswer : answer).safeParse(body);
       if (!parsed.success) throw new Refused("bad_json");
-      if (embed.provider === "rumble") extras.playerId = RUMBLE_PLAYER.exec(parsed.data.html ?? "")?.[1];
+      if (embed.provider === "rumble") extras.playerId = RUMBLE_PLAYER.exec((parsed.data as { html?: string }).html ?? "")?.[1];
+      if (extras.idOnly) return null;
       // Streamable sometimes answers without the scheme.
       address = embed.provider === "streamable" && parsed.data.thumbnail_url.startsWith("//") ? `https:${parsed.data.thumbnail_url}` : parsed.data.thumbnail_url;
     }

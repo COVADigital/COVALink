@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { mediaAssets } from "@/db/schema";
 import { consumeAttempt } from "@/features/account/throttle";
 import { parseEmbed, type EmbedKind } from "@/features/blocks/embeds";
-import { addressesToLookUp, settled, type FoundCovers } from "./cover-fields";
+import { addressesToLookUp, lookedUp, settled, type FoundCovers } from "./cover-fields";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { ImageRejectedError, processImage } from "./pipeline";
@@ -38,13 +38,14 @@ type Outcome = { cover: string | null; playerId?: string } | undefined;
  * Fetches, re-encodes and stores one cover. A string is its `/media/` address; null, the provider had none or the picture
  * is unusable (final); undefined, it wasn't done and may pass (a limit, a busy server, a network or 5xx failure), so a later save tries again.
  * Only the owner's storage quota applies to the copy; the lookup limit above is what bounds how often this runs.
+ * `idOnly`: a cover is already stored for the address, so only the player id is read and no new copy is made.
  */
-async function storeCover(ownerId: string, address: string, kind: EmbedKind): Promise<Outcome> {
+async function storeCover(ownerId: string, address: string, kind: EmbedKind, idOnly: boolean): Promise<Outcome> {
   const embed = parseEmbed(address, kind);
   if (!embed) return { cover: null };
   if (!(await consumeAttempt(`cover-fetch:${ownerId}`, 3600, COVER_FETCHES_PER_HOUR, { refusedExtend: false }))) return undefined;
   let bytes: Uint8Array | null | undefined;
-  const extras: { playerId?: string } = {};
+  const extras: { playerId?: string; idOnly?: boolean } = { idOnly };
   try {
     bytes = await lookupGate.run(() => fetchProviderCover(embed, fetch, extras));
   } catch (err) {
@@ -76,13 +77,16 @@ export async function prepareCovers(ownerId: string, stored: unknown[], blocks: 
   if (!env().MEDIA_COVER_FETCH) return found;
   try {
     // Together, so a save waits for the slowest provider, not for each in turn.
+    const have = lookedUp(stored);
     const wanted = addressesToLookUp(blocks, settled(stored)).slice(0, MAX_PER_SAVE);
-    const outcomes = await Promise.all(wanted.map(({ address, kind }) => storeCover(ownerId, address, kind)));
-    wanted.forEach(({ address }, i) => {
+    const outcomes = await Promise.all(wanted.map(({ address, kind }) => storeCover(ownerId, address, kind, Boolean(have.get(address)))));
+    wanted.forEach(({ address, kind }, i) => {
       const outcome = outcomes[i];
       if (!outcome) return;
       found.set(address, outcome.cover);
       if (outcome.playerId) (found.players ??= new Map()).set(address, outcome.playerId);
+      // A final answer with no id for a provider that needs one: remembered, so later saves don't ask again.
+      else if (parseEmbed(address, kind)?.needsPlayerId) (found.noPlayer ??= new Set()).add(address);
     });
   } catch (err) {
     logger.warn({ errCode: (err as { code?: string })?.code }, "Cover look-up failed");

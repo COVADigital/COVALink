@@ -336,6 +336,64 @@ describe("the player id of Bandcamp and Rumble links", () => {
 
   });
 
+  /** The stored block as an older save left it: a cover, but no player id and no marker. */
+  const stripPlayer = () => testSql()`update profiles set draft = jsonb_set(draft, '{blocks,0,config}', (draft->'blocks'->0->'config') - 'playerId' - 'playerFailed') where id = ${profileId}`;
+  const page = (props: string) => new Response(`<meta name="bc-page-properties" content="${props}"><meta property="og:image" content="https://f4.bcbits.com/img/a1_5.jpg">`, { status: 200, headers: { "content-type": "text/html" } });
+
+  it("retries a missing player id on a later save after a temporary failure, keeping the stored cover and not storing another", async () => {
+    bandcamp(3619628392);
+    const first = await save([M(1, BC)], 0);
+    const cover = (await draftBlocks())[0].config.coverAuto;
+    await stripPlayer();
+
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => { calls.push(String(input)); return new Response("busy", { status: 503 }); }));
+    const second = await save([M(1, BC)], first.revision);
+    expect(calls).toEqual([BC]);
+    expect((await draftBlocks())[0].config).toMatchObject({ coverFor: BC, coverAuto: cover });
+    expect((await draftBlocks())[0].config.playerId).toBeUndefined();
+    expect((await draftBlocks())[0].config.playerFailed).toBeUndefined();
+
+    const again = bandcamp(3619628392);
+    await save([M(1, BC)], second.revision);
+    expect(again).toEqual([BC]);
+    expect((await draftBlocks())[0].config).toMatchObject({ coverFor: BC, coverAuto: cover, playerId: "3619628392" });
+    expect(await assets(alice)).toHaveLength(1);
+  });
+
+  it("keeps the stored cover when the retry finds no id for good, and does not ask again on later saves", async () => {
+    bandcamp(3619628392);
+    const first = await save([M(1, BC)], 0);
+    const cover = (await draftBlocks())[0].config.coverAuto;
+    await stripPlayer();
+
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => { calls.push(String(input)); return page("{}"); }));
+    const second = await save([M(1, BC, { playerFailed: true })], first.revision);
+    expect(calls).toEqual([BC]);
+    expect((await draftBlocks())[0].config).toMatchObject({ coverFor: BC, coverAuto: cover, playerFailed: true });
+    expect(await assets(alice)).toHaveLength(1);
+
+    await save([M(1, BC)], second.revision);
+    expect(calls).toEqual([BC]);
+    expect((await draftBlocks())[0].config).toMatchObject({ coverAuto: cover, playerFailed: true });
+  });
+
+  it("does not remember a rate-limited id look-up as failed, but does remember a 404", async () => {
+    for (const [status, failed] of [[429, undefined], [404, true]] as const) {
+      await resetDatabase();
+      await bootstrapSuperAdmin({ token: TEST_SETUP_TOKEN, name: "Owner", email: "owner@example.com", password: "correct-horse-battery" });
+      expect((await signUp("alice@example.com")).status).toBe(200);
+      alice = await idOf("alice@example.com");
+      profileId = (await svc.createProfile(alice, { handle: "ana", label: "ana", displayName: "Ana" })).id;
+      vi.stubGlobal("fetch", vi.fn(async () => new Response("x", { status })));
+      await save([M(1, BC)], 0);
+      const config = (await draftBlocks())[0].config;
+      expect(config.playerFailed).toBe(failed);
+      expect(config.coverFor === BC).toBe(failed === true);
+    }
+  });
+
   it("is not kept for a provider that has none, even when the browser sends one", async () => {
     providers();
     await save([V(1, YT, { playerId: "123" })], 0);
