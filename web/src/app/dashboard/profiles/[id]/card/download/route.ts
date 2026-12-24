@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { cardTargetUrl } from "@/features/analytics/qr";
-import { CARD_FILE_NAME, cardDisplayUrl, cardSvg, readCard } from "@/features/cards/card";
+import { CARD_FILE_NAME, cardBranding, cardDisplayUrl, cardSvg, readCard } from "@/features/cards/card";
 import { getOwnedProfile } from "@/features/profiles/service";
 import { resolveSessionUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
@@ -23,6 +23,6 @@ export async function GET(request: Request, { params }: RouteContext<"/dashboard
   }
   const { APP_URL } = env();
   const card = readCard(profile.card, profile.draft.header.displayName);
-  const svg = cardSvg({ ...card, displayUrl: cardDisplayUrl(APP_URL, profile.handle), qrTarget: cardTargetUrl(APP_URL, profile.handle) });
+  const svg = cardSvg({ ...card, displayUrl: cardDisplayUrl(APP_URL, profile.handle), qrTarget: cardTargetUrl(APP_URL, profile.handle), branding: cardBranding(profile) });
   return new Response(svg, { status: 200, headers: qrResponseHeaders(CARD_FILE_NAME(profile.handle)) });
 }

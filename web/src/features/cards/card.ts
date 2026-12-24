@@ -94,32 +94,59 @@ export const cardDisplayUrl = (appUrl: string, handle: string) => `${new URL(app
 
 const escapeXml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-// shortcut: truncation counts code points against an average glyph width, so very wide glyphs can still overrun; measure with a font if that shows up.
 function fit(text: string, max: number): string {
   const chars = [...text];
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
 }
 
+/** The room for a line of text between the card's margins. */
+const LINE = 336;
+
+/** Generous width of one character in em: East Asian and emoji, very wide letters, capitals and digits, the rest. */
+function charWidth(c: string): number {
+  if (c.codePointAt(0)! >= 0x2e80) return 1.3;
+  if (/[MW@%&ÆŒ…—]/.test(c)) return 1.05;
+  if (/[mw]/.test(c)) return 0.95;
+  return /[\p{Lu}\d]/u.test(c) ? 0.74 : 0.6;
+}
+
+/**
+ * The largest font size, up to `max`, at which the text fits the line.
+ * shortcut: widths are guesses, since the viewer picks the font; measure with a font if text still overruns.
+ */
+export function textSize(text: string, max: number): number {
+  return Math.min(max, Math.floor(LINE / [...text].reduce((em, c) => em + charWidth(c), 0)));
+}
+
 export const CARD_FILE_NAME = (handle: string) => `covalink-${handle}-card.svg`;
 
-/** The card as a standalone SVG document (400 × 560). */
-export function cardSvg({ displayName, displayUrl, qrTarget, color }: { displayName: string; displayUrl: string; qrTarget: string; color: string }): string {
+/** Whether the card carries COVALink's mark: the "COVALink footer" switch as last saved, also in an unfinished draft. */
+export const cardBranding = (profile: { draft: { settings: { showBranding: boolean } }; incomplete?: { showBranding?: boolean } | null }) =>
+  profile.incomplete?.showBranding ?? profile.draft.settings.showBranding;
+
+/** COVALink's mark (the same shape as the dashboard's), with its rings in the card's colour. */
+const mark = (ink: string, color: string) =>
+  `<g transform="translate(32 32) scale(1.2)"><rect width="32" height="32" rx="8" fill="${ink}"/><g fill="none" stroke="${color}" stroke-width="2.5"><circle cx="13" cy="16" r="5.5"/><circle cx="19" cy="16" r="5.5"/></g></g>`;
+
+/** The card as a standalone SVG document (400 × 524). `branding`: the profile's "COVALink footer" switch, which also puts the mark on the card. */
+export function cardSvg({ displayName, displayUrl, qrTarget, color, branding }: { displayName: string; displayUrl: string; qrTarget: string; color: string; branding: boolean }): string {
   const ink = cardTextColor(color);
-  const name = escapeXml(fit(plainName(displayName), 22));
-  const url = escapeXml(fit(displayUrl, 34));
-  const qr = qrSvg(qrTarget).replace("<svg ", '<svg x="88" y="264" width="224" height="224" ');
+  const name = fit(plainName(displayName), 22);
+  const url = fit(displayUrl, 34);
+  const qr = qrSvg(qrTarget).replace("<svg ", '<svg x="108" y="298" width="184" height="184" ');
   const font = "font-family=\"Inter, ui-sans-serif, system-ui, sans-serif\"";
   return [
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 560" width="400" height="560" role="img">',
-    `<title>${name}</title>`,
-    `<rect width="400" height="560" rx="28" fill="${color}"/>`,
-    `<g fill="${ink}" ${font}>`,
-    '<text x="32" y="72" font-size="13" font-weight="600" letter-spacing="1.5">NAME</text>',
-    `<text x="32" y="106" font-size="28" font-weight="700">${name}</text>`,
-    '<text x="32" y="160" font-size="13" font-weight="600" letter-spacing="1.5">URL</text>',
-    `<text x="32" y="190" font-size="18" font-weight="500">${url}</text>`,
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 524" width="400" height="524" role="img">',
+    `<title>${escapeXml(name)}</title>`,
+    `<rect width="400" height="524" rx="47" fill="${color}"/>`,
+    branding ? mark(ink, color) : "",
+    `<g fill="${ink}" ${font}${branding ? "" : ' transform="translate(0 -32)"'}>`,
+    '<text x="32" y="118" font-size="18" font-weight="600" letter-spacing="1">NAME</text>',
+    `<text x="32" y="158" font-size="${textSize(name, 34)}" font-weight="700">${escapeXml(name)}</text>`,
+    '<text x="32" y="216" font-size="18" font-weight="600" letter-spacing="1">URL</text>',
+    `<text x="32" y="252" font-size="${textSize(url, 26)}" font-weight="500">${escapeXml(url)}</text>`,
     "</g>",
-    '<rect x="80" y="256" width="240" height="240" rx="20" fill="#ffffff"/>',
+    '<rect x="100" y="290" width="200" height="200" rx="24" fill="#ffffff"/>',
     qr,
     "</svg>",
   ].join("");

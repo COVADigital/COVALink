@@ -196,9 +196,9 @@ The page also offers a **QR code** for the profile, as an SVG download. If you c
 
 ## Business card
 
-Each profile has a **Business card** page with a card showing a display name, the profile's address and a QR code.
+Each profile has a **Business card** page with a card showing a display name, the profile's address and a QR code. On wide screens your page is shown beside it: the published one, or the draft while nothing is published. The introduction at the top can be closed; your browser remembers that.
 
-- **Style:** pick the display name (up to 60 characters) and one of the background colours. The preview updates as you change them; **Save**, then **Download SVG** to print or share the saved card.
+- **Style:** pick the display name (up to 60 characters) and one of the background colours. The preview updates as you change them; **Save**, then **Download SVG** to print or share the saved card. The card carries the COVALink mark while the profile's **COVALink footer** switch is on.
 - **QR code:** the card's code opens your page with `?src=card`, so these visits appear as "Business card" under **Visitors** on the Insights page. As with the QR code there, a printed card is tied to your handle: if you change the handle, download a new card.
 - **When someone scans your card:** two switches add a panel at the top of your page, shown only to visitors who opened it from the card's QR code. Other visits show your normal page, and a reload or a shared link doesn't show the panel again. The card link isn't secret, though: anyone can open your page with it, so treat what you turn on here as public.
   - **Let visitors share their details back** shows a form for their name and email, plus an optional phone number and note. Each person confirms by email and then appears on your Audience page as "Business card"; their name, phone and note show once they've confirmed. The same rules as for Subscribe apply: email must be set up, the server must be able to tell visitors apart, Subscribe blocks must be allowed, and your email address must be verified. The card page says when one of these is missing.

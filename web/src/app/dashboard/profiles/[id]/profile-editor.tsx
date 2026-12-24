@@ -27,7 +27,7 @@ import { useMediaLibrary } from "@/components/editor/media-picker";
 import { useBlockList } from "@/components/editor/use-block-list";
 import { WorkspaceDrawer, type WorkspaceLink } from "@/components/editor/workspace-nav";
 import { blocksFor, type ViewBlock } from "@/components/profile/blocks";
-import type { PreviewSite } from "@/components/profile/footer-links";
+import type { PreviewSite } from "@/components/profile/footer-preview";
 import { ProfileView, type ProfileViewName, type ViewDocument } from "@/components/profile/profile-view";
 import {
   AlertDialog,

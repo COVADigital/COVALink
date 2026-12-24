@@ -14,7 +14,7 @@ import type { ProfileDocument } from "@/features/profiles/document";
  * What the public profile page and its shop page both need for the top bar: whether Subscribe works, the card's
  * switches and what the Message button opens. One place, so the two pages never disagree.
  */
-export async function loadPageServices(live: LiveProfile, published: ProfileDocument, now: number) {
+export async function loadPageServices(live: Pick<LiveProfile, "id" | "ownerId">, published: ProfileDocument, now: number) {
   const hasSubscribe = published.settings.subscribeButton || published.blocks.some((b) => b.type === "subscribe" && isPublicNow(b, published.blocks, now));
   const [card, messaging] = await Promise.all([getCard(live.id, published.header.displayName), getMessaging(live.id)]);
   const verified = (messaging.enabled || hasSubscribe || card.shareBack) && (await ownerVerified(live.ownerId));

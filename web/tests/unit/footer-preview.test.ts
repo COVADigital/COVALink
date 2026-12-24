@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewFooter } from "@/components/profile/footer-links";
+import { previewFooter } from "@/components/profile/footer-preview";
 import { createDefaultDocument } from "@/features/profiles/document";
 
 const NOW = Date.UTC(2026, 11, 22);

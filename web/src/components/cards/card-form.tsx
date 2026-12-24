@@ -11,7 +11,7 @@ import { saveCardAction } from "@/features/cards/actions";
 import { CARD_COLORS, cardSchema, cardSvg, cardTextColor, type CardSettings } from "@/features/cards/card";
 
 /** The card style form with a live render of the card beside it. Download uses the saved settings, so it waits for a save. */
-export function CardForm({ profileId, saved, displayUrl, qrTarget }: { profileId: string; saved: CardSettings; displayUrl: string; qrTarget: string }) {
+export function CardForm({ profileId, saved, displayUrl, qrTarget, branding }: { profileId: string; saved: CardSettings; displayUrl: string; qrTarget: string; branding: boolean }) {
   const router = useRouter();
   const [name, setName] = useState(saved.displayName);
   const [color, setColor] = useState<string>(saved.color);
@@ -20,7 +20,7 @@ export function CardForm({ profileId, saved, displayUrl, qrTarget }: { profileId
   const [status, setStatus] = useState("");
   const [pending, startTransition] = useTransition();
   const dirty = name !== saved.displayName || color !== saved.color;
-  const preview = cardSvg({ displayName: name.trim() || saved.displayName, displayUrl, qrTarget, color });
+  const preview = cardSvg({ displayName: name.trim() || saved.displayName, displayUrl, qrTarget, color, branding });
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -41,17 +41,17 @@ export function CardForm({ profileId, saved, displayUrl, qrTarget }: { profileId
   }
 
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,18rem)_1fr] md:items-start">
+    <div className="grid gap-3.5 sm:grid-cols-[12.75rem_minmax(0,1fr)] sm:items-start">
       {/* eslint-disable-next-line @next/next/no-img-element -- a generated SVG data URL */}
       <img
         src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(preview)}`}
         alt={`Business card preview: ${name.trim() || saved.displayName}`}
         width={400}
-        height={560}
-        className="mx-auto h-auto w-full max-w-72 rounded-[1.75rem] shadow-sm"
+        height={524}
+        className="mx-auto h-auto w-full max-w-51 rounded-3xl"
         data-testid="card-preview"
       />
-      <form onSubmit={save} noValidate className="grid gap-5 rounded-cl-lg border border-cl-line bg-cl-surface p-5">
+      <form onSubmit={save} noValidate className="grid gap-4 rounded-3xl border border-cl-line bg-cl-surface p-4">
         <div className="grid gap-1">
           <h2 className="text-base font-medium">Card style</h2>
           <p className="text-sm text-cl-ink-2">Pick the name and colour on your card. The QR code opens your page.</p>
@@ -63,13 +63,13 @@ export function CardForm({ profileId, saved, displayUrl, qrTarget }: { profileId
               <span>Background colour</span>
             </Label>
           </legend>
-          <RadioGroupPrimitive.Root value={color} onValueChange={setColor} aria-label="Background colour" className="flex flex-wrap gap-2" data-testid="card-colors">
+          <RadioGroupPrimitive.Root value={color} onValueChange={setColor} aria-label="Background colour" className="flex flex-wrap gap-2.5 ed-lg:gap-2" data-testid="card-colors">
             {CARD_COLORS.map((c) => (
               <RadioGroupPrimitive.Item
                 key={c.hex}
                 value={c.hex}
                 aria-label={c.name}
-                className="grid size-11 place-items-center rounded-full border border-cl-line outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:size-9"
+                className="grid size-11 place-items-center rounded-full border border-cl-line ring-cl-ink ring-offset-2 ring-offset-cl-surface outline-offset-5 outline-cl-accent focus-visible:outline-2 data-[state=checked]:ring-2 ed-lg:size-7"
                 style={{ backgroundColor: c.hex }}
               >
                 <RadioGroupPrimitive.Indicator>

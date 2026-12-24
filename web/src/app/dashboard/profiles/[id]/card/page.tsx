@@ -4,12 +4,14 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { CardExtras } from "@/components/cards/card-extras";
 import { CardForm } from "@/components/cards/card-form";
+import { CardIntro } from "@/components/cards/card-intro";
+import { PagePreview } from "@/components/cards/page-preview";
 import { EmailSetupNote, VerifyToCollectNote, VisitorAddressNote } from "@/components/email-setup-note";
 import { profileLinks } from "@/components/section-links";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cardTargetUrl } from "@/features/analytics/qr";
 import { subscribeStatus } from "@/features/audience/status";
-import { cardDisplayUrl, readCard } from "@/features/cards/card";
+import { cardBranding, cardDisplayUrl, readCard } from "@/features/cards/card";
 import { listOwnedProfiles } from "@/features/profiles/active";
 import { getOwnedProfile } from "@/features/profiles/service";
 import { can } from "@/lib/auth/permissions";
@@ -59,27 +61,31 @@ async function Card({ params }: Pick<PageProps<"/dashboard/profiles/[id]/card">,
 
   return (
     <AppShell user={user} profileId={profile.id} current="card" sub={sub}>
-      <main className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-8 sm:px-6">
-        <div className="grid gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Business card</h1>
-          <p className="text-sm text-cl-ink-2">
-            /{profile.handle} · Download it to print or share.
-          </p>
-        </div>
-        {!profile.isPublished && (
-          <p role="note" className="rounded-cl-md bg-cl-inset p-4 text-sm text-cl-ink-2">
-            This profile isn&apos;t published, so the QR code opens a page that doesn&apos;t exist yet. Publish it before you share the card.
-          </p>
-        )}
-        <CardForm
-          profileId={profile.id}
-          saved={saved}
-          displayUrl={cardDisplayUrl(APP_URL, profile.handle)}
-          qrTarget={cardTargetUrl(APP_URL, profile.handle)}
-        />
-        <CardExtras profileId={profile.id} saved={saved} shareBackNote={shareBackNote} />
-        <p className="text-sm text-cl-ink-2">The QR code is tied to your handle. If you change the handle, download and share a new card.</p>
-      </main>
+      <div className="sticky top-0 z-20 flex min-h-14 items-center border-b border-cl-line bg-cl-canvas px-4 ed-lg:px-3.5">
+        <h1 id="card-title" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
+          Business card
+        </h1>
+      </div>
+      <div className="flex flex-1">
+        <main className="mx-auto grid w-full max-w-177 min-w-0 content-start gap-4 px-4 py-4 sm:px-6 ed-lg:px-3.5">
+          <CardIntro />
+          {!profile.isPublished && (
+            <p role="note" className="rounded-cl-md bg-cl-inset p-4 text-sm text-cl-ink-2">
+              This profile isn&apos;t published, so the QR code opens a page that doesn&apos;t exist yet. Publish it before you share the card.
+            </p>
+          )}
+          <CardForm
+            profileId={profile.id}
+            saved={saved}
+            displayUrl={cardDisplayUrl(APP_URL, profile.handle)}
+            qrTarget={cardTargetUrl(APP_URL, profile.handle)}
+            branding={cardBranding(profile)}
+          />
+          <CardExtras profileId={profile.id} saved={saved} shareBackNote={shareBackNote} />
+          <p className="text-sm text-cl-ink-2">The QR code is tied to your handle. If you change the handle, download and share a new card.</p>
+        </main>
+        <PagePreview profile={profile} ownerId={user.id} />
+      </div>
     </AppShell>
   );
 }
