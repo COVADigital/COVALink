@@ -144,22 +144,25 @@ test("while nothing is published the preview shows the draft, without a locked l
     config: { title: "Members area", url: "https://example.com/members-only-address", lock: "code", lockSecret: "73421986" },
   };
   const [before] = await withDb((sql) => sql`select draft from profiles where id = ${id}`);
-  await withDb(
-    (sql) => sql`update profiles set is_published = false, draft = jsonb_set(jsonb_set(draft, '{blocks}', ${sql.json([link])}), '{settings,subscribeButton}', 'true') where id = ${id}`,
-  );
-  const sent: string[] = [];
-  page.on("request", (r) => r.method() === "POST" && r.url().includes("/api/") && sent.push(r.url()));
-  await page.goto(`${profileUrl}/card`);
-  const preview = page.getByRole("region", { name: "Page preview" });
-  await expect(preview).toContainText("Members area");
-  await expect(page.getByText("Draft, not published yet")).toBeVisible();
-  await expect(preview.getByRole("button", { name: "Subscribe" })).toHaveCount(0); // This server has no email.
-  const html = await (await page.request.get(`${profileUrl}/card`)).text();
-  expect(html).toContain("Members area");
-  expect(html).not.toContain("73421986");
-  expect(html).not.toContain("members-only-address");
-  expect(sent).toEqual([]); // No view, press, message or sign-up is recorded.
-  await withDb((sql) => sql`update profiles set is_published = true, draft = ${sql.json(before.draft)} where id = ${id}`);
+  try {
+    await withDb(
+      (sql) => sql`update profiles set is_published = false, draft = jsonb_set(jsonb_set(draft, '{blocks}', ${sql.json([link])}), '{settings,subscribeButton}', 'true') where id = ${id}`,
+    );
+    const sent: string[] = [];
+    page.on("request", (r) => r.method() === "POST" && r.url().includes("/api/") && sent.push(r.url()));
+    await page.goto(`${profileUrl}/card`);
+    const preview = page.getByRole("region", { name: "Page preview" });
+    await expect(preview).toContainText("Members area");
+    await expect(page.getByText("Draft, not published yet")).toBeVisible();
+    await expect(preview.getByRole("button", { name: "Subscribe" })).toHaveCount(0); // This server has no email.
+    const html = await (await page.request.get(`${profileUrl}/card`)).text();
+    expect(html).toContain("Members area");
+    expect(html).not.toContain("73421986");
+    expect(html).not.toContain("members-only-address");
+    expect(sent).toEqual([]); // No view, press, message or sign-up is recorded.
+  } finally {
+    await withDb((sql) => sql`update profiles set is_published = true, draft = ${sql.json(before.draft)} where id = ${id}`);
+  }
 });
 
 test("with email, the verified owner turns on sharing back and Save contact (which asks for contact details first)", async ({ page }) => {
@@ -216,6 +219,39 @@ test("with email, the verified owner turns on sharing back and Save contact (whi
   await expect(saveSwitch).not.toBeChecked();
   await saveSwitch.click();
   await expect(saveSwitch).toBeChecked();
+});
+
+test("the page preview draws Subscribe and Message blocks, and the Subscribe button, only where visitors would get them", async ({ page }) => {
+  const id = profileUrl.split("/").pop()!;
+  const block = (n: number, type: string, config: Record<string, string>) => ({ id: `00000000-0000-4000-8000-0000000000d${n}`, type, version: 1, visible: true, config });
+  const blocks = [
+    block(1, "text", { markdown: "Hello from my page" }),
+    block(2, "subscribe", { title: "Join the club", description: "", buttonLabel: "Sign me up" }),
+    block(3, "message", { title: "Write to me" }),
+    {
+      ...block(4, "product", {}),
+      config: { title: "Mug", url: "https://store.example.com/mug", photos: [{ src: "/media/00000000-0000-4000-9000-0000000000d4.webp", alt: "A mug" }], addedAt: "2026-12-01T10:00:00.000Z" },
+    },
+  ];
+  const messaging = { enabled: true, button: true, showWelcome: false, welcome: "", showFaqs: false, faqs: [] };
+  const [before] = await withDb((sql) => sql`select draft, messaging from profiles where id = ${id}`);
+  const draft = { ...before.draft, blocks, settings: { ...before.draft.settings, subscribeButton: true, shop: { published: true, layout: "list", onHome: false } } };
+  try {
+    await withDb((sql) => sql`update profiles set is_published = false, messaging = ${sql.json(messaging)}, draft = ${sql.json(draft)} where id = ${id}`);
+    const preview = page.getByRole("region", { name: "Page preview" });
+    const drawn = [preview.getByText("Join the club"), preview.getByText("Write to me"), preview.getByRole("button", { name: "Subscribe" })];
+    // MAIN has no email, so neither works there; on MAIL both do.
+    await page.goto(`${profileUrl}/card`);
+    await expect(preview).toContainText("Hello from my page");
+    for (const part of drawn) await expect(part).toHaveCount(0);
+    // The Home and Shop switch is drawn but does nothing here, and the page says so.
+    await expect(preview.getByRole("button", { name: "Shop", exact: true })).toBeDisabled();
+    await expect(page.getByText("Only Home is shown here.")).toBeVisible();
+    await page.goto(`${MAIL}${new URL(profileUrl).pathname}/card`);
+    for (const part of drawn) await expect(part.first()).toBeVisible();
+  } finally {
+    await withDb((sql) => sql`update profiles set is_published = true, messaging = ${before.messaging === null ? null : sql.json(before.messaging)}, draft = ${sql.json(before.draft)} where id = ${id}`);
+  }
 });
 
 test("a visitor who scans the card saves the contact and shares their details; the owner sees them in Audience", async ({ page, browser }) => {

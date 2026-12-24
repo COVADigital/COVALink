@@ -4,6 +4,7 @@ import { getPublishedLegalPages } from "@/features/legal/service";
 import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import type { OwnedProfile } from "@/features/profiles/service";
 import { getSetting } from "@/features/settings/service";
+import { isShopOpen } from "@/features/shop/products";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
@@ -70,6 +71,7 @@ export async function PagePreview({ profile, ownerId }: { profile: OwnedProfile;
           </div>
         </div>
         <p className="text-xs text-cl-ink-2">{data.published ? "Your published page" : "Draft, not published yet"}</p>
+        {isShopOpen(data.document, data.now) && <p className="text-center text-xs text-cl-ink-2">Only Home is shown here. Home and Shop switch on your page.</p>}
       </div>
     </aside>
   );

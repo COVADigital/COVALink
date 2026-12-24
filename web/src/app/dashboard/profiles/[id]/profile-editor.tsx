@@ -465,10 +465,12 @@ export function ProfileEditor({
     if (open === null) return;
     const section = open === "add" || open === "shop" || open === "shop-add" ? "content" : TABS.find((t) => t === open);
     if (section) show(section);
-    if (open === "add") {
+    // Both start from the list of links, whatever was left open here.
+    if (open === "add" || open === "content") {
+      setContentTab("links");
       blocks.close();
-      setAddRequests((n) => n + 1);
     }
+    if (open === "add") setAddRequests((n) => n + 1);
     // The Shop tab; with a product's id its settings open, and "shop-add" starts a new product.
     if (open === "shop" || open === "shop-add") {
       setContentTab("shop");

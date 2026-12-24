@@ -1,5 +1,8 @@
 import type { Browser, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { config } from "dotenv";
+import postgres from "postgres";
+import { assertTestDatabaseMarker, assertTestDatabaseUrl } from "../../scripts/test-db-guard.mjs";
 import { addBlock, expect, openWorkspaceMenu, test } from "./fixtures";
 
 /**
@@ -24,6 +27,20 @@ const LEAVER = "fan-two@example.com";
 let ip = 0;
 const nextIp = () => `198.51.130.${++ip}`;
 let profileUrl = "";
+
+/** Guarded access to the E2E database (same checks as global-setup.ts). */
+async function withDb<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+  const fileEnv: Record<string, string> = {};
+  config({ path: ".env", quiet: true, processEnv: fileEnv });
+  const { url } = assertTestDatabaseUrl(process.env.E2E_DATABASE_URL ?? fileEnv.E2E_DATABASE_URL, { devDatabaseUrl: fileEnv.DATABASE_URL ?? process.env.DATABASE_URL });
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await assertTestDatabaseMarker(sql, new URL(url).pathname.slice(1));
+    return await fn(sql);
+  } finally {
+    await sql.end();
+  }
+}
 
 interface SinkMessage {
   to: string[];
@@ -114,9 +131,12 @@ test("without email: the Audience page and the block editor say so, and the publ
   await expect(page.getByRole("heading", { level: 1, name: "Audience" })).toBeVisible();
   await expect(page.getByRole("note").filter({ hasText: "Email isn't set up on this server" })).toBeVisible();
   await expect(page.getByTestId("audience-empty")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Set up: Collect subscribers" })).toHaveAttribute("href", `${new URL(profileUrl).pathname}?open=add`);
   await page.getByRole("link", { name: "Add a Subscribe block" }).click();
+  await expect(page.getByRole("dialog", { name: "Add", exact: true })).toBeVisible();
   await expect(page).toHaveURL(profileUrl);
-  await page.locator("[data-hydrated]").waitFor();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Add", exact: true })).toHaveCount(0);
 
   const card = await addBlock(page, "subscribe");
   await expect(card.getByRole("note").filter({ hasText: "Email isn't set up on this server" })).toBeVisible();
@@ -133,7 +153,51 @@ test("without email: the Audience page and the block editor say so, and the publ
   await expect(page.getByRole("form", { name: "Join the club" })).toHaveCount(0);
 
   await page.goto(`${profileUrl}/audience`);
-  await expect(page.getByTestId("audience-none")).toHaveText("No sign-ups yet.");
+  // Nobody can sign up without email, so the page doesn't say it is ready.
+  await expect(page.getByTestId("audience-none").getByRole("heading")).toHaveText("No sign-ups yet");
+  await expect(page.getByRole("link", { name: "Manage: Collect subscribers" })).toHaveAttribute("href", `${new URL(profileUrl).pathname}?open=content`);
+});
+
+test("the tools carousel moves one card per press, by keyboard too, and jumps for people who ask for less motion", async ({ page }) => {
+  await page.goto(`${profileUrl}/audience`);
+  const list = page.getByTestId("audience-tools");
+  const cards = list.getByRole("listitem");
+  await expect(cards).toHaveCount(10);
+  const left = () => list.evaluate((el) => Math.round(el.scrollLeft));
+  const step = await cards.nth(1).evaluate((el) => (el as HTMLElement).offsetLeft);
+  const previous = page.getByRole("button", { name: "Previous tools" });
+  const more = page.getByRole("button", { name: "More tools" });
+  await expect(previous).toBeHidden();
+  await more.click();
+  await expect.poll(left).toBe(step);
+  await expect(previous).toBeVisible();
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(left).toBe(2 * step);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // Read in the same task as the press: there is no slide to wait for.
+  expect(await previous.evaluate((b, id) => ((b as HTMLElement).click(), Math.round(document.querySelector(`[data-testid="${id}"]`)!.scrollLeft)), "audience-tools")).toBe(step);
+  await previous.click();
+  await expect.poll(left).toBe(0);
+  // Back at the start the arrow keeps its focus, and goes once focus leaves it.
+  await expect(previous).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(previous).toBeHidden();
+
+  // Tab reaches every card's button and brings it into view.
+  await cards.last().getByRole("link").focus();
+  await expect(cards.last()).toBeInViewport({ ratio: 0.9 });
+  await expect(more).toBeHidden();
+});
+
+test("phone width: the Audience page fits, and its tools are large enough to tap", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto(`${profileUrl}/audience`);
+  const link = page.getByRole("link", { name: "Set up: Show your socials" });
+  await link.scrollIntoViewIfNeeded();
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
 test("with email, an unverified owner is told to verify, does so from the Account page, and only then can visitors sign up", async ({ page, browser }) => {
@@ -167,6 +231,30 @@ test("with email, an unverified owner is told to verify, does so from the Accoun
   await after.page.goto(`${MAIL}/${HANDLE}`);
   await expect(after.page.getByRole("form", { name: "Join the club" })).toBeVisible();
   await after.context.close();
+  const heading = page.getByTestId("audience-none").getByRole("heading");
+  await expect(heading).toHaveText("You're ready to collect sign-ups");
+
+  // It goes by the published page: while that has no form, a block that is only in the draft doesn't count.
+  const id = profileUrl.split("/").pop()!;
+  const [{ published }] = await withDb((sql) => sql`select published from profiles where id = ${id}`);
+  const revise = (doc: postgres.JSONValue) => withDb((sql) => sql`update profiles set published = ${sql.json(doc)}, published_revision = published_revision + 1, draft_revision = draft_revision + 1 where id = ${id}`);
+  await revise({ ...published, blocks: [] });
+  try {
+    await page.reload();
+    await expect(heading).toHaveText("No sign-ups yet");
+  } finally {
+    await revise(published);
+  }
+});
+
+test("a tool's Manage opens the list of links, whatever the editor was last left on", async ({ page }) => {
+  await page.goto(profileUrl);
+  await page.locator("[data-hydrated]").waitFor();
+  await page.getByRole("tab", { name: "Shop", exact: true }).filter({ visible: true }).click();
+  await (await openWorkspaceMenu(page)).getByRole("link", { name: "Audience" }).click();
+  await page.getByRole("link", { name: "Manage: Collect subscribers" }).click();
+  await expect(page).toHaveURL(profileUrl);
+  await expect(page.getByRole("tab", { name: "Links", exact: true }).filter({ visible: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("a visitor signs up and confirms from the email; the owner sees, exports and deletes the contact", async ({ page, browser }) => {
@@ -230,6 +318,9 @@ test("a confirmed subscriber removes themselves with the email's remove link", a
 
   await page.goto(`${profileUrl}/audience`);
   await expect(page.getByRole("row").filter({ hasText: LEAVER })).toBeVisible();
+  // On a phone the table scrolls inside its own box; the page doesn't.
+  await page.setViewportSize({ width: 375, height: 740 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
   const { context, page: linkPage } = await useLink(browser, "remove", tokens.remove);
   await linkPage.goto("about:blank");
