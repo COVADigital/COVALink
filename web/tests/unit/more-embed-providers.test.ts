@@ -573,6 +573,55 @@ describe("review fixes", () => {
     expect(addressesToLookUp(ytDoc.blocks, settled([ytDoc]))).toEqual([]);
   });
 
+  it("keeps a stored cover when the player id retry finds none, and stops asking after a final failure", () => {
+    const stored = { blocks: [block({ url: BC, coverFor: BC, coverAuto: A })] };
+    const none = Object.assign(new Map<string, string | null>([[BC, null]]), { noPlayer: new Set([BC]) });
+    const after = applyCovers([block({ url: BC, playerFailed: true })], [stored], none);
+    expect(after).toEqual([block({ url: BC, coverFor: BC, coverAuto: A, playerFailed: true })]);
+    const settledDoc = { blocks: after };
+    expect(addressesToLookUp(settledDoc.blocks, settled([settledDoc]))).toEqual([]);
+    // The marker is the server's: a browser's is dropped, and so is the one of a block that was never looked up.
+    expect(applyCovers([block({ url: BC, playerFailed: true })], [{ blocks: [] }], new Map())).toEqual([block({ url: BC })]);
+    // A different address starts again.
+    const other = "https://tycho.bandcamp.com/album/other";
+    expect(addressesToLookUp([block({ url: other })], settled([settledDoc]))).toEqual([{ address: other, kind: "music" }]);
+  });
+
+  it("reads only the player id when asked to, without downloading the cover", async () => {
+    const clip = parseEmbed("https://rumble.com/vefka9-amys-wedding-2-of-3.html", "video")!;
+    const calls: string[] = [];
+    const impl = vi.fn(async (url: string | URL | Request) => {
+      calls.push(String(url));
+      return Response.json({ thumbnail_url: "https://hugh.cdn.rumble.cloud/a.jpg", html: '<iframe src="https://rumble.com/embed/vbte45/"></iframe>' });
+    }) as unknown as typeof fetch;
+    const extras: { playerId?: string; idOnly?: boolean } = { idOnly: true };
+    expect(await fetchProviderCover(clip, impl, extras)).toBeNull();
+    expect(extras.playerId).toBe("vbte45");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("checks the html of a Rumble answer only; other providers' answers ignore it", async () => {
+    const answer = (html: unknown) => vi.fn(async (url: string | URL | Request) => (String(url).includes("/oembed") ? Response.json({ thumbnail_url: "https://i.ytimg.com/vi/x/a.jpg", html }) : jpeg())) as unknown as typeof fetch;
+    const yt = parseEmbed("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "video")!;
+    expect(await fetchProviderCover(yt, answer("x".repeat(5000)))).not.toBeNull();
+    expect(await fetchProviderCover(yt, answer(42))).not.toBeNull();
+    const clip = parseEmbed("https://rumble.com/vefka9-amys-wedding-2-of-3.html", "video")!;
+    const rumble = (html: unknown) => vi.fn(async () => Response.json({ thumbnail_url: "https://hugh.cdn.rumble.cloud/a.jpg", html })) as unknown as typeof fetch;
+    expect(await fetchProviderCover(clip, rumble("x".repeat(5000)))).toBeNull();
+    expect(await fetchProviderCover(clip, rumble(42))).toBeNull();
+  });
+
+  it.each([
+    ["https://tycho.bandcamp.com/album/dive", "music"],
+    ["https://rumble.com/vefka9-amys-wedding-2-of-3.html", "video"],
+  ] as const)("treats a 429 or 408 as temporary and a 404 as final for %s", async (url, kind) => {
+    const embed = parseEmbed(url, kind)!;
+    const answer = (status: number) => vi.fn(async () => new Response("x", { status })) as unknown as typeof fetch;
+    expect(await fetchProviderCover(embed, answer(429))).toBeUndefined();
+    expect(await fetchProviderCover(embed, answer(408))).toBeUndefined();
+    expect(await fetchProviderCover(embed, answer(404))).toBeNull();
+  });
+
   it("drops a playerId, coverAuto and coverFor a browser sends when nothing is stored", () => {
     const sent = [block({ url: BC, playerId: "999", coverAuto: A, coverFor: BC })];
     expect(applyCovers(sent, [{ blocks: [] }], new Map())).toEqual([block({ url: BC })]);

@@ -26,15 +26,17 @@ export function lookedUp(docs: unknown[]): Map<string, string | null> {
 }
 
 /** What one save's look-ups found: the covers by address, and the players' ids (Bandcamp, Rumble) by address. */
-export type FoundCovers = Map<string, string | null> & { players?: Map<string, string> };
+export type FoundCovers = Map<string, string | null> & { players?: Map<string, string>; noPlayer?: Set<string> };
 
-/** Address -> the player id kept with a stored block looked up for it. */
-function keptPlayers(docs: unknown[]): Map<string, string> {
-  const out = new Map<string, string>();
+/** Address -> the player id kept with a stored block looked up for it, and the addresses whose id look-up finally failed (`playerFailed`). */
+function keptPlayers(docs: unknown[]): Map<string, string> & { failed: Set<string> } {
+  const out = Object.assign(new Map<string, string>(), { failed: new Set<string>() });
   for (const b of embedBlocks(documentBlocks(...docs))) {
-    const { coverFor, playerId } = b.config as { coverFor?: unknown; playerId?: unknown };
+    const { coverFor, playerId, playerFailed } = b.config as { coverFor?: unknown; playerId?: unknown; playerFailed?: unknown };
     const embed = typeof coverFor === "string" ? parseEmbed(coverFor, EMBED_TYPES[b.type as string]) : null;
-    if (embed && embed.canonicalUrl === coverFor && isPlayerId(embed.provider, playerId)) out.set(coverFor as string, playerId);
+    if (!embed || embed.canonicalUrl !== coverFor) continue;
+    if (isPlayerId(embed.provider, playerId)) out.set(coverFor as string, playerId);
+    else if (playerFailed === true) out.failed.add(coverFor as string);
   }
   return out;
 }
@@ -45,7 +47,7 @@ export function settled(docs: unknown[]): Map<string, string | null> {
   const players = keptPlayers(docs);
   for (const address of [...out.keys()]) {
     const embed = parseEmbed(address, "video") ?? parseEmbed(address, "music");
-    if (embed?.needsPlayerId && !players.has(address)) out.delete(address);
+    if (embed?.needsPlayerId && !players.has(address) && !players.failed.has(address)) out.delete(address);
   }
   return out;
 }
@@ -88,11 +90,15 @@ export function applyCovers(blocks: unknown[], stored: unknown[], found: FoundCo
     delete config.coverAuto;
     delete config.coverFor;
     delete config.playerId;
+    delete config.playerFailed;
     const embed = typeof config.url === "string" ? parseEmbed(config.url, EMBED_TYPES[b.type]) : null;
-    const src = embed ? (known.has(embed.canonicalUrl) ? known.get(embed.canonicalUrl) : found.has(embed.canonicalUrl) ? found.get(embed.canonicalUrl) : old.get(embed.canonicalUrl)) : undefined;
+    const a = embed?.canonicalUrl ?? "";
+    // A look-up that found no cover never drops one already stored for the address.
+    const src = embed ? (known.has(a) ? known.get(a) : found.has(a) ? (found.get(a) ?? old.get(a) ?? null) : old.get(a)) : undefined;
     if (!embed || src === undefined) return { ...b, config };
-    const playerId = known.has(embed.canonicalUrl) ? players.get(embed.canonicalUrl) : found.players?.get(embed.canonicalUrl);
-    return { ...b, config: { ...config, coverFor: embed.canonicalUrl, ...(src ? { coverAuto: src } : {}), ...(playerId ? { playerId } : {}) } };
+    const playerId = known.has(a) ? players.get(a) : found.players?.get(a);
+    const failed = known.has(a) ? players.failed.has(a) : found.noPlayer?.has(a);
+    return { ...b, config: { ...config, coverFor: a, ...(src ? { coverAuto: src } : {}), ...(playerId ? { playerId } : {}), ...(failed && !playerId ? { playerFailed: true } : {}) } };
   });
 }
 

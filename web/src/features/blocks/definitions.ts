@@ -389,6 +389,8 @@ const embedCoverFields = {
     .regex(/^[A-Za-z0-9]*$/)
     .transform((v) => (v ? v : undefined))
     .optional(),
+  /** Server-owned: set when the provider finally had no player id for this address, so later saves don't ask again. */
+  playerFailed: z.literal(true).optional(),
 };
 
 /**
@@ -400,7 +402,7 @@ const videoBlock = define({
   type: "video",
   version: 2,
   label: "Video",
-  description: "A video from YouTube, Vimeo, Dailymotion, Streamable, Loom, Twitch, Kick or Rumble that loads when a visitor asks for it.",
+  description: "A video from YouTube, Vimeo, Streamable, Loom, Twitch, Kick or Rumble that loads when a visitor asks for it, or a Dailymotion link card.",
   category: "media",
   schema: z.object({ url: embedUrl("video"), title: optionalPlainText(100), ...embedCoverFields }).strict(),
   defaults: () => ({ url: "", title: "", cover: "" }),
