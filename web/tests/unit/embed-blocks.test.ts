@@ -126,7 +126,7 @@ describe("provider allowlists", () => {
     ["host suffix", "video", `https://youtube.com.evil.example/watch?v=${YT}`],
     ["host in the path", "video", `https://evil.example/youtube.com/watch?v=${YT}`],
     ["host in the query", "video", `https://evil.example/?u=https://youtube.com/watch?v=${YT}`],
-    ["other subdomain", "video", `https://music.youtube.com/watch?v=${YT}`],
+    ["other subdomain", "video", `https://studio.youtube.com/watch?v=${YT}`],
     ["trailing-dot host", "video", `https://youtube.com./watch?v=${YT}`],
     ["credentials", "video", `https://user:pw@youtube.com/watch?v=${YT}`],
     ["username only", "video", `https://youtube.com@evil.example/watch?v=${YT}`],
@@ -213,8 +213,8 @@ describe("provider allowlists", () => {
     expect(embedUrlProblem("https://vimeo.com/76979871/abcdef", "video")).toMatch(/Unlisted Vimeo/);
     expect(embedUrlProblem("https://player.vimeo.com/video/76979871?h=abc", "video")).toMatch(/Unlisted Vimeo/);
     expect(embedUrlProblem("https://soundcloud.com/forss/track/s-abc", "music")).toMatch(/Private SoundCloud/);
-    expect(embedUrlProblem("https://example.com/", "video")).toMatch(/YouTube or Vimeo/);
-    expect(embedUrlProblem("", "music")).toMatch(/Spotify or SoundCloud/);
+    expect(embedUrlProblem("https://example.com/", "video")).toMatch(/YouTube, Vimeo, Dailymotion/);
+    expect(embedUrlProblem("", "music")).toMatch(/Spotify, SoundCloud, Deezer/);
   });
 });
 
@@ -407,7 +407,7 @@ describe("CSP split", () => {
   const download = compile(DOWNLOAD_HEADERS_SOURCE);
   const media = compile("/media/:path*");
   const FRAME_SRC =
-    "frame-src https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/ https://open.spotify.com/embed/ https://w.soundcloud.com/player/";
+    "frame-src https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/ https://open.spotify.com/embed/ https://w.soundcloud.com/player/ https://streamable.com/e/ https://www.loom.com/embed/ https://player.twitch.tv/ https://clips.twitch.tv/embed https://widget.deezer.com/widget/ https://player-widget.mixcloud.com/widget/iframe/ https://embed.music.apple.com/ https://embed.podcasts.apple.com/ https://audiomack.com/embed/ https://bandcamp.com/EmbeddedPlayer/ https://embed.tidal.com/ https://player.kick.com/ https://rumble.com/embed/";
 
   it("has exactly the reviewed frame sources, and only frame-src differs from the page policy", () => {
     const pagePolicy = contentSecurityPolicy({ isDev: false });

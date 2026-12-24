@@ -179,3 +179,24 @@ test("an address nobody has shows the not-found page with the status 404", async
   await expect(page.getByRole("link", { name: "Create your page" })).toBeVisible(); // sign-up is open on the test server
   await expect(page.getByRole("link", { name: "COVALink" })).toBeVisible();
 });
+
+test("the not-found page leaves out the sign-up link while registration is closed, and still answers 404", async ({ page }) => {
+  const prior = await withDb(async (sql) => {
+    const [row] = await sql`select value from system_settings where key = 'registration.enabled'`;
+    await sql`insert into system_settings (key, value) values ('registration.enabled', 'false'::jsonb) on conflict (key) do update set value = 'false'::jsonb`;
+    return row ? (row.value as unknown) : undefined;
+  });
+  try {
+    const res = await page.goto("/no-such-handle-here");
+    expect(res!.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "The page you're looking for doesn't exist." })).toBeVisible();
+    await expect(page.getByRole("link", { name: "COVALink" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Create your page" })).toHaveCount(0);
+    await expect(page.getByText("Want this to be your page?")).toHaveCount(0);
+  } finally {
+    await withDb(async (sql) => {
+      if (prior === undefined) await sql`delete from system_settings where key = 'registration.enabled'`;
+      else await sql`update system_settings set value = ${sql.json(prior as never)} where key = 'registration.enabled'`;
+    });
+  }
+});

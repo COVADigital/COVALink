@@ -570,11 +570,11 @@ const embedEditor = (hint: string, placeholder: string) =>
   };
 
 const VideoEditor = embedEditor(
-  "A public YouTube or Vimeo link, starting with https://. Unlisted Vimeo links and playlists can't be used.",
+  "A public YouTube, Vimeo, Dailymotion, Streamable, Loom, Twitch, Kick or Rumble link, starting with https://. Unlisted Vimeo links and playlists can't be used.",
   "https://www.youtube.com/watch?v=…",
 );
 const MusicEditor = embedEditor(
-  "A Spotify track, album, playlist, artist, episode or show, or a public SoundCloud track or set, starting with https://. Short links can't be used.",
+  "A Spotify, SoundCloud, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp or TIDAL link, starting with https://. Short links can't be used.",
   "https://open.spotify.com/track/…",
 );
 

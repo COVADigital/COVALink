@@ -9,20 +9,30 @@ import { logger } from "@/lib/logger";
  * ever load the owner's own stored copy, so none of this contacts a provider on
  * their behalf. The endpoint is built here from an address `parseEmbed` already
  * accepted, never from anything the owner typed; the picture's address comes from the provider's answer, so it must be https
- * and on a short list of that provider's image hosts. No redirect is followed, every
+ * and on a short list of that provider's image hosts. No redirect is followed (TIDAL's one hop within tidal.com is the only exception), every
  * request has a deadline, and both bodies are cut off at a byte cap while they stream.
+ * A few providers have no oEmbed cover; for those the picture's address is the `og:image` tag of the
+ * provider's own page for the accepted address (fixed host, https, no redirect, capped, no HTML parser).
  * Nothing here throws: any failure is "no cover".
  */
 
 export const COVER_FETCH_TIMEOUT_MS = 5_000;
 export const MAX_OEMBED_BYTES = 256 * 1024;
 export const MAX_COVER_BYTES = 2 * 1024 * 1024;
+export const MAX_PAGE_BYTES = 512 * 1024;
 
-const ENDPOINTS: Record<EmbedProvider, (address: string) => string> = {
+/** Providers whose oEmbed answer carries the cover. The others are read from their page (`PAGE_COVER`). */
+const ENDPOINTS: Partial<Record<EmbedProvider, (address: string) => string>> = {
   youtube: (a) => `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(a)}`,
   vimeo: (a) => `https://vimeo.com/api/oembed.json?width=640&url=${encodeURIComponent(a)}`,
   spotify: (a) => `https://open.spotify.com/oembed?url=${encodeURIComponent(a)}`,
   soundcloud: (a) => `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(a)}`,
+  dailymotion: (a) => `https://www.dailymotion.com/services/oembed?format=json&url=${encodeURIComponent(a)}`,
+  streamable: (a) => `https://api.streamable.com/oembed.json?url=${encodeURIComponent(a)}`,
+  loom: (a) => `https://www.loom.com/v1/oembed?url=${encodeURIComponent(a)}`,
+  deezer: (a) => `https://api.deezer.com/oembed?url=${encodeURIComponent(a)}`,
+  mixcloud: (a) => `https://app.mixcloud.com/oembed/?format=json&url=${encodeURIComponent(a)}`,
+  rumble: (a) => `https://rumble.com/api/Media/oembed.json?url=${encodeURIComponent(a)}`,
 };
 
 /** The hosts each provider serves cover pictures from (checked against its real answers). */
@@ -31,10 +41,52 @@ export const COVER_HOSTS: Record<EmbedProvider, readonly string[]> = {
   vimeo: ["i.vimeocdn.com"],
   spotify: ["image-cdn-ak.spotifycdn.com", "image-cdn-fa.spotifycdn.com", "image-cdn-ig.spotifycdn.com", "i.scdn.co"],
   soundcloud: ["i1.sndcdn.com"],
+  dailymotion: ["s1.dmcdn.net", "s2.dmcdn.net"],
+  streamable: ["cdn-cf-west.streamable.com"],
+  loom: ["cdn.loom.com"],
+  twitch: ["static-cdn.jtvnw.net"],
+  deezer: ["cdn-images.dzcdn.net"],
+  mixcloud: ["thumbnailer.mixcloud.com"],
+  applemusic: ["is1-ssl.mzstatic.com"],
+  applepodcasts: ["is1-ssl.mzstatic.com"],
+  audiomack: ["i.audiomack.com"],
+  bandcamp: ["f4.bcbits.com"],
+  tidal: ["resources.tidal.com"],
+  kick: ["files.kick.com"],
+  rumble: ["hugh.cdn.rumble.cloud"],
 };
 
-const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-const answer = z.object({ thumbnail_url: z.string().min(1).max(2048) });
+/** A provider whose picture must also start with this path: Twitch's own pages carry a generic logo that isn't a cover. */
+const COVER_PATH_PREFIX: Partial<Record<EmbedProvider, string>> = { twitch: "/jtv_user_pictures/", tidal: "/images/", kick: "/images/user/" };
+
+/** The picture address in the page itself, for the providers with no oEmbed cover. Only the first `MAX_PAGE_BYTES` of the page are read: the tag sits in its head. */
+const PAGE_COVER = new Set<EmbedProvider>(["twitch", "applemusic", "applepodcasts", "audiomack", "bandcamp", "tidal", "kick"]);
+
+/** TIDAL answers an album's address with one redirect to the same address with its title in it; that one hop, within tidal.com, is followed. */
+const followTidal = (target: URL) => target.protocol === "https:" && target.hostname === "tidal.com" && !target.port && !target.username && !target.password && /^\/(?:album|track|playlist|video)\//.test(target.pathname);
+
+/** What the provider's page or answer says about the player, which the link doesn't: Bandcamp's item id, Rumble's embed id. */
+const BANDCAMP_PROPERTIES = z.object({ item_type: z.enum(["a", "t"]), item_id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) });
+export function bandcampPlayerId(html: string, address: string): string | null {
+  for (const tag of metaTags(html)) {
+    if (!/\bname\s*=\s*["']bc-page-properties["']/i.test(tag)) continue;
+    const content = /\bcontent\s*=\s*"([^"]{1,2000})"/i.exec(tag)?.[1];
+    if (!content) return null;
+    try {
+      const parsed = BANDCAMP_PROPERTIES.safeParse(JSON.parse(content.replaceAll("&quot;", '"')));
+      if (parsed.success && parsed.data.item_type === (address.includes("/album/") ? "a" : "t")) return String(parsed.data.item_id);
+    } catch {
+      // Not JSON: no id.
+    }
+    return null;
+  }
+  return null;
+}
+const RUMBLE_PLAYER = /<iframe[^>]{0,500}?\ssrc=\\?"https:\/\/rumble\.com\/embed\/(v[a-z0-9]{4,10})\/\\?"/;
+
+// "image/jpg" is not a registered type, but Streamable serves its pictures with it; the decode step still rejects anything that isn't an image.
+const IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
+const answer = z.object({ thumbnail_url: z.string().min(1).max(2048), html: z.string().max(4096).optional() });
 
 /** A refusal. `transient` ones (a 5xx answer) may go away, so they are not remembered as "no cover". */
 class Refused extends Error {
@@ -54,14 +106,45 @@ export function acceptedCoverUrl(raw: string, provider: EmbedProvider): URL | nu
   } catch {
     return null;
   }
-  const ok = url.protocol === "https:" && !url.username && !url.password && !url.port && COVER_HOSTS[provider].includes(url.hostname);
+  const ok = url.protocol === "https:" && !url.username && !url.password && !url.port && COVER_HOSTS[provider].includes(url.hostname) && url.pathname.startsWith(COVER_PATH_PREFIX[provider] ?? "/");
   return ok ? url : null;
 }
 
-/** The body as bytes, stopped (and the connection cancelled) as soon as it passes `max`. */
-async function readCapped(res: Response, max: number): Promise<Uint8Array> {
+/** Meta tags sit in the head: Apple, Audiomack, Twitch, Kick, Bandcamp and TIDAL all put them in the first 20 KB, and every head ends before 101 KB. */
+const HEAD_SCAN_BYTES = 128 * 1024;
+
+/** The `<meta ...>` tags of the head (of at most `HEAD_SCAN_BYTES`), found in one pass over the text so a hostile page costs no more than its length. */
+function* metaTags(html: string): Generator<string> {
+  const end = html.slice(0, HEAD_SCAN_BYTES).search(/<\/head/i);
+  const head = end < 0 ? html.slice(0, HEAD_SCAN_BYTES) : html.slice(0, end);
+  let close = -1;
+  for (const m of head.matchAll(/<meta(?=\s)/gi)) {
+    // One `>` search serves every tag that starts before it.
+    if (close < m.index) close = head.indexOf(">", m.index);
+    if (close < 0) return;
+    if (close - m.index <= 2000) yield head.slice(m.index, close + 1);
+  }
+}
+
+/**
+ * The `og:image` address of a page, or null. Reads `<meta>` tags with bounded patterns, in either attribute order and with
+ * either kind of quote; only `&amp;` is decoded. Nothing is parsed or run, and the result is checked by `acceptedCoverUrl`.
+ */
+export function ogImageAddress(html: string): string | null {
+  for (const tag of metaTags(html)) {
+    const attrs = new Map<string, string>();
+    for (const m of tag.matchAll(/\b([a-z:-]{1,20})\s*=\s*(?:"([^"]{0,2048})"|'([^']{0,2048})')/gi)) attrs.set(m[1].toLowerCase(), m[2] ?? m[3]);
+    const name = attrs.get("property") ?? attrs.get("name");
+    const content = attrs.get("content");
+    if (name?.toLowerCase() === "og:image" && content) return content.replaceAll("&amp;", "&");
+  }
+  return null;
+}
+
+/** The body as bytes, stopped (and the connection cancelled) as soon as it passes `max`: refused, or, for `head`, cut to its first `max` bytes. */
+async function readCapped(res: Response, max: number, head = false): Promise<Uint8Array> {
   const declared = res.headers.get("content-length");
-  if (declared !== null && Number(declared) > max) throw new Refused("too_large");
+  if (!head && declared !== null && Number(declared) > max) throw new Refused("too_large");
   if (!res.body) throw new Refused("empty");
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -72,7 +155,10 @@ async function readCapped(res: Response, max: number): Promise<Uint8Array> {
     size += value.length;
     if (size > max) {
       await reader.cancel().catch(() => {});
-      throw new Refused("too_large");
+      if (!head) throw new Refused("too_large");
+      chunks.push(value.subarray(0, value.length - (size - max)));
+      size = max;
+      break;
     }
     chunks.push(value);
   }
@@ -80,13 +166,24 @@ async function readCapped(res: Response, max: number): Promise<Uint8Array> {
   return Buffer.concat(chunks, size);
 }
 
-async function get(url: string, accept: string, types: (type: string) => boolean, max: number, fetchImpl: typeof fetch): Promise<Uint8Array> {
+async function get(url: string, accept: string, types: (type: string) => boolean, max: number, fetchImpl: typeof fetch, head = false, follow?: (target: URL) => boolean): Promise<Uint8Array> {
   const res = await fetchImpl(url, {
     redirect: "manual",
     credentials: "omit",
     headers: { accept },
     signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS),
   });
+  if (follow && (res.status === 301 || res.status === 302 || res.status === 308)) {
+    await res.body?.cancel().catch(() => {});
+    let target: URL | null = null;
+    try {
+      target = new URL(res.headers.get("location") ?? "", url);
+    } catch {
+      // Not an address: refused below.
+    }
+    if (target && follow(target)) return get(target.href, accept, types, max, fetchImpl, head);
+    throw new Refused("redirect");
+  }
   if (res.status !== 200) {
     await res.body?.cancel().catch(() => {});
     throw new Refused(res.status >= 500 ? "server_error" : res.status >= 300 && res.status < 400 ? "redirect" : "status", res.status >= 500);
@@ -96,7 +193,7 @@ async function get(url: string, accept: string, types: (type: string) => boolean
     await res.body?.cancel().catch(() => {});
     throw new Refused("content_type");
   }
-  return readCapped(res, max);
+  return readCapped(res, max, head);
 }
 
 /**
@@ -104,19 +201,38 @@ async function get(url: string, accept: string, types: (type: string) => boolean
  * a 4xx answer, a redirect): final. Undefined when the try failed in a way that may pass (a network error, a timeout, a 5xx answer):
  * the caller tries again later. Only the provider's name and the reason are logged.
  */
-export async function fetchProviderCover(embed: Pick<EmbedInfo, "provider" | "canonicalUrl">, fetchImpl: typeof fetch = fetch): Promise<Uint8Array | null | undefined> {
+export async function fetchProviderCover(
+  embed: Pick<EmbedInfo, "provider" | "canonicalUrl">,
+  fetchImpl: typeof fetch = fetch,
+  /** Filled in with the player id of a Bandcamp or Rumble link, when the provider's answer has one. */
+  extras: { playerId?: string } = {},
+): Promise<Uint8Array | null | undefined> {
   try {
-    const json = await get(ENDPOINTS[embed.provider](embed.canonicalUrl), "application/json", (t) => t === "application/json", MAX_OEMBED_BYTES, fetchImpl);
-    let body: unknown;
-    try {
-      body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
-    } catch {
-      throw new Refused("bad_json");
+    let address: string | null;
+    if (PAGE_COVER.has(embed.provider)) {
+      const page = await get(embed.canonicalUrl, "text/html", (t) => t === "text/html", MAX_PAGE_BYTES, fetchImpl, true, embed.provider === "tidal" ? followTidal : undefined);
+      const html = new TextDecoder("utf-8").decode(page);
+      if (embed.provider === "bandcamp") extras.playerId = bandcampPlayerId(html, embed.canonicalUrl) ?? undefined;
+      address = ogImageAddress(html);
+      if (!address) throw new Refused("no_og_image");
+    } else {
+      const json = await get(ENDPOINTS[embed.provider]!(embed.canonicalUrl), "application/json", (t) => t === "application/json", MAX_OEMBED_BYTES, fetchImpl);
+      let body: unknown;
+      try {
+        body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json));
+      } catch {
+        throw new Refused("bad_json");
+      }
+      const parsed = answer.safeParse(body);
+      if (!parsed.success) throw new Refused("bad_json");
+      if (embed.provider === "rumble") extras.playerId = RUMBLE_PLAYER.exec(parsed.data.html ?? "")?.[1];
+      // Streamable sometimes answers without the scheme.
+      address = embed.provider === "streamable" && parsed.data.thumbnail_url.startsWith("//") ? `https:${parsed.data.thumbnail_url}` : parsed.data.thumbnail_url;
     }
-    const parsed = answer.safeParse(body);
-    if (!parsed.success) throw new Refused("bad_json");
-    const thumbnail = acceptedCoverUrl(parsed.data.thumbnail_url, embed.provider);
+    const thumbnail = acceptedCoverUrl(address, embed.provider);
     if (!thumbnail) throw new Refused("thumbnail_host");
+    // Loom's thumbnail is an animated picture of several MiB; the still of the same name is small.
+    if (embed.provider === "loom") thumbnail.pathname = thumbnail.pathname.replace(/\.gif$/, ".jpg");
     return await get(thumbnail.href, "image/*", (t) => IMAGE_TYPES.has(t), MAX_COVER_BYTES, fetchImpl);
   } catch (err) {
     const refused = err instanceof Refused;

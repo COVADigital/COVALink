@@ -109,7 +109,7 @@ test("adds video and music blocks with focus and inline errors; the preview cont
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByTestId("draft-needs-attention").filter({ visible: true })).toContainText("saved, but it can't be published yet");
   await expect(field(page, "-url")).toBeFocused();
-  await expect(blockDetail(page).getByText(/Paste a YouTube or Vimeo link/)).toBeVisible();
+  await expect(blockDetail(page).getByText(/Paste a YouTube, Vimeo, Dailymotion, Streamable, Loom, Twitch, Kick or Rumble link/)).toBeVisible();
   await field(page, "-url").fill(`<iframe src="https://www.youtube.com/embed/${YT_ID}"></iframe>`);
   await expect(blockDetail(page).getByText(/not embed code/)).toBeVisible();
   await field(page, "-url").fill("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC");

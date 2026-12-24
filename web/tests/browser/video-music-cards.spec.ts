@@ -17,7 +17,7 @@ test.describe.configure({ mode: "serial" });
 const OWNER = { name: "Vera Video", email: "cards-owner@example.com", password: "cards-owner-password-1" };
 const HANDLE = "cardspage";
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const PROVIDER = /(?:^|\.)(?:youtube-nocookie\.com|youtube\.com|youtu\.be|vimeo\.com|spotify\.com|spotifycdn\.com|soundcloud\.com|scdn\.co|ytimg\.com|sndcdn\.com)$/;
+const PROVIDER = /(?:^|\.)(?:youtube-nocookie\.com|youtube\.com|youtu\.be|vimeo\.com|spotify\.com|spotifycdn\.com|soundcloud\.com|scdn\.co|ytimg\.com|sndcdn\.com|twitch\.tv|jtvnw\.net|deezer\.com|dzcdn\.net|bandcamp\.com|rumble\.com)$/;
 const SANDBOX = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
 const SHOTS = process.env.COVER_SHOTS_DIR;
 let ip = 0;
@@ -61,6 +61,11 @@ test.beforeAll(async ({ browser, baseURL }) => {
     { id: ID(4), type: "music", version: 2, visible: true, config: { url: "https://soundcloud.com/forss/flickermood", title: "Flickermood" } },
     { id: ID(5), type: "contact", version: 2, visible: true, config: { label: "Get in touch", firstName: "Vera", lastName: "Video", email: "vera@example.com", phone: "+1 555 010 0100", website: "https://vera.example.com" } },
     { id: ID(6), type: "text", version: 1, visible: true, config: { markdown: "Opening line of the story. ".repeat(30) + "See [the docs](https://docs.example.com) for the very last word: ENDOFTEXT.", align: "inherit", title: "About me", card: true } },
+    { id: ID(7), type: "video", version: 2, visible: true, config: { url: "https://www.twitch.tv/shroud", title: "Live from the studio", cover: covers[0] } },
+    { id: ID(9), type: "music", version: 2, visible: true, config: { url: "https://tycho.bandcamp.com/album/dive", title: "Dive", cover: covers[1], coverFor: "https://tycho.bandcamp.com/album/dive", playerId: "3619628392" } },
+    { id: ID(10), type: "video", version: 2, visible: true, config: { url: "https://rumble.com/vefka9-amys-wedding-2-of-3.html", title: "Rumble without its id", cover: covers[0] } },
+    { id: ID(11), type: "video", version: 2, visible: true, config: { url: "https://www.dailymotion.com/video/x8ixzj0", title: "Dailymotion card", cover: covers[0] } },
+    { id: ID(8), type: "music", version: 2, visible: true, config: { url: "https://www.deezer.com/en/album/302127", title: "Deezer album", cover: covers[1] } },
   ];
   await withDb(async (sql) => {
     await sql`update profiles set draft = jsonb_set(draft, '{blocks}', ${sql.json(blocks as never)}) where id = ${id}`;
@@ -170,6 +175,57 @@ for (const [size, viewport] of [["1316", { width: 1316, height: 900 }], ["390", 
     await shot(page, "contact-sheet", size);
   });
 }
+
+test("a Twitch video and a Deezer player render as cards and load nothing from their providers before the press", async ({ page, baseURL }) => {
+  const seen = await stubProviders(page);
+  await page.goto(`/${HANDLE}`, { waitUntil: "networkidle" });
+  const video = page.getByRole("group", { name: "Live from the studio" });
+  const music = page.getByRole("group", { name: "Deezer album" });
+  await video.scrollIntoViewIfNeeded();
+  await expect(video.locator("img.pp-embed-cover")).toHaveAttribute("src", covers[0]);
+  await expect(video.locator(".pp-embed-provider")).toHaveText("Twitch");
+  await music.scrollIntoViewIfNeeded();
+  await expect(music.locator("img.pp-embed-cover")).toHaveAttribute("src", covers[1]);
+  await expect(music.locator(".pp-embed-provider")).toHaveText("Deezer");
+  await expect(page.getByRole("button", { name: "Play video: Live from the studio" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play music: Deezer album" })).toBeVisible();
+  expect(seen).toEqual([]);
+  expect(await page.locator("iframe").count()).toBe(0);
+
+  // Twitch is given the page's own host, which its player requires.
+  await page.getByRole("button", { name: "Play video: Live from the studio" }).click();
+  await expect(video.locator("iframe")).toHaveAttribute("src", `https://player.twitch.tv/?channel=shroud&autoplay=false&parent=${new URL(baseURL!).hostname}`);
+  await expect(video.locator("iframe")).toHaveAttribute("sandbox", SANDBOX);
+  await page.getByRole("button", { name: "Play music: Deezer album" }).click();
+  const sheet = page.getByRole("dialog", { name: "Deezer album" });
+  await expect(sheet.locator("iframe")).toHaveAttribute("src", "https://widget.deezer.com/widget/auto/album/302127");
+  await expect(sheet.getByRole("link", { name: "Open on Deezer" })).toHaveAttribute("href", "https://www.deezer.com/album/302127");
+  await expect.poll(() => seen.length).toBe(2);
+});
+
+test("a Bandcamp card opens its player from the stored id, and a Rumble card without an id is a plain link", async ({ page }) => {
+  const seen = await stubProviders(page);
+  await page.goto(`/${HANDLE}`, { waitUntil: "networkidle" });
+  await page.getByRole("group", { name: "Rumble without its id" }).scrollIntoViewIfNeeded();
+  const rumble = page.getByRole("group", { name: "Rumble without its id" });
+  await expect(rumble.getByRole("button")).toHaveCount(0);
+  await expect(rumble.getByRole("link", { name: /Open on Rumble/ })).toHaveAttribute("href", "https://rumble.com/vefka9-amys-wedding-2-of-3.html");
+  await expect(rumble.getByText("Visitors can load this player")).toHaveCount(0);
+  const dm = page.getByRole("group", { name: "Dailymotion card" });
+  await dm.scrollIntoViewIfNeeded();
+  await expect(dm.locator("img.pp-embed-cover")).toHaveAttribute("src", covers[0]);
+  await expect(dm.getByRole("button")).toHaveCount(0);
+  await expect(dm.getByRole("link", { name: /Open on Dailymotion/ })).toHaveAttribute("href", "https://www.dailymotion.com/video/x8ixzj0");
+  await expect(page.getByRole("button", { name: "Play music: Dive" })).toBeVisible();
+  expect(seen).toEqual([]);
+  expect(await page.locator("iframe").count()).toBe(0);
+
+  await page.getByRole("button", { name: "Play music: Dive" }).click();
+  const sheet = page.getByRole("dialog", { name: "Dive" });
+  await expect(sheet.locator("iframe")).toHaveAttribute("src", /^https:\/\/bandcamp\.com\/EmbeddedPlayer\/album=3619628392\/size=large\//);
+  await expect(sheet.getByRole("link", { name: "Open on Bandcamp" })).toHaveAttribute("href", "https://tycho.bandcamp.com/album/dive");
+  await expect.poll(() => seen.length).toBe(1);
+});
 
 for (const [size, viewport] of [["1316", { width: 1316, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
   test(`a block with no picture draws a neutral card with a working play button, never a broken image (${size} px)`, async ({ page }) => {

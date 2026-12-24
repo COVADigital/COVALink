@@ -184,7 +184,7 @@ export function securityHeaders({ isDev }: { isDev: boolean }): { key: string; v
 
 /**
  * The page headers with the only `frame-src` that allows anything: the
- * four provider players. A CSP belongs to the document, so this works because
+ * provider players listed in `EMBED_FRAME_SOURCES`. A CSP belongs to the document, so this works because
  * public pages are reached only by full-page links; the dashboard keeps
  * `frame-src 'none'` and its preview renders no iframe.
  */
