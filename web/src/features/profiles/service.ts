@@ -7,7 +7,7 @@ import { profiles, users } from "@/db/schema";
 import { getSetting } from "@/features/settings/service";
 import { AppError, isUniqueViolation } from "@/lib/errors";
 import { assessStoredBlocks, resolveBlockList, type ImageMediaLookup } from "@/features/blocks/input";
-import { applyCovers, autoCoverUrls, hasAddressesToLookUp } from "@/features/media/cover-fields";
+import { applyCovers, autoCoverUrls, hasAddressesToLookUp, type FoundCovers } from "@/features/media/cover-fields";
 import { prepareCovers, removeUnusedCovers } from "@/features/media/covers";
 import { AVATAR_PATH, THEME_IMAGE_PATHS, imageBlockAt } from "@/features/media/references";
 import { assertExternalAvatar, assertMediaReferences, lockImageSizes, type ReferenceScope } from "@/features/media/service";
@@ -489,12 +489,12 @@ async function lookUpCovers(ownerId: string, profileId: string, blocks: unknown[
 }
 
 /** The patch with its blocks' server-owned cover fields rewritten from what is stored and what was just looked up. */
-function withCovers<P extends { blocks?: unknown[] }>(patch: P, row: { draft: unknown; published: unknown }, found: Map<string, string | null>): P {
+function withCovers<P extends { blocks?: unknown[] }>(patch: P, row: { draft: unknown; published: unknown }, found: FoundCovers): P {
   return patch.blocks ? { ...patch, blocks: applyCovers(patch.blocks, [row.draft, row.published], found) } : patch;
 }
 
 /** Copies of provider covers the change left unused, and any just fetched that were not kept: deleted unless a page still holds them. */
-async function sweepCovers(ownerId: string, before: unknown[], after: unknown[], found: Map<string, string | null>) {
+async function sweepCovers(ownerId: string, before: unknown[], after: unknown[], found: FoundCovers) {
   const kept = autoCoverUrls(...after);
   const fetched = [...found.values()].filter((v): v is string => v !== null);
   await removeUnusedCovers(ownerId, [...autoCoverUrls(...before), ...fetched].filter((u) => !kept.has(u)));
@@ -526,7 +526,7 @@ async function saveDraftIn(
   profileId: string,
   expectedRevision: number,
   sent: z.infer<typeof saveDraftInput>["patch"],
-  found: Map<string, string | null>,
+  found: FoundCovers,
   written: (before: unknown[], after: unknown[]) => void,
 ) {
   return db.transaction(async (tx) => {
@@ -586,7 +586,7 @@ async function publishIn(
   profileId: string,
   expectedRevision: number,
   sent: z.infer<typeof publishInput>["patch"],
-  found: Map<string, string | null>,
+  found: FoundCovers,
   written: (before: unknown[], after: unknown[]) => void,
 ) {
   return db.transaction(async (tx) => {

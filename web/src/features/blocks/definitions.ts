@@ -382,6 +382,13 @@ const embedCoverFields = {
     .max(2048)
     .transform((v) => (v ? v : undefined))
     .optional(),
+  /** Server-owned like `coverAuto`: the player id Bandcamp and Rumble links need, read from the provider at save time. */
+  playerId: z
+    .string()
+    .max(20)
+    .regex(/^[A-Za-z0-9]*$/)
+    .transform((v) => (v ? v : undefined))
+    .optional(),
 };
 
 /**
@@ -393,7 +400,7 @@ const videoBlock = define({
   type: "video",
   version: 2,
   label: "Video",
-  description: "A YouTube or Vimeo video that loads when a visitor asks for it.",
+  description: "A video from YouTube, Vimeo, Dailymotion, Streamable, Loom, Twitch, Kick or Rumble that loads when a visitor asks for it.",
   category: "media",
   schema: z.object({ url: embedUrl("video"), title: optionalPlainText(100), ...embedCoverFields }).strict(),
   defaults: () => ({ url: "", title: "", cover: "" }),
@@ -405,7 +412,7 @@ const musicBlock = define({
   type: "music",
   version: 2,
   label: "Music",
-  description: "A Spotify or SoundCloud player that loads when a visitor asks for it.",
+  description: "A player from Spotify, SoundCloud, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp or TIDAL that loads when a visitor asks for it.",
   category: "media",
   schema: z.object({ url: embedUrl("music"), title: optionalPlainText(100), ...embedCoverFields }).strict(),
   defaults: () => ({ url: "", title: "", cover: "" }),

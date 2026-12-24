@@ -240,3 +240,105 @@ describe("covers copied when a video or music block is saved", () => {
     expect(last.config.coverFor).toBeUndefined();
   });
 });
+
+describe("covers of the newer providers", () => {
+  const DM = "https://www.dailymotion.com/video/x8ixzj0";
+  const AM = "https://audiomack.com/noodah005/song/hero-6769486";
+
+  function answers(page: (url: string) => Response) {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.startsWith("https://www.dailymotion.com/services/oembed")) return Response.json({ thumbnail_url: "https://s1.dmcdn.net/v/abc/x720" });
+        if (url.startsWith("https://audiomack.com/noodah005/")) return page(url);
+        if (url.startsWith("https://s1.dmcdn.net/")) return new Response(new Uint8Array(jpeg), { status: 200, headers: { "content-type": "image/jpeg" } });
+        if (url.startsWith("https://i.audiomack.com/")) return new Response(new Uint8Array(jpeg), { status: 200, headers: { "content-type": "image/jpeg" } });
+        throw new Error(`unexpected request to ${url}`);
+      }),
+    );
+    return calls;
+  }
+  // Earlier tests leave the gates spied on.
+  beforeEach(() => vi.restoreAllMocks());
+  const html = (body: string) => new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+
+  it("stores a cover from an oEmbed answer of a newer provider", async () => {
+    const calls = answers(() => html(""));
+    const first = await save([V(1, DM)], 0);
+    expect(first.needsAttention).toBeNull();
+    const [block] = await draftBlocks();
+    expect(block.config.coverFor).toBe(DM);
+    expect(block.config.coverAuto).toMatch(/^\/media\/[0-9a-f-]{36}\.webp$/);
+    expect((await assets(alice))[0]).toMatchObject({ original_name: "Dailymotion cover" });
+    expect(calls).toEqual([`https://www.dailymotion.com/services/oembed?format=json&url=${encodeURIComponent(DM)}`, "https://s1.dmcdn.net/v/abc/x720"]);
+  });
+
+  it("stores a cover named by the og:image tag of the provider's own page", async () => {
+    const calls = answers(() => html(`<head><meta property="og:image" content="https://i.audiomack.com/noodah005/fc.webp?width=1200"/></head>`));
+    const first = await save([M(1, AM)], 0);
+    expect(first.needsAttention).toBeNull();
+    const [block] = await draftBlocks();
+    expect(block.config.coverFor).toBe(AM);
+    expect(block.config.coverAuto).toMatch(/^\/media\/[0-9a-f-]{36}\.webp$/);
+    expect((await assets(alice))[0]).toMatchObject({ original_name: "Audiomack cover" });
+    expect(calls).toEqual([AM, "https://i.audiomack.com/noodah005/fc.webp?width=1200"]);
+  });
+
+  it("saves without a cover, and remembers it, when the page names a picture on another host", async () => {
+    const calls = answers(() => html(`<meta property="og:image" content="https://evil.example/a.jpg">`));
+    const first = await save([M(1, AM)], 0);
+    expect(first.needsAttention).toBeNull();
+    const [block] = await draftBlocks();
+    expect(block.config.coverFor).toBe(AM);
+    expect(block.config.coverAuto).toBeUndefined();
+    expect(calls).toEqual([AM]);
+    expect(await assets(alice)).toHaveLength(0);
+  });
+});
+
+describe("the player id of Bandcamp and Rumble links", () => {
+  const BC = "https://tycho.bandcamp.com/album/dive";
+  beforeEach(() => vi.restoreAllMocks());
+
+  function bandcamp(id: number) {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        calls.push(url);
+        if (url === BC) {
+          return new Response(`<meta name="bc-page-properties" content="{&quot;item_type&quot;:&quot;a&quot;,&quot;item_id&quot;:${id}}"><meta property="og:image" content="https://f4.bcbits.com/img/a1_5.jpg">`, { status: 200, headers: { "content-type": "text/html" } });
+        }
+        if (url.startsWith("https://f4.bcbits.com/")) return new Response(new Uint8Array(jpeg), { status: 200, headers: { "content-type": "image/jpeg" } });
+        throw new Error(`unexpected request to ${url}`);
+      }),
+    );
+    return calls;
+  }
+
+  it("is read from the provider at save time, kept without another look-up, and never taken from the browser", async () => {
+    const calls = bandcamp(3619628392);
+    const first = await save([M(1, BC, { playerId: "999" })], 0);
+    expect(first.needsAttention).toBeNull();
+    const [block] = await draftBlocks();
+    expect(block.config).toMatchObject({ coverFor: BC, playerId: "3619628392" });
+    expect(block.config.coverAuto).toMatch(/^\/media\/[0-9a-f-]{36}\.webp$/);
+
+    // The editor sends it back with a different id: replaced by the stored one, and the provider is not asked again.
+    const before = calls.length;
+    await save([M(1, BC, { playerId: "1" })], first.revision);
+    expect(calls).toHaveLength(before);
+    expect((await draftBlocks())[0].config.playerId).toBe("3619628392");
+
+  });
+
+  it("is not kept for a provider that has none, even when the browser sends one", async () => {
+    providers();
+    await save([V(1, YT, { playerId: "123" })], 0);
+    expect((await draftBlocks())[0].config.playerId).toBeUndefined();
+  });
+});

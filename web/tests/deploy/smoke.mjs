@@ -827,7 +827,7 @@ try {
     const markup = html.replace(/<script[\s\S]*?<\/script>/g, "");
     assert(!/\b(?:src|srcset|poster)="[^"]*(?:youtube|vimeo|spotify|soundcloud)/i.test(markup), "provider resource in the markup");
     assert(markup.includes('href="https://www.youtube.com/watch?v=dQw4w9WgXcQ" target="_blank" rel="noopener nofollow ugc"'), "Open link");
-    const frameSrc = "frame-src https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/ https://open.spotify.com/embed/ https://w.soundcloud.com/player/";
+    const frameSrc = "frame-src https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/ https://open.spotify.com/embed/ https://w.soundcloud.com/player/ https://streamable.com/e/ https://www.loom.com/embed/ https://player.twitch.tv/ https://clips.twitch.tv/embed https://widget.deezer.com/widget/ https://player-widget.mixcloud.com/widget/iframe/ https://embed.music.apple.com/ https://embed.podcasts.apple.com/ https://audiomack.com/embed/ https://bandcamp.com/EmbeddedPlayer/ https://embed.tidal.com/ https://player.kick.com/ https://rumble.com/embed/";
     const csp = page.header("content-security-policy");
     assert(csp.length === 1 && csp[0].includes(frameSrc) && page.header("set-cookie").length === 0, "public page headers");
     for (const path of ["/login", "/dashboard", "/admin", "/api/health"]) {

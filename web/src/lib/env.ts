@@ -46,10 +46,13 @@ export const envSchema = z.object({
   // Defaults for the `media.quotaMb` / `media.uploadsPerHour` settings.
   MEDIA_QUOTA_MB: z.coerce.number().int().min(1).max(10240).default(50),
   MEDIA_UPLOADS_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(30),
-  // On by default. "false" or "0" stops the server from asking YouTube, Vimeo, Spotify and SoundCloud for cover pictures when a video or music block is saved.
+  // On by default. "false" or "0" stops the server from asking the video and music providers for cover pictures when a block is saved.
+  // Case and surrounding spaces are ignored; any other value is refused.
   MEDIA_COVER_FETCH: z
-    .enum(["true", "false", "1", "0", ""])
+    .string()
     .optional()
+    .transform((v) => v?.trim().toLowerCase())
+    .pipe(z.enum(["true", "false", "1", "0", ""]).optional())
     .transform((v) => v !== "false" && v !== "0"),
 
   // Default for the `analytics.retentionDays` setting; same bounds.

@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { mediaAssets } from "@/db/schema";
 import { consumeAttempt } from "@/features/account/throttle";
 import { parseEmbed, type EmbedKind } from "@/features/blocks/embeds";
-import { addressesToLookUp, lookedUp } from "./cover-fields";
+import { addressesToLookUp, settled, type FoundCovers } from "./cover-fields";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { ImageRejectedError, processImage } from "./pipeline";
@@ -32,7 +32,7 @@ export const lookupGate = new ConcurrencyGate({ maxActive: 4, maxQueued: 16, que
 /** Addresses looked up in one save. */
 const MAX_PER_SAVE = 4;
 
-type Outcome = string | null | undefined;
+type Outcome = { cover: string | null; playerId?: string } | undefined;
 
 /**
  * Fetches, re-encodes and stores one cover. A string is its `/media/` address; null, the provider had none or the picture
@@ -41,23 +41,25 @@ type Outcome = string | null | undefined;
  */
 async function storeCover(ownerId: string, address: string, kind: EmbedKind): Promise<Outcome> {
   const embed = parseEmbed(address, kind);
-  if (!embed) return null;
+  if (!embed) return { cover: null };
   if (!(await consumeAttempt(`cover-fetch:${ownerId}`, 3600, COVER_FETCHES_PER_HOUR, { refusedExtend: false }))) return undefined;
   let bytes: Uint8Array | null | undefined;
+  const extras: { playerId?: string } = {};
   try {
-    bytes = await lookupGate.run(() => fetchProviderCover(embed));
+    bytes = await lookupGate.run(() => fetchProviderCover(embed, fetch, extras));
   } catch (err) {
     if (err instanceof GateSaturatedError) return undefined;
     throw err;
   }
-  if (!bytes) return bytes;
+  if (bytes === undefined) return undefined;
+  if (!bytes) return { cover: null, playerId: extras.playerId };
   const storage = mediaStorage();
   const temp = await storage.writeTemp(bytes);
   try {
     const image = await withDeadline(decodeGate.run(() => processImage(temp, "background")), 20_000);
-    return (await storeAsset(ownerId, "background", image, `${embed.label} cover`, storage)).asset.url;
+    return { cover: (await storeAsset(ownerId, "background", image, `${embed.label} cover`, storage)).asset.url, playerId: extras.playerId };
   } catch (err) {
-    if (err instanceof ImageRejectedError) return null;
+    if (err instanceof ImageRejectedError) return { cover: null, playerId: extras.playerId };
     if (!(err instanceof GateSaturatedError || err instanceof DeadlineError)) logger.warn({ provider: embed.provider, errCode: (err as { code?: string })?.code }, "Cover could not be stored");
     return undefined;
   } finally {
@@ -69,15 +71,18 @@ async function storeCover(ownerId: string, address: string, kind: EmbedKind): Pr
  * Looks up every address in `blocks` that no stored block has been looked up
  * for. Slow (network), so call it before opening a transaction. Never throws.
  */
-export async function prepareCovers(ownerId: string, stored: unknown[], blocks: unknown): Promise<Map<string, string | null>> {
-  const found = new Map<string, string | null>();
+export async function prepareCovers(ownerId: string, stored: unknown[], blocks: unknown): Promise<FoundCovers> {
+  const found: FoundCovers = new Map<string, string | null>();
   if (!env().MEDIA_COVER_FETCH) return found;
   try {
     // Together, so a save waits for the slowest provider, not for each in turn.
-    const wanted = addressesToLookUp(blocks, lookedUp(stored)).slice(0, MAX_PER_SAVE);
+    const wanted = addressesToLookUp(blocks, settled(stored)).slice(0, MAX_PER_SAVE);
     const outcomes = await Promise.all(wanted.map(({ address, kind }) => storeCover(ownerId, address, kind)));
     wanted.forEach(({ address }, i) => {
-      if (outcomes[i] !== undefined) found.set(address, outcomes[i]);
+      const outcome = outcomes[i];
+      if (!outcome) return;
+      found.set(address, outcome.cover);
+      if (outcome.playerId) (found.players ??= new Map()).set(address, outcome.playerId);
     });
   } catch (err) {
     logger.warn({ errCode: (err as { code?: string })?.code }, "Cover look-up failed");

@@ -9,7 +9,7 @@ import {
 } from "@/features/blocks/definitions";
 import { clickPath, SHARED_LINK, socialClickPath, SOURCE_PARAM } from "@/features/analytics/paths";
 import { mailtoHref, telHref } from "@/features/blocks/contact-points";
-import { embedFrameAttributes, parseEmbed, type EmbedInfo } from "@/features/blocks/embeds";
+import { parseEmbed, withPlayerId, type EmbedInfo } from "@/features/blocks/embeds";
 import { getSocialPlatform, socialDestination, socialLinkName } from "@/features/blocks/social-platforms";
 import { socialInk, type SocialLook } from "@/features/themes/social";
 import { vcardDataUrl, vcardFileNames, vcardPath } from "@/features/blocks/vcard";
@@ -361,14 +361,16 @@ const ImageRenderer = ({ block, config, ctx }: BlockRendererProps<"image">) => {
  * The provider link sits outside the player: it works without JavaScript, isn't
  * counted, and stays as the way out when a player fails.
  */
-function Embed({ embed, title, cover, ctx, blockId }: { embed: EmbedInfo | null; title?: string; cover?: string; ctx: RenderContext; blockId: string }) {
-  if (!embed) return null;
+function Embed({ embed: parsed, playerId, title, cover, ctx, blockId }: { embed: EmbedInfo | null; playerId?: string; title?: string; cover?: string; ctx: RenderContext; blockId: string }) {
+  if (!parsed) return null;
+  // Bandcamp and Rumble need an id the server read from the provider; without it the card is a plain link to the provider.
+  const embed = withPlayerId(parsed, playerId);
   const name = title ?? embed.defaultTitle;
   const image = isMediaUrl(cover) ? cover : undefined;
   return (
     <WithShare blockId={blockId} name={name} image={image} ctx={ctx}>
       <EmbedPlayer
-        frame={embedFrameAttributes(embed)}
+        embed={embed}
         box={embed.box}
         kind={embed.kind}
         label={embed.label}
@@ -376,7 +378,8 @@ function Embed({ embed, title, cover, ctx, blockId }: { embed: EmbedInfo | null;
         openUrl={embed.canonicalUrl}
         cover={image}
         mode={ctx.mode}
-        loadable={ctx.mode === "public"}
+        loadable={ctx.mode === "public" && Boolean(embed.frameSrc)}
+        linkOnly={!embed.frameSrc}
         press={pressOf(ctx, blockId)}
         share={sharedPlace(ctx, blockId, name)}
       />
@@ -384,8 +387,8 @@ function Embed({ embed, title, cover, ctx, blockId }: { embed: EmbedInfo | null;
   );
 }
 
-const VideoRenderer = ({ block, config, ctx }: BlockRendererProps<"video">) => <Embed embed={parseEmbed(config.url, "video")} title={config.title} cover={config.cover ?? config.coverAuto} ctx={ctx} blockId={block.id} />;
-const MusicRenderer = ({ block, config, ctx }: BlockRendererProps<"music">) => <Embed embed={parseEmbed(config.url, "music")} title={config.title} cover={config.cover ?? config.coverAuto} ctx={ctx} blockId={block.id} />;
+const VideoRenderer = ({ block, config, ctx }: BlockRendererProps<"video">) => <Embed embed={parseEmbed(config.url, "video")} playerId={config.playerId} title={config.title} cover={config.cover ?? config.coverAuto} ctx={ctx} blockId={block.id} />;
+const MusicRenderer = ({ block, config, ctx }: BlockRendererProps<"music">) => <Embed embed={parseEmbed(config.url, "music")} playerId={config.playerId} title={config.title} cover={config.cover ?? config.coverAuto} ctx={ctx} blockId={block.id} />;
 
 /** Fixed sizes only (`data-size` → globals.css); never focusable or announced. */
 const SpacerRenderer = ({ config }: BlockRendererProps<"spacer">) => <div className="pp-spacer" data-size={config.size} aria-hidden="true" />;

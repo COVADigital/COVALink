@@ -173,3 +173,32 @@ describe("build-phase environment placeholders", () => {
     expect(await freshEnv()).toThrow(/Invalid environment configuration/);
   });
 });
+
+describe("MEDIA_COVER_FETCH", () => {
+  const BASE = { APP_URL: "https://links.example.com", DATABASE_URL: "postgresql://u:p@db/app", BETTER_AUTH_SECRET: "s".repeat(40) };
+  const parse = async (value: string | undefined) => {
+    const { envSchema } = await import("@/lib/env");
+    return envSchema.safeParse(value === undefined ? BASE : { ...BASE, MEDIA_COVER_FETCH: value });
+  };
+
+  it.each([
+    [undefined, true],
+    ["", true],
+    ["true", true],
+    ["TRUE", true],
+    ["1", true],
+    ["false", false],
+    ["FALSE", false],
+    [" False ", false],
+    ["0", false],
+  ])("reads %j as %s", async (value, expected) => {
+    const result = await parse(value);
+    expect(result.success && result.data.MEDIA_COVER_FETCH).toBe(expected);
+  });
+
+  it("still refuses an unknown value, naming the setting", async () => {
+    const result = await parse("no");
+    expect(result.success).toBe(false);
+    expect(!result.success && result.error.issues.some((i) => i.path[0] === "MEDIA_COVER_FETCH")).toBe(true);
+  });
+});

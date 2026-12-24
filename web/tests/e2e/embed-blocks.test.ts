@@ -85,7 +85,7 @@ describe("public page", () => {
     const { res } = await get("/embeds");
     expect(csps(res)).toBe(PROFILE_CSP);
     expect(PROFILE_CSP).toContain(
-      "frame-src https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/ https://open.spotify.com/embed/ https://w.soundcloud.com/player/",
+      "frame-src https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/ https://open.spotify.com/embed/ https://w.soundcloud.com/player/ https://streamable.com/e/ https://www.loom.com/embed/ https://player.twitch.tv/ https://clips.twitch.tv/embed https://widget.deezer.com/widget/ https://player-widget.mixcloud.com/widget/iframe/ https://embed.music.apple.com/ https://embed.podcasts.apple.com/ https://audiomack.com/embed/ https://bandcamp.com/EmbeddedPlayer/ https://embed.tidal.com/ https://player.kick.com/ https://rumble.com/embed/",
     );
     expect(res.headers.get("permissions-policy")).toBe("camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()");
     expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");

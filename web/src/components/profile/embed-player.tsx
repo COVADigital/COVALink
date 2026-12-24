@@ -2,7 +2,7 @@
 
 import { Music, Play, Video } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { EmbedInfo, embedFrameAttributes } from "@/features/blocks/embeds";
+import { embedFrameAttributes, type EmbedInfo } from "@/features/blocks/embeds";
 import type { Shared } from "./page-share";
 import { Picture } from "./picture";
 import { sendPress, type Press } from "./press";
@@ -11,7 +11,7 @@ import { Sheet } from "./sheet";
 const noopSubscribe = () => () => {};
 
 export interface EmbedPlayerProps {
-  frame: ReturnType<typeof embedFrameAttributes>;
+  embed: EmbedInfo;
   box: EmbedInfo["box"];
   kind: EmbedInfo["kind"];
   label: string;
@@ -24,6 +24,8 @@ export interface EmbedPlayerProps {
   mode: "public" | "preview";
   /** False in the editor preview, which never contacts a provider. */
   loadable: boolean;
+  /** No player can be built (its id is missing): the whole card is a link to the provider. */
+  linkOnly?: boolean;
   /** Public page only: counts the press that loads the player (the only press inside this box that is counted). */
   press?: Press;
   share?: Shared;
@@ -33,14 +35,15 @@ export interface EmbedPlayerProps {
  * The player's frame. Its box keeps the player's size, so nothing shifts when it
  * replaces the card. Nothing is drawn over it.
  */
-function Frame({ frame, box, name, groupName, focus }: Pick<EmbedPlayerProps, "frame" | "box" | "name"> & { groupName: string; focus?: boolean }) {
+function Frame({ embed, box, name, groupName, focus }: Pick<EmbedPlayerProps, "embed" | "box" | "name"> & { groupName: string; focus?: boolean }) {
   const iframe = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     if (focus) iframe.current?.focus();
   }, [focus]);
   return (
     <div className="pp-embed-box" role="group" aria-label={groupName} data-box={box} style={box === "16:9" ? undefined : { minHeight: box }}>
-      <iframe ref={iframe} className="pp-embed-frame" title={name} {...frame} />
+      {/* Rendered only after the press, so the page's own host is known here; Twitch needs it as `parent`. */}
+      <iframe ref={iframe} className="pp-embed-frame" title={name} {...embedFrameAttributes(embed, window.location.hostname)} />
     </div>
   );
 }
@@ -54,7 +57,7 @@ function Frame({ frame, box, name, groupName, focus }: Pick<EmbedPlayerProps, "f
  * JavaScript) the whole card is a link to the provider. The loaded state lasts for
  * this page view and is stored nowhere.
  */
-export function EmbedPlayer({ frame, box, kind, label, name, openUrl, cover, mode, loadable, press, share }: EmbedPlayerProps) {
+export function EmbedPlayer({ embed, box, kind, label, name, openUrl, cover, mode, loadable, linkOnly, press, share }: EmbedPlayerProps) {
   const [loaded, setLoaded] = useState(false);
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const play = () => {
@@ -62,7 +65,7 @@ export function EmbedPlayer({ frame, box, kind, label, name, openUrl, cover, mod
     setLoaded(true);
   };
   const open = (
-    <a className="pp-embed-open" href={openUrl} target="_blank" rel="noopener nofollow ugc" aria-label={`Open on ${label}: ${name}`} data-overlay={loadable && !hydrated ? "" : undefined}>
+    <a className="pp-embed-open" href={openUrl} target="_blank" rel="noopener nofollow ugc" aria-label={`Open on ${label}: ${name}`} data-overlay={linkOnly || (loadable && !hydrated) ? "" : undefined}>
       Open on {label}
     </a>
   );
@@ -70,7 +73,7 @@ export function EmbedPlayer({ frame, box, kind, label, name, openUrl, cover, mod
   if (kind === "video" && loaded) {
     return (
       <div className="pp-embed" data-kind={kind} data-loaded="">
-        <Frame frame={frame} box={box} name={name} groupName={name} focus />
+        <Frame embed={embed} box={box} name={name} groupName={name} focus />
         {open}
       </div>
     );
@@ -94,7 +97,7 @@ export function EmbedPlayer({ frame, box, kind, label, name, openUrl, cover, mod
         <span className="pp-embed-caption">
           <span className="pp-embed-title">{name}</span>
           <span className="pp-embed-provider">{label}</span>
-          {!loadable && <span className="pp-embed-note">Visitors can load this player on your public page</span>}
+          {!loadable && !linkOnly && <span className="pp-embed-note">Visitors can load this player on your public page</span>}
         </span>
         {open}
       </div>
@@ -109,7 +112,7 @@ export function EmbedPlayer({ frame, box, kind, label, name, openUrl, cover, mod
             </a>
           }
         >
-          <Frame frame={frame} box={box} name={name} groupName={`${name} player`} />
+          <Frame embed={embed} box={box} name={name} groupName={`${name} player`} />
         </Sheet>
       )}
     </div>
