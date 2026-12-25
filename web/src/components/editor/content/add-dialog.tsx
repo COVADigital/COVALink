@@ -38,7 +38,8 @@ function pasted(text: string): (AddChoice & { label: string })[] {
 }
 
 /** Everything that can be added. The search box also takes an address, which becomes a link in one step. */
-export function AddDialog({ media, onClose, onAdd }: { media: BlockEditorProps["media"]; onClose: () => void; onAdd: (choice: AddChoice) => void }) {
+export function AddDialog({ media, only, onClose, onAdd }: { media: BlockEditorProps["media"]; only?: readonly EditableBlockType[]; onClose: () => void; onAdd: (choice: AddChoice) => void }) {
+  /** With `only` (a collection's +) there are no groups: just those kinds, and the address box. */
   // Choosing Music Pre-save opens its own step first.
   const [presave, setPresave] = useState(false);
   const added = useRef(false);
@@ -46,12 +47,12 @@ export function AddDialog({ media, onClose, onAdd }: { media: BlockEditorProps["
   const [group, setGroup] = useState("suggested");
   const { subscribeEnabled, messagesAllowed } = useContext(AudienceContext);
   const query = text.trim().toLowerCase();
-  const found = pasted(text.trim());
+  const found = pasted(text.trim()).filter((f) => !only || only.includes(f.type));
   const types = (
     query
       ? EDITABLE_BLOCK_TYPES.filter((t) => `${BLOCK_DEFINITIONS[t].label} ${BLOCK_DEFINITIONS[t].description}`.toLowerCase().includes(query))
-      : (GROUPS.find((g) => g.id === group)?.types ?? [])
-  ).filter((t) => (t !== "subscribe" || subscribeEnabled) && (t !== "message" || messagesAllowed));
+      : (only ?? GROUPS.find((g) => g.id === group)?.types ?? [])
+  ).filter((t) => (!only || only.includes(t)) && (t !== "subscribe" || subscribeEnabled) && (t !== "message" || messagesAllowed));
   const choose = ({ type, values }: AddChoice) => {
     if (type === "presave" && !values) return setPresave(true);
     added.current = true;
@@ -92,8 +93,8 @@ export function AddDialog({ media, onClose, onAdd }: { media: BlockEditorProps["
             className="h-12 w-full rounded-full bg-cl-inset pr-4 pl-12 text-base outline-none placeholder:text-cl-ink-2 focus-visible:ring-2 focus-visible:ring-cl-accent"
           />
         </div>
-        <div className="mt-4 grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 ed-md:mt-9 ed-md:h-115 ed-md:grid-cols-[13.8rem_minmax(0,1fr)] ed-md:grid-rows-1 ed-md:gap-5">
-          <div role="group" aria-label="Kinds of block" className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] ed-md:flex-col ed-md:gap-0.5 ed-md:overflow-visible">
+        <div className={`mt-4 grid min-h-0 gap-4 ed-md:mt-9 ed-md:h-115 ed-md:gap-5 ${only ? "grid-rows-[minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)] ed-md:grid-cols-[13.8rem_minmax(0,1fr)] ed-md:grid-rows-1"}`}>
+          <div hidden={Boolean(only)} role="group" aria-label="Kinds of block" className={only ? "hidden" : "flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] ed-md:flex-col ed-md:gap-0.5 ed-md:overflow-visible"}>
             {GROUPS.map(({ id, label, Icon }) => (
               <button
                 key={id}
@@ -120,7 +121,7 @@ export function AddDialog({ media, onClose, onAdd }: { media: BlockEditorProps["
                 ))}
               </ul>
             )}
-            {!query && group === "suggested" && (
+            {!query && !only && group === "suggested" && (
               <div className="mb-4 grid grid-cols-2 gap-2 ed-md:grid-cols-4">
                 {TILES.map((t) => {
                   const Icon = TYPE_ICONS[t];
@@ -138,7 +139,7 @@ export function AddDialog({ media, onClose, onAdd }: { media: BlockEditorProps["
                 })}
               </div>
             )}
-            {!query && <h3 className="px-3.5 pb-1 text-sm text-cl-ink-2">{GROUPS.find((g) => g.id === group)?.label}</h3>}
+            {!query && !only && <h3 className="px-3.5 pb-1 text-sm text-cl-ink-2">{GROUPS.find((g) => g.id === group)?.label}</h3>}
             <ul className="grid">
               {types.map((t) => (
                 <li key={t}>

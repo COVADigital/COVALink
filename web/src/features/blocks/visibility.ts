@@ -12,8 +12,9 @@ import { RULE_PLATFORMS, ruleValues, type LinkRule } from "./link-options";
  */
 export function isPublicNow(block: Block, blocks: readonly Block[], now: number): boolean {
   if (!block.visible || block.archived || !isRenderableBlockType(block.type)) return false;
-  if (block.type !== "link" && block.type !== "presave") return true;
-  const { showAt, hideAt, collection } = block.config;
+  if (block.type !== "link" && block.type !== "presave" && block.type !== "music") return true;
+  // A song has no schedule of its own, only its collection's.
+  const { showAt, hideAt, collection }: { showAt?: string; hideAt?: string; collection?: string } = block.config;
   if (showAt && now < Date.parse(showAt)) return false;
   if (hideAt && now >= Date.parse(hideAt)) return false;
   const parent = collection ? blocks.find((b) => b.id === collection && b.type === "collection") : undefined;

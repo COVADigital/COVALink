@@ -119,9 +119,8 @@ test("adds video and music blocks with focus and inline errors; the preview cont
   await field(page, "-title").fill("My video");
   await expect(blockDetail(page).getByRole("heading", { name: "My video" })).toBeVisible();
 
-  // The preview renders the same box, without a play button, with the note, and makes no provider contact.
+  // The preview renders the same box, without a play button, and makes no provider contact.
   const box = preview(page).getByRole("group", { name: "My video" });
-  await expect(box).toContainText("Visitors can load this player on your public page");
   await expect(box.getByRole("button")).toHaveCount(0);
   await expect(preview(page).locator("iframe")).toHaveCount(0);
   await expect(preview(page).getByRole("link", { name: "Open on YouTube: My video" })).toHaveAttribute("href", `https://www.youtube.com/watch?v=${YT_ID}`);
@@ -245,7 +244,9 @@ test("the player replaces the placeholder with no layout shift", async ({ browse
     await expect(page.getByRole("dialog", { name }).locator("iframe")).toHaveCount(1);
     await page.keyboard.press("Escape");
   }
-  expect(await boxes()).toEqual(before);
+  // A song card lifts under the pointer, which is still over one; that moves nothing around it.
+  await page.mouse.move(0, 0);
+  await expect.poll(boxes).toEqual(before);
   expect(await after.boundingBox()).toEqual(bottomBefore);
   // Pointer presses count as recent input, so read every entry, not only the unexpected ones.
   expect(await page.evaluate(() => (window as unknown as { __shifts: number }).__shifts)).toBeLessThan(0.001);

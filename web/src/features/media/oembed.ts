@@ -30,7 +30,6 @@ const ENDPOINTS: Partial<Record<EmbedProvider, (address: string) => string>> = {
   dailymotion: (a) => `https://www.dailymotion.com/services/oembed?format=json&url=${encodeURIComponent(a)}`,
   streamable: (a) => `https://api.streamable.com/oembed.json?url=${encodeURIComponent(a)}`,
   loom: (a) => `https://www.loom.com/v1/oembed?url=${encodeURIComponent(a)}`,
-  deezer: (a) => `https://api.deezer.com/oembed?url=${encodeURIComponent(a)}`,
   mixcloud: (a) => `https://app.mixcloud.com/oembed/?format=json&url=${encodeURIComponent(a)}`,
   rumble: (a) => `https://rumble.com/api/Media/oembed.json?url=${encodeURIComponent(a)}`,
 };
@@ -45,7 +44,8 @@ export const COVER_HOSTS: Record<EmbedProvider, readonly string[]> = {
   streamable: ["cdn-cf-west.streamable.com"],
   loom: ["cdn.loom.com"],
   twitch: ["static-cdn.jtvnw.net"],
-  deezer: ["cdn-images.dzcdn.net"],
+  // None: Deezer's terms bar keeping copies.
+  deezer: [],
   mixcloud: ["thumbnailer.mixcloud.com"],
   applemusic: ["is1-ssl.mzstatic.com"],
   applepodcasts: ["is1-ssl.mzstatic.com"],
@@ -211,6 +211,7 @@ export async function fetchProviderCover(
   /** Filled in with the player id of a Bandcamp or Rumble link, when the provider's answer has one. `idOnly` stops (null) once that is read, without downloading the cover. */
   extras: { playerId?: string; idOnly?: boolean } = {},
 ): Promise<Uint8Array | null | undefined> {
+  if (embed.provider === "deezer") return null;
   try {
     let address: string | null;
     if (PAGE_COVER.has(embed.provider)) {

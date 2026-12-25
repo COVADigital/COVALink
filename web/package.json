@@ -21,6 +21,7 @@
     "db:test:prepare": "node --env-file-if-exists=.env scripts/test-db.mjs TEST_DATABASE_URL",
     "db:e2e:prepare": "node --env-file-if-exists=.env scripts/test-db.mjs E2E_DATABASE_URL",
     "media:gc": "node --env-file-if-exists=.env scripts/media-gc.mjs",
+    "media:deezer-covers": "node --env-file-if-exists=.env scripts/deezer-covers.mjs",
     "analytics:purge": "node --env-file-if-exists=.env scripts/analytics-purge.mjs"
   },
   "dependencies": {

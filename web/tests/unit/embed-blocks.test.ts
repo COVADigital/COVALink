@@ -227,7 +227,7 @@ describe("block contract v2 and legacy reads", () => {
     expect(BLOCK_INPUT_SCHEMAS.music.parse({ url: MUSIC_SP, title: "" })).toEqual({ url: MUSIC_SP, title: undefined });
     for (const type of ["video", "music"] as const) {
       const url = type === "video" ? VIDEO_YT : MUSIC_SP;
-      expect(BLOCK_DEFINITIONS[type].version).toBe(2);
+      expect(BLOCK_DEFINITIONS[type].version).toBe(3);
       expect(BLOCK_INPUT_SCHEMAS[type].safeParse({ url, version: 2 }).success, "client version").toBe(false);
       expect(BLOCK_INPUT_SCHEMAS[type].safeParse({ url, html: "<b>" }).success, "unknown key").toBe(false);
       expect(BLOCK_INPUT_SCHEMAS[type].safeParse({ url, title: "a".repeat(101) }).success, "long title").toBe(false);
@@ -237,9 +237,9 @@ describe("block contract v2 and legacy reads", () => {
 
   it("reads a valid v1 block as v2, with no loss and a canonical URL", () => {
     const video = parseBlock(stored("video", 1, { url: `https://youtu.be/${YT}`, title: " Spaced " }));
-    expect(video).toMatchObject({ success: true, block: { version: 2, config: { url: VIDEO_YT, title: "Spaced" } } });
+    expect(video).toMatchObject({ success: true, block: { version: 3, config: { url: VIDEO_YT, title: "Spaced" } } });
     const music = parseBlock(stored("music", 1, { url: MUSIC_SP }));
-    expect(music).toMatchObject({ success: true, block: { version: 2, config: { url: MUSIC_SP } } });
+    expect(music).toMatchObject({ success: true, block: { version: 3, config: { url: MUSIC_SP } } });
     expect(assessStoredBlocks([stored("video", 1, { url: VIDEO_YT })], [])).toMatchObject({ unreadable: 0, lossy: 0, protectedCount: 0 });
   });
 
@@ -259,7 +259,7 @@ describe("block contract v2 and legacy reads", () => {
 
   it("protects a readable block with an extra envelope key, and a newer version", () => {
     expect(assessStoredBlocks([stored("video", 2, { url: VIDEO_YT }, { pinned: true })], [])).toMatchObject({ lossy: 1, protectedCount: 1 });
-    expect(assessStoredBlocks([stored("video", 3, { url: VIDEO_YT })], [])).toMatchObject({ unreadable: 1, protectedCount: 1 });
+    expect(assessStoredBlocks([stored("video", 4, { url: VIDEO_YT })], [])).toMatchObject({ unreadable: 1, protectedCount: 1 });
   });
 
   it("stamps version 2 and the canonical URL through the client list", () => {
@@ -294,7 +294,7 @@ describe("shared renderer", () => {
     expect(html).toContain(
       `<a class="pp-embed-open" href="${VIDEO_YT}" target="_blank" rel="noopener nofollow ugc" aria-label="Open on YouTube: My video" data-overlay="">Open on YouTube</a>`,
     );
-    expect(html).toContain('<span class="pp-embed-provider">YouTube</span>');
+    expect(html).toContain('<span class="pp-embed-provider sr-only">YouTube</span>');
     // The long privacy sentence is gone from the card; the documentation explains it.
     expect(html).not.toContain("Loads from");
     expect(html).not.toContain("collect data about you");
@@ -323,14 +323,15 @@ describe("shared renderer", () => {
     expect(render([block("video", { url: VIDEO_YT, coverAuto: "https://i.ytimg.com/vi/x/hq.jpg" })])).not.toContain("ytimg");
   });
 
-  it("shows no inert Load control before hydration, and the note in the preview", () => {
+  it("shows no inert Load control before hydration, and no note in the preview", () => {
     const pub = render([block("video", { url: VIDEO_YT })]);
     expect(pub).not.toContain("<button");
     expect(pub).not.toContain("Visitors can load");
     const preview = render([block("video", { url: VIDEO_YT })], "preview");
     // The page's footer row has its own buttons; the blocks have none.
     expect(preview.slice(0, preview.indexOf('<nav class="pp-footer-links"'))).not.toContain("<button");
-    expect(preview).toContain("Visitors can load this player on your public page");
+    expect(preview).not.toContain("Visitors can load");
+    expect(preview).not.toContain("<button");
     expect(preview).toContain(`href="${VIDEO_YT}"`);
   });
 
@@ -377,7 +378,8 @@ describe("editor state", () => {
   it("creates empty, focusable, incomplete blocks that the preview shows as placeholders", () => {
     for (const type of ["video", "music"] as const) {
       const item = createItem(type);
-      expect(item.values).toEqual({ url: "", title: "", cover: "" });
+      // A new song also has its own choices, and starts compact.
+      expect(item.values).toEqual({ url: "", title: "", cover: "", ...(type === "music" ? { line: "", isNew: "false", layout: "compact", collection: "" } : {}) });
       expect(validateItem(item)).toMatchObject({ ok: false, fields: { url: [expect.any(String)] } });
       expect(toViewBlocks([item])).toEqual([{ id: item.id, type, visible: true, incomplete: true }]);
     }
@@ -393,7 +395,8 @@ describe("editor state", () => {
 
   it("loads a stored block with its canonical URL", () => {
     const [item] = toEditorItems([{ id: ID(1), type: "music", version: 2, visible: true, config: { url: MUSIC_SP } } as Block]);
-    expect(item.values).toEqual({ url: MUSIC_SP, title: "", cover: "" });
+    expect(item.values).toMatchObject({ url: MUSIC_SP, title: "", cover: "" });
+    expect(item.values.layout ?? "").toBe("");
     expect(validateItem(item)).toMatchObject({ ok: true });
   });
 });

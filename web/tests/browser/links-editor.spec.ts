@@ -143,6 +143,7 @@ test("adds links by pasting an address, and a collection with a link in it", asy
   await page.getByRole("menuitem", { name: "Edit title" }).click();
   await expect(page.getByLabel("Title of collection “Workshops”")).toBeFocused();
   await collection(page).getByRole("button", { name: "Add to “Workshops”" }).click();
+  await page.getByRole("dialog", { name: "Add", exact: true }).locator('[data-add="link"]').click();
   await blockDetail(page).getByLabel("Title", { exact: true }).fill("Glazing");
   await blockDetail(page).getByLabel("Web address").fill("example.com/glazing");
   await showBlocks(page);
@@ -187,7 +188,7 @@ test("links go into and out of a collection by dragging, from the menu and sever
   for (const name of ["Shop", "Blog"]) await row(page, name).getByRole("checkbox").click();
   const bulk = page.getByRole("group", { name: "Actions for the selected blocks" });
   await expect(bulk.getByRole("status")).toHaveText("2 selected");
-  await bulk.getByLabel("Move the selected links").selectOption({ label: "Workshops" });
+  await bulk.getByLabel("Move the selected items").selectOption({ label: "Workshops" });
   await expect.poll(() => inside(page)).toEqual(["Glazing", "Shop", "Blog"]);
   await expect(page.getByRole("button", { name: "Select several blocks" })).toBeFocused();
 

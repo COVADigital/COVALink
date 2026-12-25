@@ -101,7 +101,7 @@ export function PreSaveDetails({ item, list, errors, media }: { item: EditableIt
         </span>
         <ChevronRight className="size-4 shrink-0 text-cl-ink-2" aria-hidden="true" />
       </button>
-      <LayoutChoice item={item} list={list} title="Display" note="How you display your content">
+      <LayoutChoice item={item} onChange={(v) => list.update(item.id, "layout", v)} title="Display" note="How you display your content">
         {inCards && inCards !== "list" ? "Its collection decides how this block looks." : values.layout === "featured" && !values.thumbnail ? "Add an album cover for the featured layout to show." : null}
       </LayoutChoice>
     </>

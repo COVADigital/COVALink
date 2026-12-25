@@ -13,3 +13,10 @@ this source snapshot, and the font licenses are in the web/public/licenses/fonts
 directory. Complete notices for a published container image, including the
 copyright notices of the libraries built into its components, are completed,
 together with the corresponding source bundles, before any image is published.
+
+The Amazon Music icon in web/src/components/profile/service-logo-extra.ts is by
+selfh.st/icons
+(https://github.com/selfhst/icons/tree/26838a2680bca61c90ee274ec399115c1bb33edb),
+used under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Only the
+path data, with its fills and viewBox, was kept. The mark belongs to its owner
+and is shown only to name the owner's service.

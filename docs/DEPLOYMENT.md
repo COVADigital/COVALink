@@ -319,6 +319,8 @@ Both run `node scripts/healthcheck.mjs [ready]`, which requests `127.0.0.1:3000`
    - On failure, the migrator prints one bounded line (an error code and a scrubbed message), never the connection string or password.
 4. Check that `app` is healthy, that `/api/ready` returns 200 through the domain, that the image label shows the new SHA, and that the logs show no errors.
 
+When upgrading from a release that copied Deezer covers, also run the clean-up in [section 16](#16-removing-stored-deezer-cover-copies) once.
+
 **If the new image's migration fails:**
 - **The database is unchanged,** because the migration transaction rolls back.
 - **A plain `docker compose up -d` leaves the site down:** Compose has already removed the old `app` container and created the new one, which it doesn't start.
@@ -483,3 +485,19 @@ When a profile owner presses **Fill from profile** in a media kit, the `app` con
 - Each account can do this up to 20 times an hour, and the whole site up to 200 times. Only the follower count is used; the page isn't stored.
 - Platforms often answer servers with a login page. Then the owner is asked to type the number in.
 - To stop these requests, turn off **Read public profiles for media kits** in the administration settings.
+
+## 16. Removing stored Deezer cover copies
+
+Earlier releases kept a copy of the cover of each Deezer music block. Deezer's terms don't allow that, so this release fetches none and shows none of the stored ones. A copy is also deleted when its block is saved and published again. To remove the rest, run this once after upgrading, after a backup:
+
+```sh
+docker compose -p covalink -f compose.prod.yaml --env-file <env file> exec -T app node scripts/deezer-covers.mjs --dry-run
+docker compose -p covalink -f compose.prod.yaml --env-file <env file> exec -T app node scripts/deezer-covers.mjs
+```
+
+On Coolify, run `node scripts/deezer-covers.mjs` in the `app` container's terminal. From a checkout, it is `npm run media:deezer-covers` in `web/`.
+
+- It removes the stored copy from Deezer blocks in drafts and published pages, then deletes each stored "Deezer cover" image that no page refers to any more.
+- A picture the owner uploaded or chose as a cover is left alone, including a stored copy they chose themselves.
+- An uploaded picture named exactly "Deezer cover", with no extension, that no page uses is also deleted.
+- It prints two counts, exits 0 on success, and is safe to run again. Run it again after restoring a backup taken before the clean-up.

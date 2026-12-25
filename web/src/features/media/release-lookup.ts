@@ -16,11 +16,27 @@ import { decodeGate } from "./upload";
 /**
  * The autofill of a Music Pre-save block: what a provider knows about a release ID, asked only when the owner
  * asks. Nothing is stored by looking up; the cover enters the owner's library only through `storeReleaseCover`.
+ * "Look up" then "Use these details" asks the provider once and counts once: the cover is held in memory for
+ * that one use. Every call to the provider is counted.
  * The preview picture is a small copy inside the answer, so the owner's browser never contacts the provider.
  */
 export const RELEASE_LOOKUPS_PER_HOUR = 30;
 const PREVIEW_SIZE = 192;
 const BUSY = "Lookups are busy right now. Try again in a moment.";
+
+/**
+ * Each owner's last looked-up cover, waiting to be used. In memory only, so after a restart or on another
+ * instance using it asks the provider again, counted as usual.
+ */
+const held = new Map<string, { releaseId: string; image: ProcessedImage; until: number }>();
+const HOLD_MS = 10 * 60_000;
+const MAX_HELD = 50;
+
+function hold(ownerId: string, releaseId: string, image: ProcessedImage) {
+  held.delete(ownerId);
+  for (const [owner, entry] of held) if (entry.until < Date.now() || held.size >= MAX_HELD) held.delete(owner);
+  held.set(ownerId, { releaseId, image, until: Date.now() + HOLD_MS });
+}
 
 async function ask(ownerId: string, source: { spotify: string } | { upc: string }): Promise<Release | null> {
   if (!(await consumeAttempt(`release-lookup:${ownerId}`, 3600, RELEASE_LOOKUPS_PER_HOUR, { refusedExtend: false }))) {
@@ -61,6 +77,7 @@ export async function lookUpRelease(ownerId: string, input: string): Promise<Rel
   const release = await ask(ownerId, parsed.kind === "spotify" ? { spotify: spotifyAddress(parsed.id) } : { upc: parsed.id });
   if (!release) return manual(MANUAL_NOTE);
   const image = release.cover ? await decode(release.cover) : null;
+  if (image && parsed.kind === "spotify") hold(ownerId, parsed.id, image);
   const preview = image
     ? `data:image/webp;base64,${(await sharp(image.data).resize(PREVIEW_SIZE, PREVIEW_SIZE, { fit: "inside" }).webp({ quality: 70 }).toBuffer()).toString("base64")}`
     : undefined;
@@ -72,8 +89,14 @@ export async function storeReleaseCover(ownerId: string, input: string): Promise
   const parsed = parseReleaseId(input);
   const unavailable = new AppError("The cover couldn't be fetched. Add it yourself under the album cover.", "VALIDATION");
   if (!parsed.ok || parsed.kind !== "spotify" || !env().MEDIA_COVER_FETCH) throw unavailable;
-  const release = await ask(ownerId, { spotify: spotifyAddress(parsed.id) });
-  const image = release?.cover ? await decode(release.cover) : null;
+  const entry = held.get(ownerId);
+  let image = entry && entry.releaseId === parsed.id && entry.until > Date.now() ? entry.image : null;
+  // Used once: asking again is counted again.
+  if (image) held.delete(ownerId);
+  else {
+    const release = await ask(ownerId, { spotify: spotifyAddress(parsed.id) });
+    image = release?.cover ? await decode(release.cover) : null;
+  }
   if (!image) throw unavailable;
   return { url: (await storeAsset(ownerId, "background", image, "Release cover", mediaStorage())).asset.url };
 }
