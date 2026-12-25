@@ -100,7 +100,7 @@ ENV NODE_ENV=production \
 
 # Application files are owned by root and read-only to the runtime user.
 # standalone = server.js + traced server dependencies + the bundled scripts
-# (migrate, media-gc, healthcheck) and the files they load.
+# (migrate, media-gc, deezer-covers, healthcheck) and the files they load.
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public

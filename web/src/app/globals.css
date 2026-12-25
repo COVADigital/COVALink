@@ -1671,6 +1671,11 @@
       max-height: calc(100dvh - 4rem);
     }
   }
+  /* A player's is as tall as its content, and scrolls inside only when the window is too low. */
+  .pp-sheet.pp-panel:has(.pp-embed-box) {
+    height: fit-content;
+    max-height: calc(100dvh - 4rem);
+  }
   .pp-panel[open] {
     display: flex;
   }
@@ -1789,6 +1794,9 @@
       height: calc(100dvh - 1.5rem);
       margin: auto 0 0;
       border-radius: 24px 24px 0 0;
+    }
+    .pp-sheet.pp-panel:has(.pp-embed-box) {
+      max-height: calc(100dvh - 1.5rem);
     }
   }
   /* View on mobile: a QR code in the corner of the wide public page. Hidden where the page already is on a phone. */
@@ -2222,16 +2230,16 @@
   }
   /* Motion effects. Each one ends within five seconds, so no pause control is needed. */
   @media (prefers-reduced-motion: no-preference) {
-    .pp-motion-link[data-motion] {
-      animation: 1.1s ease-in-out 0.6s 4 both;
-    }
-    .pp-motion-link[data-motion="wiggle"] { animation-name: pp-wiggle; }
-    .pp-motion-link[data-motion="pop"] { animation-name: pp-pop; }
-    .pp-motion-link[data-motion="pulse"] { animation-name: pp-pulse; }
-    .pp-motion-link[data-motion="bounce"] { animation-name: pp-bounce; }
-    .pp-motion-link[data-motion="glow"] { animation-name: pp-glow; border-radius: var(--pp-btn-radius, 12px); }
-    .pp-motion-link[data-motion="tilt"] { animation-name: pp-tilt; }
-    .pp-motion-link[data-motion="flash"] { animation-name: pp-flash; }
+    /* Each shorthand names its keyframes: without a name the CSS build turns it into `animation: none`. */
+    .pp-motion-link[data-motion="wiggle"] { animation: pp-wiggle 1.1s ease-in-out 0.6s 4 both; }
+    .pp-motion-link[data-motion="pop"] { animation: pp-pop 1.1s ease-in-out 0.6s 4 both; }
+    .pp-motion-link[data-motion="pulse"] { animation: pp-pulse 1.1s ease-in-out 0.6s 4 both; }
+    .pp-motion-link[data-motion="bounce"] { animation: pp-bounce 1.1s ease-in-out 0.6s 4 both; }
+    .pp-motion-link[data-motion="glow"] { animation: pp-glow 1.1s ease-in-out 0.6s 4 both; border-radius: var(--pp-btn-radius, 12px); }
+    .pp-motion-link[data-motion="tilt"] { animation: pp-tilt 1.1s ease-in-out 0.6s 4 both; }
+    .pp-motion-link[data-motion="flash"] { animation: pp-flash 1.1s ease-in-out 0.6s 4 both; }
+    /* A carousel clips what leaves its row, so give a moving or glowing card room inside it. */
+    .pp-cards[data-layout="carousel"]:has(.pp-motion-link[data-motion]) { padding-block: 1.25rem 1.75rem; }
     /* Light runs along the button's edge only, so it never lowers the contrast of the text. */
     .pp-motion-link[data-motion="shimmer"] > .pp-btn { position: relative; }
     .pp-motion-link[data-motion="shimmer"] > .pp-btn::after {
@@ -2240,6 +2248,19 @@
       inset: 0;
       padding: 3px;
       border-radius: inherit;
+      background: linear-gradient(105deg, transparent 35%, currentColor 50%, transparent 65%) 150% 0 / 250% 100% no-repeat;
+      mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+      animation: pp-shimmer 1.1s ease-in-out 0.6s 4 both;
+      pointer-events: none;
+    }
+    /* A pre-save card's cover is never drawn over, so there the light runs round the words below it. */
+    .pp-motion-link[data-motion="shimmer"] > .pp-card.pp-presave:not(.pp-feature):has(img.pp-thumb)::after { content: none; }
+    .pp-motion-link[data-motion="shimmer"] > .pp-card.pp-presave:not(.pp-feature):has(img.pp-thumb) > .pp-btn-label { position: relative; }
+    .pp-motion-link[data-motion="shimmer"] > .pp-card.pp-presave:not(.pp-feature):has(img.pp-thumb) > .pp-btn-label::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      padding: 3px;
       background: linear-gradient(105deg, transparent 35%, currentColor 50%, transparent 65%) 150% 0 / 250% 100% no-repeat;
       mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
       animation: pp-shimmer 1.1s ease-in-out 0.6s 4 both;
@@ -2559,156 +2580,316 @@
     text-align: center;
   }
   /*
-   * Video and music: a picture card (the cover, a play button, the title and the provider's name).
-   * It holds only the owner's own copy of the cover until play is pressed. A video's player takes
-   * the card's place at the same size (never below YouTube's required 200 x 200 px, so on very
-   * narrow screens the box is slightly taller than 16:9 and the player letterboxes); music opens
-   * in the pop-up sheet. Text on a video uses white over a dark shade, a music card the button colors.
+   * Video and music cards (embed-player.tsx), in the button colors. Nothing is drawn over a cover: a video's
+   * play button, title and service sit in a bar below its 16:9 picture, and a song is a row (compact), a taller
+   * card (expanded) or a square cover with the words below (tile). It holds only the owner's own copy of the
+   * cover until play is pressed. A video's player takes the picture's place at the same size (never below
+   * YouTube's required 200 x 200 px, so on very narrow screens the box is taller than 16:9 and the player
+   * letterboxes); music opens in the pop-up sheet.
    */
   .pp-embed {
     position: relative;
+    height: 100%;
   }
   .pp-embed-card {
     position: relative;
     display: flex;
-    flex-direction: column;
+    height: 100%;
     overflow: hidden;
-    border-radius: min(var(--pp-btn-radius, 12px), 24px);
-    text-align: center;
+    border: 1px solid var(--pp-btn-border, transparent);
+    border-radius: min(var(--pp-btn-radius, 12px), 16px);
+    background: var(--pp-btn-bg, #18181b);
+    color: var(--pp-btn-text, #fafafa);
+    box-shadow: var(--pp-btn-shadow, none);
+    backdrop-filter: var(--pp-btn-blur, none);
+    text-align: start;
+    line-height: 1.25;
   }
   .pp-embed[data-kind="video"] .pp-embed-card {
-    /* An explicit width: the minimum height would otherwise widen the card through its aspect ratio. */
+    flex-direction: column;
+    /* The player's required width. */
+    min-width: 200px;
+  }
+  .pp-embed-art {
+    position: relative;
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    overflow: hidden;
+  }
+  .pp-embed[data-kind="video"] .pp-embed-art {
     width: 100%;
     aspect-ratio: 16 / 9;
-    min-width: 200px;
+    /* The height of the player that replaces it, so nothing shifts. */
     min-height: 200px;
     background: #2a2a2f;
     color: #fff;
   }
-  .pp-embed[data-kind="music"] .pp-embed-card {
-    padding: 0.75rem 0.75rem 0.5rem;
-    background: var(--pp-btn-bg, #18181b);
-    color: var(--pp-btn-text, #fafafa);
-    border: 1px solid var(--pp-btn-border, transparent);
-    box-shadow: var(--pp-btn-shadow, none);
-    backdrop-filter: var(--pp-btn-blur, none);
-  }
-  .pp-embed-art {
-    position: relative;
-    overflow: hidden;
-  }
-  .pp-embed[data-kind="video"] .pp-embed-art {
-    position: absolute;
-    inset: 0;
-  }
-  .pp-embed[data-kind="video"] .pp-embed-art::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to top, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0) 58%);
-    pointer-events: none;
-  }
   .pp-embed[data-kind="music"] .pp-embed-art {
-    width: 54%;
-    min-width: 9rem;
-    max-width: 100%;
     aspect-ratio: 1;
-    margin-inline: auto;
-    border-radius: min(var(--pp-btn-radius, 12px), 16px);
-    background: color-mix(in srgb, currentColor 14%, transparent);
+    background: color-mix(in srgb, currentColor 12%, transparent);
   }
   .pp-embed-cover {
     position: absolute;
-    inset: 0;
+    top: 50%;
+    left: 0;
     width: 100%;
+    translate: 0 -50%;
+  }
+  /* The player is in: the bar's play mark has nothing left to do, but keeps its place so nothing moves. */
+  .pp-embed[data-loaded] span.pp-embed-play {
+    visibility: hidden;
+  }
+  /* A 16:9 picture as tall as the box, so it fills a box the minimum height made narrower and still cuts 4:3 bars. */
+  .pp-embed[data-kind="video"] .pp-embed-cover {
+    top: 0;
+    left: 50%;
+    width: auto;
+    max-width: none;
     height: 100%;
+    aspect-ratio: 16 / 9;
     object-fit: cover;
+    translate: -50% 0;
+  }
+  /* A song's cover is shown whole. */
+  .pp-embed[data-kind="music"] .pp-embed-cover {
+    height: 100%;
+    object-fit: contain;
   }
   .pp-embed-nocover {
-    position: absolute;
-    top: 22%;
-    left: 50%;
-    width: 2rem;
-    height: 2rem;
-    translate: -50% -50%;
-    opacity: 0.45;
+    width: 1.5rem;
+    height: 1.5rem;
+    opacity: 0.6;
   }
-  .pp-embed-play {
-    position: absolute;
-    z-index: 1;
-    top: 50%;
-    left: 50%;
+  .pp-embed-caption {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .pp-embed-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    font-size: 0.9375rem;
+    font-weight: 700;
+  }
+  .pp-embed-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.15rem 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .pp-embed-new {
+    padding: 0 0.35rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .pp-embed-on {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .pp-embed .pp-embed-badge {
+    width: 1.75rem;
+    height: 1.75rem;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12);
+    font-size: 0.875rem;
+  }
+  .pp-embed[data-size="compact"] .pp-embed-card {
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 4.5rem;
+    padding: 0.5rem 0.75rem 0.5rem 0.5rem;
+  }
+  .pp-embed[data-size="compact"] .pp-embed-art {
+    width: 3.5rem;
+    border-radius: min(var(--pp-btn-radius, 12px), 6px);
+  }
+  .pp-embed[data-size="compact"] .pp-embed-title {
+    -webkit-line-clamp: 2;
+  }
+  .pp-embed[data-size="expanded"] .pp-embed-card {
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.625rem;
+  }
+  .pp-embed[data-size="expanded"] .pp-embed-art {
+    width: clamp(5.5rem, 38%, 10.5rem);
+    border-radius: min(var(--pp-btn-radius, 12px), 8px);
+  }
+  .pp-embed[data-size="tile"] .pp-embed-card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    border-radius: min(var(--pp-btn-radius, 12px), 8px);
+  }
+  .pp-embed[data-size="tile"] .pp-embed-art {
+    grid-column: 1 / -1;
+  }
+  .pp-embed[data-size="tile"] .pp-embed-caption {
+    padding: 0.55rem 0.4rem 0.6rem 0.6rem;
+  }
+  .pp-embed[data-size="tile"] .pp-embed-badge {
+    margin: 0.5rem 0.5rem 0.5rem 0;
+  }
+  /* A tile with nothing to read: the badge and the share button share one row. */
+  .pp-embed[data-size="tile"][data-words="none"] .pp-embed-caption {
+    position: absolute;
+    /* Hidden, and kept in its own cell, off the cover. */
+    grid-area: 2 / 1;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+  .pp-link > .pp-embed[data-size="tile"][data-words="none"] .pp-embed-badge {
+    justify-self: start;
+    margin-left: 0.5rem;
+  }
+  /* A song's whole card is one button. It draws nothing itself; the card shows the focus. */
+  button.pp-embed-play {
+    cursor: pointer;
+  }
+  .pp-embed[data-kind="music"] button.pp-embed-play {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    outline: none;
+  }
+  .pp-embed[data-kind="music"] .pp-embed-card:has(button.pp-embed-play:focus-visible) {
+    outline: 2px solid var(--pp-accent, #18181b);
+    outline-offset: 2px;
+  }
+  .pp-embed-bar {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 3.5rem;
+    padding: 0.35rem 0.6rem;
+  }
+  .pp-embed[data-kind="video"] .pp-embed-play {
+    display: grid;
+    flex-shrink: 0;
     place-items: center;
     width: 2.75rem;
     height: 2.75rem;
     padding: 0;
     border: 0;
     border-radius: 999px;
-    background: rgb(0 0 0 / 0.62);
-    color: #fff;
-    translate: -50% -50%;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    color: inherit;
   }
-  button.pp-embed-play {
-    cursor: pointer;
+  /* Pressing the picture presses the button too. */
+  .pp-embed[data-kind="video"] button.pp-embed-play::after {
+    content: "";
+    position: absolute;
+    inset: 0;
   }
   .pp-embed-play svg {
     width: 1.1rem;
     height: 1.1rem;
     margin-left: 0.1rem;
   }
-  @media (hover: hover) {
-    button.pp-embed-play:hover {
-      background: rgb(0 0 0 / 0.78);
+  .pp-embed[data-kind="video"] button.pp-embed-play:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pp-embed-card {
+      transition: transform 120ms ease;
+    }
+    .pp-embed[data-kind="music"] .pp-embed-card:has(button.pp-embed-play:hover) {
+      transform: translateY(-1px);
     }
   }
-  .pp-embed-play:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: 2px;
-    box-shadow: 0 0 0 4px rgb(0 0 0 / 0.7);
-  }
-  .pp-embed-caption {
-    position: relative;
-    display: grid;
-    gap: 0.1rem;
-    min-width: 0;
-    padding-inline: 2.75rem;
-    line-height: 1.25;
-  }
-  .pp-embed[data-kind="video"] .pp-embed-caption {
-    margin-top: auto;
-    padding-block: 0 0.7rem;
-  }
-  .pp-embed[data-kind="music"] .pp-embed-caption {
-    padding-block: 0.65rem 0.4rem;
-  }
-  .pp-embed-title {
-    overflow: hidden;
-    font-size: 0.9375rem;
-    font-weight: 650;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .pp-embed-provider,
-  .pp-embed-note {
-    font-size: 0.75rem;
-    opacity: 0.78;
-  }
-  .pp-embed-note {
-    font-style: italic;
-  }
-  /* The share menu sits in the card's bottom-right corner, over the caption's side padding; a playing video has no room for it. */
+  /* The share menu, beside the card's words. Above the link that covers a card with no player. */
   .pp-link:has(> .pp-embed) > .pp-link-share {
     top: auto;
     right: 0.35rem;
     bottom: 0.35rem;
+    z-index: 3;
     transform: none;
   }
   .pp-link:has(> .pp-embed[data-kind="video"]) > .pp-link-share {
-    color: #fff;
+    bottom: calc((3.5rem - 2.75rem) / 2 + 1px);
   }
-  .pp-link:has(> .pp-embed[data-loaded]) > .pp-link-share {
-    display: none;
+  .pp-link:has(> .pp-embed[data-size="compact"]) > .pp-link-share {
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+  .pp-link > .pp-embed .pp-embed-bar,
+  .pp-link > .pp-embed[data-size="compact"] .pp-embed-card {
+    padding-right: 3.25rem;
+  }
+  .pp-link > .pp-embed[data-size="expanded"] .pp-embed-caption {
+    padding-bottom: 2.25rem;
+  }
+  /* A tile keeps a column for its badge, with the share button under it. */
+  .pp-link > .pp-embed[data-size="tile"] .pp-embed-card {
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+  }
+  .pp-link > .pp-embed[data-size="tile"] .pp-embed-caption {
+    min-height: 5.25rem;
+    padding-right: 0.15rem;
+  }
+  .pp-link > .pp-embed[data-size="tile"] .pp-embed-badge {
+    justify-self: center;
+    margin-right: 0;
+  }
+  .pp-link:has(> .pp-embed[data-size="tile"]) > .pp-link-share {
+    right: 1px;
+    bottom: 1px;
+  }
+  /* A collection with songs: wider swipe cards, and three across when the column (not the window) has room. */
+  .pp-collection[data-songs] {
+    container-type: inline-size;
+    /* A column no wider than the page, whatever a swipe row holds. */
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Beside link and pre-save cards: the same corners and title padding. */
+  .pp-cards:is([data-layout="grid"], [data-layout="carousel"], [data-layout="showcase"]) .pp-embed-card {
+    border-radius: min(var(--pp-btn-radius, 12px), 24px);
+  }
+  /* Song titles are bold, so every title beside them is too. */
+  .pp-collection[data-songs] :is(.pp-btn-title, .pp-product-title) {
+    font-weight: 700;
+  }
+  .pp-cards:is([data-layout="grid"], [data-layout="showcase"]) .pp-embed[data-size="tile"] .pp-embed-caption {
+    /* Not the right side: the public page keeps that small. */
+    padding-block: 0.6rem;
+    padding-left: 0.85rem;
+  }
+  .pp-cards[data-layout="carousel"] > [data-block-type="music"] {
+    flex-basis: min(20rem, 85%);
+  }
+  @container (min-width: 30rem) {
+    .pp-collection[data-songs] .pp-cards:is([data-layout="grid"], [data-layout="showcase"]) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .pp-embed-box {
     position: relative;
@@ -2735,6 +2916,10 @@
   .pp-sheet .pp-embed-box {
     box-shadow: none;
     border-radius: 12px;
+  }
+  .pp-embed-card > .pp-embed-box {
+    box-shadow: none;
+    border-radius: 0;
   }
   /* The way out to the provider: hidden until it takes focus. Before the page is interactive (or without JavaScript) it is the whole card. */
   .pp-embed-open {

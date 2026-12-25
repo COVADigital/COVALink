@@ -11,6 +11,7 @@ import { MAX_BLOCKS } from "@/features/blocks/input";
 import { blockFieldId, type BlockEditorProps } from "../block-editors";
 import { countsClicks, hasPowerUps, itemLabel, type EditableItem } from "../block-items";
 import { ctrlId, type BlockListState } from "../use-block-list";
+import { LayoutChoice, SONG_CHOICES } from "./layout-choice";
 import { MoveMenu } from "./move-menu";
 import { POWER_UPS } from "./power-ups";
 import { BlockTile, ThumbnailButton } from "./thumbnail";
@@ -412,7 +413,7 @@ export function CollectionCard({ item, ctx, insert }: { item: EditableItem; ctx:
           id={ctrlId(item.id, "toggle")}
           Icon={ChevronDown}
           quiet
-          label={`Links in “${label}”`}
+          label={`Items in “${label}”`}
           aria-expanded={!closed}
           aria-controls={bodyId}
           onClick={() => setClosed(!closed)}
@@ -427,16 +428,22 @@ export function CollectionCard({ item, ctx, insert }: { item: EditableItem; ctx:
       )}
       <div id={bodyId} hidden={closed} className="grid grid-cols-1 gap-4 px-3.5 pb-4">
         <LayoutPicker name={`layout-${item.id}`} value={item.values.layout} disabled={disabled} onChange={(id) => list.update(item.id, "layout", id)} />
+        {item.values.layout === "list" && links.some((l) => l.type === "music") && (
+          <fieldset disabled={disabled} className="min-w-0">
+            <legend className="sr-only">Songs in “{label}”</legend>
+            <LayoutChoice item={item} choices={SONG_CHOICES} value={item.values.size || "compact"} onChange={(v) => list.update(item.id, "size", v)} title="Song size" />
+          </fieldset>
+        )}
         <div ref={setDropNode} className={`grid grid-cols-1 gap-3 rounded-2xl ${isOver ? "outline-2 outline-offset-4 outline-cl-accent outline-dashed" : ""}`}>
           <SortableContext items={links.map((i) => i.id)} strategy={verticalListSortingStrategy}>
             {links.length > 0 ? (
-              <ol className="grid grid-cols-1 gap-3" aria-label={`Links in “${label}”, in page order`}>
+              <ol className="grid grid-cols-1 gap-3" aria-label={`Items in “${label}”, in page order`}>
                 {links.map((link) => (
                   <BlockRow key={link.id} item={link} ctx={ctx} />
                 ))}
               </ol>
             ) : (
-              <p className="grid min-h-15 place-items-center rounded-2xl border border-dashed border-cl-line-strong px-4 text-center text-xs text-cl-ink-2">Add or drag links into this collection</p>
+              <p className="grid min-h-15 place-items-center rounded-2xl border border-dashed border-cl-line-strong px-4 text-center text-xs text-cl-ink-2">Add or drag links and songs here</p>
             )}
           </SortableContext>
         </div>
@@ -448,7 +455,7 @@ export function CollectionCard({ item, ctx, insert }: { item: EditableItem; ctx:
             className="flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-cl-inset px-3.5 text-sm font-medium outline-none hover:bg-cl-line focus-visible:ring-2 focus-visible:ring-cl-accent disabled:cursor-not-allowed disabled:opacity-50 max-ed-lg:min-h-11"
           >
             <Plus className="size-4" aria-hidden="true" />
-            Add <span className="sr-only">a link to “{label}”</span>
+            Add <span className="sr-only">a link or song to “{label}”</span>
           </button>
         )}
       </div>

@@ -17,8 +17,10 @@ import { IMAGE_ALT_MAX, MAX_PRODUCT_PHOTOS, MAX_SOCIAL_ITEMS, type EditableBlock
 import { stillUrl } from "@/features/media/layout.mjs";
 import { getSocialPlatform, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
 import type { MessageIntro } from "@/features/messaging/settings";
+import { coverCopyBarred } from "@/features/media/cover-fields";
 import { isMediaUrl } from "@/lib/validation/media";
 import { rowLabel, SPACER_SIZES, type EditableItem } from "./block-items";
+import { LayoutChoice, SONG_CHOICES } from "./content/layout-choice";
 import { clickText } from "./content/types";
 import { MediaPicker, type MediaLibraryState } from "./media-picker";
 
@@ -52,6 +54,8 @@ export interface BlockEditorProps {
   };
   /** Presses of each part of the block (a social icon by its position), for the editor's counts. */
   targets?: Record<string, { total: number }>;
+  /** The collection the block is in, if any. */
+  collection?: EditableItem;
   /** The owner's image library (for image blocks); null when it isn't available. */
   media: { library: MediaLibraryState; selectedInEditor: readonly string[] } | null;
 }
@@ -531,14 +535,22 @@ function ImageEditor(props: BlockEditorProps) {
 }
 
 /** A provider link and an optional title. The block's server-side rules decide what's accepted. */
-const embedEditor = (hint: string, placeholder: string) =>
+const embedEditor = (hint: string, placeholder: string, song = false) =>
   function EmbedEditor(props: BlockEditorProps) {
-    const { item, errors, onChange, onBlur, media } = props;
+    const { item, errors, onChange, onBlur, media, collection } = props;
     const cover = item.values.cover ?? "";
+    const line = item.values.line ?? "";
     return (
       <>
         <Text {...props} field="url" label="Link" type="url" inputMode="url" placeholder={placeholder} hint={hint} />
-        <Text {...props} field="title" label="Title (optional)" hint="Names the player for screen readers and on your page. One line." />
+        <Text {...props} field="title" label="Title (optional)" hint={item.values.title ? undefined : "Add one for search engines and screen readers."} />
+        <ProductSwitch {...props} field="showTitle" label="Show title" hint="Search engines and screen readers still get it." on={item.values.showTitle !== "false"} />
+        {song && (
+          <>
+            <Text {...props} field="line" label="Line under the title (optional)" placeholder="Single • 2026" hint={line.length > 48 ? `${line.length} / 60 characters` : undefined} />
+            <ProductSwitch {...props} field="isNew" label="NEW tag" />
+          </>
+        )}
         {media ? (
           <div className="grid gap-1.5">
             <MediaPicker
@@ -561,23 +573,27 @@ const embedEditor = (hint: string, placeholder: string) =>
               disabled={false}
               error={errors.cover}
             />
-            <p className="text-xs text-muted-foreground">
-              {cover ? "Shown on the card instead of the picture from the provider." : "Left empty, your page uses the cover picture the provider gives for this link, copied when you save."}
-            </p>
+            {!cover && (
+              <p className="text-xs text-muted-foreground">
+                {coverCopyBarred(item.values.url) ? "Deezer covers can't be copied, so choose your own." : "Left empty, the provider's picture is copied when you save."}
+              </p>
+            )}
           </div>
         ) : null}
+        {song &&
+          (collection ? (
+            <p className="text-xs text-muted-foreground" data-testid="song-size-note">
+              Its collection decides how this song looks.
+            </p>
+          ) : (
+            <LayoutChoice item={item} choices={SONG_CHOICES} value={item.values.layout || "expanded"} onChange={(v) => onChange("layout", v)} title="Display" />
+          ))}
       </>
     );
   };
 
-const VideoEditor = embedEditor(
-  "A public YouTube, Vimeo, Dailymotion, Streamable, Loom, Twitch, Kick or Rumble link, starting with https://. Unlisted Vimeo links and playlists can't be used.",
-  "https://www.youtube.com/watch?v=…",
-);
-const MusicEditor = embedEditor(
-  "A Spotify, SoundCloud, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp or TIDAL link, starting with https://. Short links can't be used.",
-  "https://open.spotify.com/track/…",
-);
+const VideoEditor = embedEditor("A YouTube, Vimeo, Dailymotion, Streamable, Loom, Twitch, Kick or Rumble link.", "https://www.youtube.com/watch?v=…");
+const MusicEditor = embedEditor("A Spotify, SoundCloud, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp or TIDAL link.", "https://open.spotify.com/track/…", true);
 
 /** Why visitors don't see a Subscribe block or the Subscribe button yet, if they don't. */
 export function SubscribeNotes() {
@@ -763,16 +779,18 @@ function ProductEditor(props: BlockEditorProps) {
   );
 }
 
-function ProductSwitch({ item, field, label, hint, onChange }: Pick<BlockEditorProps, "item" | "onChange"> & { field: string; label: string; hint: string }) {
+function ProductSwitch({ item, field, label, hint, onChange, on = item.values[field] === "true" }: Pick<BlockEditorProps, "item" | "onChange"> & { field: string; label: string; hint?: string; on?: boolean }) {
   const id = blockFieldId(item.id, field);
   return (
     <div className="flex items-center gap-3">
-      <Switch id={id} className="max-sm:after:-inset-y-[13px]" checked={item.values[field] === "true"} aria-describedby={`${id}-hint`} onCheckedChange={(v) => onChange(field, String(v))} />
+      <Switch id={id} className="max-sm:after:-inset-y-[13px]" checked={on} aria-describedby={hint ? `${id}-hint` : undefined} onCheckedChange={(v) => onChange(field, String(v))} />
       <div className="grid gap-0.5">
         <Label htmlFor={id}>{label}</Label>
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-          {hint}
-        </p>
+        {hint && (
+          <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+            {hint}
+          </p>
+        )}
       </div>
     </div>
   );

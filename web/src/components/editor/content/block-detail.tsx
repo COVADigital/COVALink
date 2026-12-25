@@ -4,9 +4,11 @@ import { Archive, ArchiveRestore, ChartNoAxesColumn, ChevronRight, Copy, Eye, Ey
 import { useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BLOCK_DEFINITIONS } from "@/features/blocks/definitions";
+import { parseEmbed, type EmbedInfo } from "@/features/blocks/embeds";
 import { MAX_BLOCKS } from "@/features/blocks/input";
+import { parseLinkUrl } from "@/lib/validation/url";
 import { BLOCK_EDITORS, blockFieldId, type BlockEditorProps } from "../block-editors";
-import { hasPowerUps, inLinks, itemLabel, type EditableItem } from "../block-items";
+import { collectionOf, hasPowerUps, inLinks, itemLabel, type EditableItem } from "../block-items";
 import { serviceKey, serviceName } from "@/features/blocks/presave";
 import { LayoutChoice } from "./layout-choice";
 import { PreSaveDetails, PreSaveScreen } from "./presave";
@@ -16,7 +18,7 @@ import { Animate, LockLink, POWER_UPS, PowerUpList, Prioritize, Rules, Schedule,
 import { ShareLink } from "./share";
 import { ThumbnailButton } from "./thumbnail";
 import { clickText, type PanelProfile } from "./types";
-import { Field, IconCircle, PanelHeader } from "./ui";
+import { Field, IconCircle, PanelHeader, PILL_LINE } from "./ui";
 
 const TABS: [LinkTab, string, LucideIcon][] = [
   ["details", "Details", PanelsTopLeft],
@@ -178,6 +180,7 @@ function OtherDetails({ item, list, media, errors, targets }: Omit<PowerUpProps,
       photos={list.photos(item.id)}
       targets={targets}
       media={media}
+      collection={list.items.find((i) => i.id === collectionOf(item, list.items))}
     />
   );
 }
@@ -195,10 +198,11 @@ function LinkDetails({ item, list, errors, media, disabled }: PowerUpProps & { m
     <>
       <div className="grid gap-3">
         <Field {...bind("title")} label="Title" limit={100} autoComplete="off" />
-        <Field {...bind("url")} label="Web address" type="url" inputMode="url" placeholder="example.com" hint="http:// or https://. Without a scheme, https:// is added." />
+        <Field {...bind("url")} label="Web address" type="url" inputMode="url" placeholder="example.com" />
+        <PlayerOffer item={item} list={list} disabled={disabled} />
         <Field {...bind("description")} label="Description (optional)" rows={2} limit={160} />
       </div>
-      <LayoutChoice item={item} list={list} title="Button layout">
+      <LayoutChoice item={item} onChange={(v) => list.update(item.id, "layout", v)} title="Button layout">
         {inCards && inCards !== "list"
           ? "Its collection decides how this link looks."
           : item.values.layout === "featured" && !item.values.thumbnail
@@ -208,11 +212,51 @@ function LinkDetails({ item, list, errors, media, disabled }: PowerUpProps & { m
       <div className="flex items-center gap-4 pt-2">
         <div className="grid flex-1 gap-0.5">
           <span className="font-medium">Thumbnail</span>
-          <span className="text-xs text-cl-ink-2">{errors.thumbnail ?? "A square image works best."}</span>
+          {errors.thumbnail && <span className="text-xs text-cl-ink-2">{errors.thumbnail}</span>}
         </div>
         <ThumbnailButton item={item} list={list} media={media} disabled={disabled} large />
       </div>
     </>
+  );
+}
+
+/** The player a link's address can be by itself: not one that only opens its site, or needs a lookup that can fail or be off. */
+function playerFor(address: string): { embed: EmbedInfo; url: string } | null {
+  const url = parseLinkUrl(address)?.toString();
+  if (!url) return null;
+  const embed = parseEmbed(url, "video") ?? parseEmbed(url, "music");
+  return embed?.frameSrc ? { embed, url: embed.canonicalUrl } : null;
+}
+
+/** "This can play on your page": turns a link into a video or music block, only when the owner asks. */
+function PlayerOffer({ item, list, disabled }: { item: EditableItem; list: BlockListState; disabled: boolean }) {
+  const found = playerFor(item.values.url ?? "");
+  // A player made from an archived link would be on the page.
+  if (!found || item.archived) return null;
+  const { kind, label } = found.embed;
+  const v = item.values;
+  const lost = [
+    v.description?.trim() && "its description",
+    v.icon && !v.thumbnail && "its icon",
+    v.lock !== "none" && "its lock (the address becomes public)",
+    item.rules?.length && "its rules",
+    (v.showAt || v.hideAt) && "its schedule",
+    v.animation !== "none" && "its animation",
+    v.priority !== "none" && "its priority",
+    kind === "video" && collectionOf(item, list.items) && "its place in the collection",
+  ].filter(Boolean);
+  const full = list.items.length >= MAX_BLOCKS;
+  return (
+    <div role="group" aria-label="Player" className="grid justify-items-start gap-2 rounded-2xl bg-cl-inset p-3.5 text-sm" data-testid="player-offer">
+      <p>
+        This can play on your page as a {label} player; the link moves to your archive and its shared address stops working.
+      </p>
+      {lost.length > 0 && <p className="font-medium">The player won&apos;t have {lost.join(", ")}.</p>}
+      {full && <p>Delete a block first: you&apos;re at the limit of {MAX_BLOCKS}.</p>}
+      <button type="button" className={PILL_LINE} disabled={disabled || full} onClick={() => list.toPlayer(item.id, kind, found.url)}>
+        Turn into a {kind} block
+      </button>
+    </div>
   );
 }
 

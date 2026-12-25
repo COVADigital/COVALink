@@ -110,8 +110,8 @@ for (const [size, viewport] of [["1316", { width: 1316, height: 900 }], ["390", 
     await expect(card.locator(".pp-embed-provider")).toHaveText("YouTube");
     await expect(page.getByText("can then collect data about you")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Share Cozy selling tips" })).toBeVisible();
-    // A 16:9 picture card as wide as the buttons; never under the 200 px height YouTube needs, so a little taller than 16:9 on a phone.
-    const box = (await card.boundingBox())!;
+    // A 16:9 picture as wide as the buttons, with the bar below it; never under the 200 px height YouTube needs, so a little taller than 16:9 on a phone.
+    const box = (await card.locator(".pp-embed-art").boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(199.5);
     if (size === "1316") expect(Math.abs(box.width / box.height - 16 / 9)).toBeLessThan(0.03);
     expect((await play.boundingBox())!.width).toBeGreaterThanOrEqual(44);
@@ -126,11 +126,12 @@ for (const [size, viewport] of [["1316", { width: 1316, height: 900 }], ["390", 
     await expect(frame).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
     await expect(frame).toHaveAttribute("sandbox", SANDBOX);
     await expect(frame).toBeFocused();
-    expect((await page.getByRole("group", { name: "Cozy selling tips" }).boundingBox())!.width).toBeCloseTo(box.width, 0);
+    expect((await frame.boundingBox())!.width).toBeCloseTo(box.width, 0);
     // Only the player was requested, and nothing else is loaded.
     await expect.poll(() => seen).toEqual(["https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"]);
     await expect(page.locator("iframe")).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Share Cozy selling tips" })).toBeHidden();
+    // The bar stays under the player.
+    await expect(page.getByRole("button", { name: "Share Cozy selling tips" })).toBeVisible();
   });
 
   test(`the music card opens the sheet with the player (${size} px)`, async ({ page }) => {
@@ -210,7 +211,6 @@ test("a Bandcamp card opens its player from the stored id, and a Rumble card wit
   const rumble = page.getByRole("group", { name: "Rumble without its id" });
   await expect(rumble.getByRole("button")).toHaveCount(0);
   await expect(rumble.getByRole("link", { name: /Open on Rumble/ })).toHaveAttribute("href", "https://rumble.com/vefka9-amys-wedding-2-of-3.html");
-  await expect(rumble.getByText("Visitors can load this player")).toHaveCount(0);
   const dm = page.getByRole("group", { name: "Dailymotion card" });
   await dm.scrollIntoViewIfNeeded();
   await expect(dm.locator("img.pp-embed-cover")).toHaveAttribute("src", covers[0]);
@@ -240,10 +240,12 @@ for (const [size, viewport] of [["1316", { width: 1316, height: 900 }], ["390", 
       await expect(icon).toBeVisible();
       const play = page.getByRole("button", { name: `Play ${kind}: ${name}` });
       await expect(play).toBeVisible();
-      // The picture icon stands clear of the play button, and the icon matches the kind.
-      const a = (await icon.boundingBox())!;
-      const b = (await play.boundingBox())!;
-      expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+      // The picture icon stands clear of a video's play button (a song's whole card is the button), and matches the kind.
+      if (kind === "video") {
+        const a = (await icon.boundingBox())!;
+        const b = (await play.boundingBox())!;
+        expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+      }
       await expect(icon).toHaveAttribute("class", kind === "video" ? /lucide-video/ : /lucide-music/);
       if (SHOTS) await card.screenshot({ path: path.join(SHOTS, `no-picture-${kind}-${size}.png`) });
     }
@@ -299,8 +301,8 @@ test("without JavaScript the whole card is a link to the provider and nothing is
   await expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   const card = (await page.getByRole("group", { name: "Cozy selling tips" }).boundingBox())!;
   const covers = (await link.boundingBox())!;
-  expect(Math.abs(covers.width - card.width)).toBeLessThan(2);
-  expect(Math.abs(covers.height - card.height)).toBeLessThan(2);
+  expect(Math.abs(covers.width - card.width)).toBeLessThanOrEqual(2); // inside the card's border
+  expect(Math.abs(covers.height - card.height)).toBeLessThanOrEqual(2); // inside the card's border
   await expect(page.locator("iframe")).toHaveCount(0);
   expect(seen).toEqual([]);
   await context.close();

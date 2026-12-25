@@ -1,4 +1,4 @@
-import { getService, type ServiceLabel } from "./presave-services";
+import { getService, removedServiceId, type ServiceLabel } from "./presave-services";
 
 /** Pure rules of the Music Pre-save block, shared by the editor, the server and the page. */
 
@@ -61,7 +61,7 @@ export const serviceAction = (label: string, name: string) => (label === "Go To"
  * What a service button's counted click is recorded as, and what `/go` is given: the service's id, which stays
  * the same when rows are reordered. There can be several "other" rows, so each carries a random key of its own.
  */
-export const serviceKey = (row: { service: string; key?: string }) => (row.service === "other" ? `other-${row.key ?? ""}` : row.service);
+export const serviceKey = (row: { service: string; key?: string }) => (row.service === "other" ? (removedServiceId(row.key) ?? `other-${row.key ?? ""}`) : row.service);
 
 export const serviceName = (row: { service: string; name?: string }) => (row.service === "other" ? row.name || "Other" : (getService(row.service)?.name ?? row.service));
 

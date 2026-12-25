@@ -11,6 +11,7 @@ import {
   collectionOf,
   createItem,
   inLinks,
+  isCollectable,
   SHOP_CONTAINER,
   duplicateItem,
   hasPowerUps,
@@ -458,9 +459,9 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
       if (via === "menu") focus(ctrlId(id, "menu"));
     },
 
-    /** Puts links, and products shown on Home, at the end of a collection ("" takes them out), or before one of its links. */
+    /** Puts links, songs, and products shown on Home, at the end of a collection ("" takes them out), or before one of its blocks. */
     moveTo(ids: readonly string[], collection: string, before?: string) {
-      const group = items.filter((i) => ids.includes(i.id) && (hasPowerUps(i.type) || (i.type === "product" && inLinks(i)))).map((i) => ({ ...i, values: { ...i.values, collection } }));
+      const group = items.filter((i) => ids.includes(i.id) && isCollectable(i.type) && inLinks(i)).map((i) => ({ ...i, values: { ...i.values, collection } }));
       if (group.length === 0) return;
       const rest = items.filter((i) => !group.some((g) => g.id === i.id));
       const at = before ? rest.findIndex((i) => i.id === before) : -1;
@@ -469,6 +470,35 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
       say(`Moved ${named(group)} ${target ? `to “${itemLabel(target)}”` : "out of the collection"}.`);
       // The row is drawn again in its new place, so its button is a new one.
       if (group.length === 1) focus(ctrlId(group[0].id, "menu"));
+    },
+
+    /**
+     * Puts a player where a link is, with its address, title and thumbnail (as the cover). The link itself goes
+     * to the archive, so its settings and click counts aren't lost, and Undo takes the whole change back.
+     * A video can't be in a collection, so it goes right after the one its link was in.
+     */
+    toPlayer(id: string, type: "video" | "music", url: string) {
+      const link = items.find((i) => i.id === id);
+      if (link?.type !== "link" || link.archived || items.length >= MAX_BLOCKS) return;
+      const collection = collectionOf(link, items);
+      const player = createItem(type);
+      // A video leaves the collection, so it takes the collection's hiding with it.
+      player.visible = link.visible && !(type === "video" && items.find((i) => i.id === collection)?.visible === false);
+      player.values = {
+        ...player.values,
+        url,
+        title: link.values.title,
+        cover: link.values.thumbnail,
+        ...(type === "music" ? { collection, layout: link.values.layout === "featured" ? "expanded" : "compact" } : {}),
+      };
+      const next = items.map((i) => (i.id === id ? setAside(i) : i));
+      const at = type === "video" && collection ? next.findIndex((i) => i.id === collection) + 1 : next.findIndex((i) => i.id === id);
+      next.splice(at, 0, player);
+      const text = `“${itemLabel(link)}” is now a ${type} block`;
+      setItems(next);
+      setUndo({ key: newBlockId(), text, restore: (xs) => xs.filter((i) => i.id !== player.id).map((i) => (i.id === id ? putBack(i) : i)) });
+      say(`${text}. The link is in the archive.`);
+      openAt(player, "url");
     },
 
     duplicate(id: string) {
@@ -520,7 +550,7 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
           return at < 0 ? [...back, item] : [...back.slice(0, at), item, ...back.slice(at)];
         },
       });
-      say(`${text}. ${links.length ? `Its ${links.length === 1 ? "link is" : `${links.length} links are`} in the archive.` : ""}`);
+      say(`${text}. ${links.length ? `Its ${links.length === 1 ? "item is" : `${links.length} items are`} in the archive.` : ""}`);
       focus("undo", "add-block");
     },
     /** Deletes an archived block for good. */
