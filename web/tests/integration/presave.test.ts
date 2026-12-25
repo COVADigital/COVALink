@@ -186,6 +186,22 @@ describe("the release lookup and album cover", () => {
     expect((await lookUpRelease(bob, TRACK)).found).toBe(true);
   });
 
+  it("counts looking up and then using the details as one lookup, and asks the provider once", async () => {
+    const fetchImpl = await providers();
+    const counted = async () => Number((await testSql()`select count from rate_limits where key = ${`covalink:release-lookup:${alice}`}`)[0]?.count ?? 0);
+    await lookUpRelease(alice, TRACK);
+    const calls = fetchImpl.mock.calls.length;
+    await storeReleaseCover(alice, TRACK);
+    expect([await counted(), fetchImpl.mock.calls.length]).toEqual([1, calls]);
+    // The held cover is used once: asking again goes to the provider and is counted.
+    await storeReleaseCover(alice, TRACK);
+    expect([await counted(), fetchImpl.mock.calls.length]).toEqual([2, calls * 2]);
+    // Another owner's lookup is not theirs to use.
+    await lookUpRelease(alice, TRACK);
+    await storeReleaseCover(bob, TRACK);
+    expect(fetchImpl.mock.calls.length).toBe(calls * 4);
+  });
+
   it("refuses another owner's picture as the album cover, in a publish and a draft", async () => {
     await providers();
     const { url } = await storeReleaseCover(bob, TRACK);

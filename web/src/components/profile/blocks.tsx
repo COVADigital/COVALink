@@ -6,6 +6,7 @@ import {
   type BlockConfig,
   type BlockType,
   type RenderableBlockType,
+  type SongSize,
 } from "@/features/blocks/definitions";
 import { clickPath, itemClickPath, SHARED_LINK, socialClickPath, SOURCE_PARAM } from "@/features/analytics/paths";
 import { mailtoHref, telHref } from "@/features/blocks/contact-points";
@@ -19,6 +20,7 @@ import { isMediaUrl } from "@/lib/validation/media";
 import { consentText } from "@/features/audience/consent";
 import { isPublicNow, matchingRule, type Visitor } from "@/features/blocks/visibility";
 import { releaseDay, serviceKey, serviceName } from "@/features/blocks/presave";
+import { shownCover } from "@/features/media/cover-fields";
 import { productOnPage } from "@/features/shop/products";
 import { Carousel } from "./carousel";
 import { EmbedPlayer } from "./embed-player";
@@ -417,7 +419,7 @@ const ImageRenderer = ({ block, config, ctx }: BlockRendererProps<"image">) => {
  * The provider link sits outside the player: it works without JavaScript, isn't
  * counted, and stays as the way out when a player fails.
  */
-function Embed({ embed: parsed, playerId, title, cover, ctx, blockId }: { embed: EmbedInfo | null; playerId?: string; title?: string; cover?: string; ctx: RenderContext; blockId: string }) {
+function Embed({ embed: parsed, playerId, title, cover, ctx, blockId, ...song }: { embed: EmbedInfo | null; playerId?: string; title?: string; cover?: string; ctx: RenderContext; blockId: string; size?: SongSize | "tile"; line?: string; isNew?: boolean; showTitle?: boolean }) {
   if (!parsed) return null;
   // Bandcamp and Rumble need an id the server read from the provider; without it the card is a plain link to the provider.
   const embed = withPlayerId(parsed, playerId);
@@ -438,13 +440,17 @@ function Embed({ embed: parsed, playerId, title, cover, ctx, blockId }: { embed:
         linkOnly={!embed.frameSrc}
         press={pressOf(ctx, blockId)}
         share={sharedPlace(ctx, blockId, name)}
+        {...song}
       />
     </WithShare>
   );
 }
 
-const VideoRenderer = ({ block, config, ctx }: BlockRendererProps<"video">) => <Embed embed={parseEmbed(config.url, "video")} playerId={config.playerId} title={config.title} cover={config.cover ?? config.coverAuto} ctx={ctx} blockId={block.id} />;
-const MusicRenderer = ({ block, config, ctx }: BlockRendererProps<"music">) => <Embed embed={parseEmbed(config.url, "music")} playerId={config.playerId} title={config.title} cover={config.cover ?? config.coverAuto} ctx={ctx} blockId={block.id} />;
+const VideoRenderer = ({ block, config, ctx }: BlockRendererProps<"video">) => <Embed embed={parseEmbed(config.url, "video")} playerId={config.playerId} title={config.title} cover={shownCover(config)} ctx={ctx} blockId={block.id} showTitle={config.showTitle} />;
+/** A song alone uses its own size (expanded when none was saved); in a collection the collection decides (`songSize`). */
+const MusicRenderer = ({ block, config, ctx, songSize }: BlockRendererProps<"music"> & { songSize?: SongSize | "tile" }) => (
+  <Embed embed={parseEmbed(config.url, "music")} playerId={config.playerId} title={config.title} cover={shownCover(config)} ctx={ctx} blockId={block.id} size={songSize ?? config.layout ?? "expanded"} line={config.line} isNew={config.isNew} showTitle={config.showTitle} />
+);
 
 /** Fixed sizes only (`data-size` → globals.css); never focusable or announced. */
 const SpacerRenderer = ({ config }: BlockRendererProps<"spacer">) => <div className="pp-spacer" data-size={config.size} aria-hidden="true" />;
@@ -473,7 +479,6 @@ const MessageRenderer = ({ block, config, ctx }: BlockRendererProps<"message">) 
   </WithShare>
 );
 
-/** A collection's title and links. `ProfileBlocks` passes the links; an empty collection isn't shown to visitors. */
 /** A product on Home: the shop's card, in the layout of the collection it sits in (a plain list outside one). */
 const ProductRenderer = ({ block, ctx, layout = "list" }: BlockRendererProps<"product"> & { layout?: BlockConfig<"collection">["layout"] }) => (
   <ProductItem
@@ -484,24 +489,29 @@ const ProductRenderer = ({ block, ctx, layout = "list" }: BlockRendererProps<"pr
   />
 );
 
+/** A collection's title, links and songs. `ProfileBlocks` passes them; an empty collection isn't shown to visitors. */
 const CollectionRenderer = ({ block, config, ctx, links = [] }: BlockRendererProps<"collection"> & { links?: readonly ViewBlock[] }) => {
   if (links.length === 0) {
-    return ctx.mode === "preview" ? <p className="pp-incomplete">Empty collection: add a link to show it on your page.</p> : null;
+    return ctx.mode === "preview" ? <p className="pp-incomplete">Empty collection: add a link or song.</p> : null;
   }
+  const songs = links.some((l) => l.type === "music") || undefined;
+  const songSize = config.layout === "list" ? (config.size ?? "compact") : config.layout === "carousel" ? "expanded" : "tile";
   const items = links.map((link) => (
     <li key={link.id} className="pp-block" id={`profile-block-${link.id}`} data-block-id={link.id} data-block-type={link.type}>
-      <BlockContent block={link} ctx={ctx} card={config.layout !== "list"} layout={config.layout} />
+      <BlockContent block={link} ctx={ctx} card={config.layout !== "list"} layout={config.layout} songSize={songSize} />
     </li>
   ));
   return (
-    <section className="pp-collection" aria-labelledby={config.title ? `collection-${block.id}` : undefined}>
+    <section className="pp-collection" data-songs={songs} aria-labelledby={config.title ? `collection-${block.id}` : undefined}>
       {config.title && (
         <h2 className="pp-heading" id={`collection-${block.id}`}>
           {config.title}
         </h2>
       )}
       {config.layout === "carousel" ? (
-        <Carousel label={config.title}>{items}</Carousel>
+        <Carousel label={config.title} noun={songs ? "items" : "links"}>
+          {items}
+        </Carousel>
       ) : (
         <ul className="pp-cards" data-layout={config.layout}>
           {items}
@@ -537,7 +547,7 @@ function isIncomplete(block: ViewBlock): block is IncompleteBlock {
   return "incomplete" in block;
 }
 
-type Extras = { card?: boolean; links?: readonly ViewBlock[]; layout?: BlockConfig<"collection">["layout"] };
+type Extras = { card?: boolean; links?: readonly ViewBlock[]; layout?: BlockConfig<"collection">["layout"]; songSize?: SongSize | "tile" };
 
 function RenderBlock({ block, ctx, ...rest }: { block: Block; ctx: RenderContext } & Extras) {
   if (!isRenderableBlockType(block.type)) return null;
@@ -573,7 +583,7 @@ export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext,
   });
 }
 
-const collectionOf = (b: ViewBlock) => (isIncomplete(b) ? b.collection : b.type === "link" || b.type === "product" || b.type === "presave" ? b.config.collection : undefined);
+const collectionOf = (b: ViewBlock) => (isIncomplete(b) ? b.collection : b.type === "link" || b.type === "product" || b.type === "presave" || b.type === "music" ? b.config.collection : undefined);
 
 /**
  * `part` splits off a leading social row: with a shop, the page draws it above the Home | Shop switch

@@ -6,7 +6,7 @@ import { canonicalPhone, EMAIL_MAX_LENGTH, hasControlChars, hasControlCharsExcep
 import { embedUrlProblem, parseEmbed, type EmbedKind } from "./embeds";
 import { LINK_OPTION_KEYS, linkOptionFields, linkOptionRules, presaveOptionFields, type LinkRule } from "./link-options";
 import { isTimeZone, parseReleaseId } from "./presave";
-import { getService, MAX_PRESAVE_SERVICES, SERVICE_IDS, SERVICE_LABELS } from "./presave-services";
+import { currentService, getService, MAX_PRESAVE_SERVICES, SERVICE_IDS, SERVICE_LABELS } from "./presave-services";
 import { getSocialPlatform, SOCIAL_PLATFORM_IDS, socialDestination } from "./social-platforms";
 
 /**
@@ -172,15 +172,30 @@ const linkBlock = define({
 
 export const COLLECTION_LAYOUTS = ["list", "grid", "carousel", "showcase"] as const;
 
-/** A group of links. The links name it in their `collection` field; their order in the block list is the order inside it. */
+/** How a song is drawn where it stands alone or in a stacked collection: a thin row, or a taller card. */
+export const SONG_SIZES = ["compact", "expanded"] as const;
+export type SongSize = (typeof SONG_SIZES)[number];
+const songSize = z.union([z.literal(""), z.enum(SONG_SIZES)]).transform((v) => v || undefined);
+
+/**
+ * A group of links and songs. They name it in their `collection` field; their order in the block list is the order inside it.
+ * v2 adds `size`, the stacked layout's song size; only "expanded" is stored (compact is the default), so others stay v1.
+ */
 const collectionBlock = define({
   type: "collection",
-  version: 1,
+  version: 2,
   label: "Collection",
-  description: "A group of links under one title, as a list, grid, carousel or showcase.",
+  description: "A group of links and songs under one title, as a list, grid, carousel or showcase.",
   category: "links",
-  schema: z.object({ title: optionalPlainText(100), layout: z.enum(COLLECTION_LAYOUTS) }).strict(),
-  defaults: () => ({ title: "", layout: "list" as const }),
+  schema: z
+    .object({
+      title: optionalPlainText(100),
+      layout: z.enum(COLLECTION_LAYOUTS),
+      size: songSize.transform((v) => (v === "expanded" ? v : undefined)).optional(),
+    })
+    .strict(),
+  defaults: () => ({ title: "", layout: "list" as const, size: "" as const }),
+  storedVersion: (config) => (config.size ? 2 : 1),
 });
 
 const ALIGN = z.enum(["inherit", "left", "center"]);
@@ -395,31 +410,54 @@ const embedCoverFields = {
   playerFailed: z.literal(true).optional(),
 };
 
+/** Whether the card draws its title. Stored only when switched off; the title stays in the page's HTML either way. */
+const showTitle = z.boolean().transform((v) => (v ? undefined : false)).optional();
+
 /**
+ * v3 adds `showTitle`; a block without it is still stored as v2.
  * v2: strict, with an allowlisted canonical URL. A stored v1 block
  * that meets these rules reads as v2 and is canonicalized on its next save; one
  * that doesn't (`http:`, a loose path, an unknown key) is unreadable.
  */
 const videoBlock = define({
   type: "video",
-  version: 2,
+  version: 3,
   label: "Video",
   description: "A video from YouTube, Vimeo, Streamable, Loom, Twitch, Kick or Rumble that loads when a visitor asks for it, or a Dailymotion link card.",
   category: "media",
-  schema: z.object({ url: embedUrl("video"), title: optionalPlainText(100), ...embedCoverFields }).strict(),
+  schema: z.object({ url: embedUrl("video"), title: optionalPlainText(100), ...embedCoverFields, showTitle }).strict(),
   defaults: () => ({ url: "", title: "", cover: "" }),
+  storedVersion: (config) => (config.showTitle === false ? 3 : 2),
   migrate: sameConfig,
 });
 
-/** v2: as `video`; v1 had no title. */
+/**
+ * v2: as `video`; v1 had no title. v3 adds the song card's `line`, `isNew`, `layout` and `collection`; a block
+ * without them is still stored as v2. No `layout` (every block from before v3) is drawn expanded; a new block
+ * is given "compact" by the editor, not by `defaults`, so saving an older one doesn't shrink it.
+ */
 const musicBlock = define({
   type: "music",
-  version: 2,
+  version: 3,
   label: "Music",
   description: "A player from Spotify, SoundCloud, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp or TIDAL that loads when a visitor asks for it.",
   category: "media",
-  schema: z.object({ url: embedUrl("music"), title: optionalPlainText(100), ...embedCoverFields }).strict(),
-  defaults: () => ({ url: "", title: "", cover: "" }),
+  schema: z
+    .object({
+      url: embedUrl("music"),
+      title: optionalPlainText(100),
+      ...embedCoverFields,
+      /** A line under the title, typed by the owner: "Single • 2026". */
+      line: optionalPlainText(60),
+      /** The NEW tag. Stored only when true. */
+      isNew: z.boolean().transform((v) => v || undefined).optional(),
+      layout: songSize.optional(),
+      collection: linkOptionFields.collection,
+      showTitle,
+    })
+    .strict(),
+  defaults: () => ({ url: "", title: "", cover: "", line: "", isNew: false, layout: "" as const, collection: "" }),
+  storedVersion: (config) => (config.line || config.isNew || config.layout || config.collection || config.showTitle === false ? 3 : 2),
   migrate: sameConfig,
 });
 
@@ -608,7 +646,7 @@ const serviceUrl = z
   });
 
 /** One row of a pre-save's services. A row without an address is kept, but only hidden. */
-const presaveService = z
+const presaveServiceRow = z
   .strictObject({
     service: z.enum(SERVICE_IDS, "Choose a service"),
     /** An "other" row's own random key, so its clicks stay its own when rows move (`serviceKey`). */
@@ -629,6 +667,9 @@ const presaveService = z
     }
   })
   .transform(({ key, name, ...row }) => (row.service === "other" ? { ...row, key, name } : row));
+
+/** A row for a service no longer listed is read as "Other" (`currentService`). */
+const presaveService = z.preprocess(currentService, presaveServiceRow);
 
 /**
  * A release with a countdown and one button per service. At `releaseAt` it becomes an ordinary music link without

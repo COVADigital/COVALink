@@ -22,10 +22,6 @@ export const PRESAVE_SERVICES = [
   service("soundcloud", "SoundCloud", STREAMING),
   service("pandora", "Pandora", STREAMING),
   service("audiomack", "Audiomack", STREAMING),
-  service("qobuz", "Qobuz", STREAMING),
-  service("anghami", "Anghami", STREAMING),
-  service("boomplay", "Boomplay", STREAMING),
-  service("jiosaavn", "JioSaavn", STREAMING),
   service("amazon", "Amazon", STORE),
   service("itunes", "iTunes", STORE),
   service("bandcamp", "Bandcamp", BANDCAMP),
@@ -38,3 +34,21 @@ export const PRESAVE_SERVICES = [
 export const SERVICE_IDS = PRESAVE_SERVICES.map((s) => s.id) as [string, ...string[]];
 export const MAX_PRESAVE_SERVICES = 20;
 export const getService = (id: string) => PRESAVE_SERVICES.find((s) => s.id === id);
+
+/**
+ * Services listed earlier and since removed. A stored row for one is read as "Other" with its name, and keeps the
+ * click key it always had (`serviceKey`), so its counts go on and a page loaded before the change still works.
+ */
+const REMOVED = [
+  { id: "qobuz", name: "Qobuz", key: "qobuz000" },
+  { id: "anghami", name: "Anghami", key: "anghami0" },
+  { id: "boomplay", name: "Boomplay", key: "boomplay" },
+  { id: "jiosaavn", name: "JioSaavn", key: "jiosaavn" },
+];
+
+export function currentService<T>(row: T): T {
+  const was = REMOVED.find((s) => s.id === (row as { service?: unknown } | null)?.service);
+  return was ? { ...row, service: "other", key: was.key, name: was.name } : row;
+}
+
+export const removedServiceId = (key: string | undefined) => REMOVED.find((s) => s.key === key)?.id;

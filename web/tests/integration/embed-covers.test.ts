@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -26,8 +26,11 @@ import * as svc from "@/features/profiles/service";
 import { bootstrapSuperAdmin } from "@/features/setup/service";
 import { signUp } from "../support/auth-http";
 import { resetDatabase, testSql } from "../support/db";
+import { removeDeezerCovers } from "../../scripts/deezer-covers-core.mjs";
+import { keySegments } from "@/features/media/layout.mjs";
 import { TEST_SETUP_TOKEN } from "../support/test-env";
 
+const mediaRoot = () => path.resolve(process.env.STORAGE_LOCAL_PATH!);
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const header = { header: { displayName: "Ana", bio: "" }, seo: { noindex: false } };
 const YT = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
@@ -238,6 +241,63 @@ describe("covers copied when a video or music block is saved", () => {
     // The refused look-ups are not marked as done, so a later save tries them again.
     const [last] = (await draftBlocks()).slice(-1);
     expect(last.config.coverFor).toBeUndefined();
+  });
+});
+
+describe("Deezer covers, which may not be kept", () => {
+  const DEEZER = "https://www.deezer.com/track/3135556";
+
+  /** A block as an earlier release stored it: with the server's copy of Deezer's cover. */
+  async function earlier(n: number, config: object, published: boolean) {
+    const url = await bobsAsset();
+    const key = url.split("/").pop()!;
+    await testSql()`update media_assets set owner_id = ${alice}, original_name = 'Deezer cover' where storage_key = ${key}`;
+    const block = { id: ID(n), type: "music", version: 2, visible: true, config: { url: DEEZER, coverAuto: url, coverFor: DEEZER, ...config } };
+    await testSql()`update profiles set draft = jsonb_set(draft, '{blocks}', draft->'blocks' || ${testSql().json([block])}) where id = ${profileId}`;
+    if (published) await testSql()`update profiles set published = draft, published_revision = draft_revision, published_at = now(), is_published = true where id = ${profileId}`;
+    return url;
+  }
+  const clean = (options?: { dryRun: boolean }) => removeDeezerCovers(testSql(), mediaRoot(), options);
+  const documents = async () => JSON.stringify((await testSql()`select draft, published from profiles where id = ${profileId}`)[0]);
+
+  it("fetches and stores nothing for a Deezer address", async () => {
+    const { calls } = providers();
+    expect((await save([M(1, DEEZER)], 0)).needsAttention).toBeNull();
+    expect((await draftBlocks())[0].config).toEqual({ url: DEEZER });
+    expect(calls).toEqual([]);
+    expect(await assets(alice)).toHaveLength(0);
+  });
+
+  it("deletes an earlier copy when the block is saved and published again", async () => {
+    providers();
+    await earlier(1, {}, true);
+    const saved = await save([M(1, DEEZER)], 0);
+    expect(await assets(alice)).toHaveLength(1); // the published page still refers to it
+    await svc.publishProfile(alice, profileId, { expectedRevision: saved.revision });
+    expect(await assets(alice)).toHaveLength(0);
+  });
+
+  it("removes stored copies from pages nobody saves again, keeps what the owner chose, and is safe to run twice", async () => {
+    const gone = await earlier(1, {}, true);
+    const chosen = await earlier(2, {}, true);
+    const own = await bobsAsset();
+    await testSql()`update media_assets set owner_id = ${alice} where storage_key = ${own.split("/").pop()!}`;
+    // The second copy is also the cover the owner picked, and a third block has the owner's own picture.
+    await testSql()`update profiles set draft = jsonb_set(draft, '{blocks,1,config,cover}', ${testSql().json(chosen)}) where id = ${profileId}`;
+    await earlier(3, { cover: own }, false).then(() => undefined);
+
+    expect(await clean({ dryRun: true })).toEqual({ blocks: 5, images: 2 });
+    expect(await assets(alice)).toHaveLength(4);
+    expect(await documents()).toContain(gone);
+
+    expect(await clean()).toEqual({ blocks: 5, images: 2 });
+    const kept = (await assets(alice)).map((r) => `/media/${r.storage_key}`);
+    expect(kept.sort()).toEqual([chosen, own].sort());
+    expect(await documents()).not.toContain("coverAuto");
+    expect(await documents()).not.toContain(gone);
+    await expect(stat(path.join(mediaRoot(), ...keySegments(gone.split("/").pop()!)))).rejects.toThrow();
+    expect(await clean()).toEqual({ blocks: 0, images: 0 });
+    expect(await assets(alice)).toHaveLength(2);
   });
 });
 

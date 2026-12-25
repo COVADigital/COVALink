@@ -154,7 +154,8 @@ export function Animate({ item, list }: PowerUpProps) {
               className="sr-only"
             />
             <span
-              className={effect === "none" ? "" : "pp-motion-link"}
+              // A block: an inline box can't be moved or scaled.
+              className={effect === "none" ? "" : "pp-motion-link inline-block"}
               data-motion={effect === "none" ? undefined : effect}
               // Plays again each time the effect is chosen.
               key={String(item.values.animation === effect)}

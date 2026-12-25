@@ -20,7 +20,7 @@ import { BLOCK_DEFINITIONS } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import type { ShopSettings } from "@/features/profiles/document";
 import type { BlockEditorProps } from "../block-editors";
-import { collectionOf, hasPowerUps, inLinks, itemLabel, SHOP_CONTAINER, type EditableItem } from "../block-items";
+import { collectionOf, inLinks, isCollectable, itemLabel, SHOP_CONTAINER, type EditableItem } from "../block-items";
 import { ctrlId, type BlockListState } from "../use-block-list";
 import { AddDialog } from "./add-dialog";
 import { BlockDetail } from "./block-detail";
@@ -87,8 +87,11 @@ const focusMenu = (item: EditableItem) => (e: Event) => {
   document.getElementById(ctrlId(item.id, "menu"))?.focus();
 };
 
+/** What a collection's own + offers. */
+const IN_COLLECTIONS = ["link", "music"] as const;
+
 /** Where the block being chosen goes, or null when the Add dialog is closed. */
-type Adding = { before?: string } | null;
+type Adding = { before?: string; collection?: string } | null;
 
 function ListView({
   list,
@@ -120,8 +123,7 @@ function ListView({
     onTick: (id) => setTicked((t) => (t?.has(id) ? new Set([...t].filter((x) => x !== id)) : new Set([...(t ?? []), id]))),
     onShare: setSharing,
     onDeleteCollection: setDeleting,
-    // A collection holds only links, so there is nothing to choose.
-    onAdd: (where) => (where.collection ? list.add("link", where) : setAdding(where)),
+    onAdd: setAdding,
   };
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4 pb-8 ed-lg:gap-5">
@@ -204,12 +206,12 @@ function ListView({
         />
       )}
 
-      {adding && <AddDialog media={media} onClose={() => setAdding(null)} onAdd={({ type, values }) => list.add(type, { ...adding, values })} />}
+      {adding && <AddDialog media={media} only={adding.collection ? IN_COLLECTIONS : undefined} onClose={() => setAdding(null)} onAdd={({ type, values }) => list.add(type, { ...adding, values })} />}
       {sharing && <ShareLink item={sharing} profile={profile} onClose={() => setSharing(null)} onCloseAutoFocus={focusMenu(sharing)} />}
       {deleting && (
         <ConfirmDialog
           title="Delete collection"
-          text={`“${itemLabel(deleting)}” is removed, and the links in it move to the archive. You can restore them there.`}
+          text={`“${itemLabel(deleting)}” is removed, and what’s in it moves to the archive, where you can restore it.`}
           action="Delete collection"
           onConfirm={() => list.removeCollection(deleting.id)}
           onClose={() => setDeleting(null)}
@@ -249,7 +251,7 @@ function SortableBlocks({ top, ctx, label, testId }: { top: EditableItem[]; ctx:
     const only = (test: (id: string) => boolean) => ({ ...args, droppableContainers: args.droppableContainers.filter((c) => test(String(c.id))) });
     if (!args.pointerCoordinates) return closestCenter(only((c) => sameList(id, c)));
     const dragged = find(id);
-    if (!shop && dragged && (hasPowerUps(dragged.type) || dragged.type === "product")) {
+    if (!shop && dragged && isCollectable(dragged.type)) {
       const [over] = pointerWithin(only((c) => c.startsWith("drop-")));
       if (over) {
         const links = closestCenter(only((c) => !c.startsWith("drop-") && dropId(containerOf(c)) === over.id));
@@ -308,7 +310,7 @@ function SortableBlocks({ top, ctx, label, testId }: { top: EditableItem[]; ctx:
         announcements,
         screenReaderInstructions: {
           draggable:
-            "To reorder with the keyboard, press Space to pick up this block, use the arrow keys to move it, then press Space to drop it or Escape to cancel. More actions, Move does the same, and moves links into and out of collections.",
+            "To reorder with the keyboard, press Space to pick up this block, use the arrow keys to move it, then press Space to drop it or Escape to cancel. More actions, Move does the same, and moves items into and out of collections.",
         },
       }}
     >
@@ -326,7 +328,7 @@ function SortableBlocks({ top, ctx, label, testId }: { top: EditableItem[]; ctx:
 /** What can be done to the ticked blocks. */
 function BulkActions({ list, ticked, disabled, onDone }: { list: BlockListState; ticked: ReadonlySet<string>; disabled: boolean; onDone: () => void }) {
   const group = list.items.filter((i) => ticked.has(i.id));
-  const links = group.filter((i) => hasPowerUps(i.type) || i.type === "product");
+  const links = group.filter((i) => isCollectable(i.type));
   const ids = group.map((i) => i.id);
   const collections = list.inContainer("").filter((i) => i.type === "collection");
   const off = disabled || group.length === 0;
@@ -346,7 +348,7 @@ function BulkActions({ list, ticked, disabled, onDone }: { list: BlockListState;
         </button>
         {collections.length > 0 && (
           <select
-            aria-label="Move the selected links"
+            aria-label="Move the selected items"
             value=""
             disabled={disabled || links.length === 0}
             onChange={(e) =>
@@ -360,7 +362,7 @@ function BulkActions({ list, ticked, disabled, onDone }: { list: BlockListState;
             className={`${PILL_LINE} max-w-56`}
           >
             <option value="" disabled>
-              Move links to…
+              Move items to…
             </option>
             <option value="out">Out of collections</option>
             {collections.map((c) => (

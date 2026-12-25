@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { nodeFileTrace } = require("next/dist/compiled/@vercel/nft");
 
-const ENTRY_POINTS = ["scripts/migrate.mjs", "scripts/media-gc.mjs", "scripts/analytics-purge.mjs", "scripts/healthcheck.mjs"];
+const ENTRY_POINTS = ["scripts/migrate.mjs", "scripts/media-gc.mjs", "scripts/deezer-covers.mjs", "scripts/analytics-purge.mjs", "scripts/healthcheck.mjs"];
 const base = process.cwd();
 const outDir = path.join(base, ".next", "standalone");
 

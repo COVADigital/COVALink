@@ -2,7 +2,7 @@ import type { ViewBlock } from "@/components/profile/blocks";
 import type { Archived, Block } from "@/features/blocks/block";
 import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, isEditableBlockType, type EditableBlockType } from "@/features/blocks/definitions";
 import { issueField, type BlockInput } from "@/features/blocks/input";
-import { getService } from "@/features/blocks/presave-services";
+import { currentService, getService } from "@/features/blocks/presave-services";
 import { getSocialPlatform } from "@/features/blocks/social-platforms";
 import { contactDisplayName } from "@/features/blocks/vcard";
 
@@ -74,6 +74,9 @@ function initialRows(type: EditableBlockType, config: object): SocialRow[] | und
 /** Blocks a schedule, rules, a lock, an animation and a priority can be set on. */
 export const hasPowerUps = (type: EditableBlockType) => type === "link" || type === "presave";
 
+/** Blocks a collection can hold: links, pre-saves, songs, and products shown on Home. */
+export const isCollectable = (type: EditableBlockType) => hasPowerUps(type) || type === "music" || type === "product";
+
 /** A new row: hidden until it has an address, with the service's usual label. */
 export function newServiceRow(service: string): ServiceRow {
   const key = service === "other" ? { key: newBlockId().replace(/-/g, "").slice(0, 8), name: "" } : {};
@@ -83,7 +86,7 @@ export function newServiceRow(service: string): ServiceRow {
 function initialServices(config: object): ServiceRow[] {
   const { services } = config as { services?: unknown };
   return Array.isArray(services)
-    ? services.map((r: Partial<ServiceRow>) => ({ ...r, service: r.service ?? "other", url: r.url ?? "", releasedUrl: r.releasedUrl ?? "", label: r.label ?? "Go To" }))
+    ? services.map(currentService).map((r: Partial<ServiceRow>) => ({ ...r, service: r.service ?? "other", url: r.url ?? "", releasedUrl: r.releasedUrl ?? "", label: r.label ?? "Go To" }))
     : [];
 }
 
@@ -136,9 +139,10 @@ export function createItem(type: EditableBlockType): EditableItem {
   const defaults = BLOCK_DEFINITIONS[type].defaults();
   const rows = initialRows(type, defaults);
   const rules = initialRules(type, defaults);
+  // A new song starts compact; stored ones without the field stay expanded.
   // A new text block starts as a card; stored ones without the field stay plain. A new pre-save starts in the
   // owner's time zone, with the three most used services ready for their addresses.
-  const start: FieldValues = type === "text" ? { card: "true" } : type === "presave" ? { releaseZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {};
+  const start: FieldValues = type === "music" ? { layout: "compact" } : type === "text" ? { card: "true" } : type === "presave" ? { releaseZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {};
   return { id: newBlockId(), type, visible: true, ...(type === "presave" ? { services: ["spotify", "apple-music", "tidal"].map(newServiceRow) } : {}), values: { ...toValues(defaults), ...start }, ...(rows ? { rows } : {}), ...(rules ? { rules } : {}), ...(type === "product" ? { photos: [] } : {}) };
 }
 
@@ -171,6 +175,11 @@ export function itemConfig(item: EditableItem): Record<string, unknown> {
   }
   if (item.type === "link") return { ...item.values, rules: item.rules ?? [] };
   if (item.type === "presave") return { ...item.values, rules: item.rules ?? [], services: item.services ?? [] };
+  if (item.type === "video" || item.type === "music") {
+    const { showTitle, ...values } = item.values;
+    // On unless switched off, and only "off" is sent.
+    return { ...values, ...(showTitle === "false" ? { showTitle: false } : {}), ...(item.type === "music" ? { isNew: values.isNew === "true" } : {}) };
+  }
   if (item.type === "text") {
     const card = item.values.card === "true";
     return { ...item.values, title: card ? item.values.title : "", card };
@@ -300,7 +309,7 @@ export const inLinks = (item: EditableItem) => item.type !== "product" || item.v
 
 /** The collection a block is shown in on Links, "" at the top level (also when its collection is gone). */
 export function collectionOf(item: EditableItem, items: readonly EditableItem[]): string {
-  const id = hasPowerUps(item.type) || item.type === "product" ? item.values.collection : "";
+  const id = isCollectable(item.type) ? item.values.collection : "";
   return id && items.some((i) => i.id === id && i.type === "collection" && !i.archived) ? id : "";
 }
 

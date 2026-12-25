@@ -194,7 +194,7 @@ describe("cover hosts", () => {
     ["streamable", "https://cdn-cf-east.streamable.com/image/a.jpg", false],
     ["loom", "https://cdn.loom.com/sessions/thumbnails/a.gif", true],
     ["loom", "https://cdn.loom.com.evil.example/a.gif", false],
-    ["deezer", "https://cdn-images.dzcdn.net/images/cover/a/1000x1000.jpg", true],
+    ["deezer", "https://cdn-images.dzcdn.net/images/cover/a/1000x1000.jpg", false],
     ["deezer", "https://e-cdns-images.dzcdn.net/images/cover/a.jpg", false],
     ["mixcloud", "https://thumbnailer.mixcloud.com/unsafe/600x600/a.jpg", true],
     ["applemusic", "https://is1-ssl.mzstatic.com/image/thumb/a/1200x630wp-60.jpg", true],
@@ -319,13 +319,18 @@ describe("oEmbed covers of the new providers", () => {
     ["https://www.dailymotion.com/video/x8ixzj0", "video", "https://www.dailymotion.com/services/oembed?format=json&url=https%3A%2F%2Fwww.dailymotion.com%2Fvideo%2Fx8ixzj0"],
     ["https://streamable.com/moo", "video", "https://api.streamable.com/oembed.json?url=https%3A%2F%2Fstreamable.com%2Fmoo"],
     [`https://www.loom.com/share/${LOOM}`, "video", `https://www.loom.com/v1/oembed?url=https%3A%2F%2Fwww.loom.com%2Fshare%2F${LOOM}`],
-    ["https://www.deezer.com/track/3135556", "music", "https://api.deezer.com/oembed?url=https%3A%2F%2Fwww.deezer.com%2Ftrack%2F3135556"],
     ["https://www.mixcloud.com/a/b/", "music", "https://app.mixcloud.com/oembed/?format=json&url=https%3A%2F%2Fwww.mixcloud.com%2Fa%2Fb%2F"],
   ] as const)("asks the fixed endpoint for %s", async (url, kind, endpoint) => {
-    const host = { "www.dailymotion.com": "https://s1.dmcdn.net/v/a/x720", "streamable.com": "https://cdn-cf-west.streamable.com/image/a.jpg", "www.loom.com": "https://cdn.loom.com/sessions/thumbnails/a.gif", "www.deezer.com": "https://cdn-images.dzcdn.net/a.jpg", "www.mixcloud.com": "https://thumbnailer.mixcloud.com/a" }[new URL(url).hostname]!;
+    const host = { "www.dailymotion.com": "https://s1.dmcdn.net/v/a/x720", "streamable.com": "https://cdn-cf-west.streamable.com/image/a.jpg", "www.loom.com": "https://cdn.loom.com/sessions/thumbnails/a.gif", "www.mixcloud.com": "https://thumbnailer.mixcloud.com/a" }[new URL(url).hostname]!;
     const { calls, bytes } = await run(url, kind, host);
     expect(calls[0]).toBe(endpoint);
     expect(bytes).not.toBeNull();
+  });
+
+  it("never asks Deezer for a cover, whose terms bar keeping a copy", async () => {
+    const { calls, bytes } = await run("https://www.deezer.com/track/3135556", "music", "https://cdn-images.dzcdn.net/a.jpg");
+    expect(calls).toEqual([]);
+    expect(bytes).toBeNull();
   });
 
   it("completes an address that came without its scheme, and takes Loom's still instead of the animation", async () => {

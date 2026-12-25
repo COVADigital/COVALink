@@ -6,6 +6,14 @@ import { mediaKeyFromUrl } from "./layout.mjs";
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const EMBED_TYPES: Record<string, EmbedKind> = { video: "video", music: "music" };
 
+/** Whether the provider's terms bar keeping a copy of its cover (Deezer): none is fetched, stored or shown. */
+export const coverCopyBarred = (address: unknown) => typeof address === "string" && parseEmbed(address, "music")?.provider === "deezer";
+
+/** The picture a card shows: the owner's own choice, else the server's copy unless its provider bars one. */
+export function shownCover(config: { url?: string; cover?: string; coverAuto?: string; coverFor?: string }): string | undefined {
+  return config.cover ?? (coverCopyBarred(config.url) || coverCopyBarred(config.coverFor) ? undefined : config.coverAuto);
+}
+
 function embedBlocks(blocks: unknown): Record<string, unknown>[] {
   return Array.isArray(blocks) ? blocks.filter((b): b is Record<string, unknown> => isObject(b) && typeof b.type === "string" && Object.hasOwn(EMBED_TYPES, b.type) && isObject(b.config)) : [];
 }
@@ -67,7 +75,7 @@ export function addressesToLookUp(blocks: unknown, known: Map<string, string | n
   for (const b of embedBlocks(blocks)) {
     const url = (b.config as { url?: unknown }).url;
     const embed = typeof url === "string" ? parseEmbed(url, EMBED_TYPES[b.type as string]) : null;
-    if (embed && !known.has(embed.canonicalUrl) && !seen.has(embed.canonicalUrl)) {
+    if (embed && !coverCopyBarred(embed.canonicalUrl) && !known.has(embed.canonicalUrl) && !seen.has(embed.canonicalUrl)) {
       seen.add(embed.canonicalUrl);
       out.push({ address: embed.canonicalUrl, kind: embed.kind });
     }
@@ -93,6 +101,8 @@ export function applyCovers(blocks: unknown[], stored: unknown[], found: FoundCo
     delete config.playerFailed;
     const embed = typeof config.url === "string" ? parseEmbed(config.url, EMBED_TYPES[b.type]) : null;
     const a = embed?.canonicalUrl ?? "";
+    // A copy stored earlier is dropped here; the save's sweep then deletes it once nothing holds it.
+    if (coverCopyBarred(a)) return { ...b, config };
     // A look-up that found no cover never drops one already stored for the address.
     const src = embed ? (known.has(a) ? known.get(a) : found.has(a) ? (found.get(a) ?? old.get(a) ?? null) : old.get(a)) : undefined;
     if (!embed || src === undefined) return { ...b, config };
