@@ -127,6 +127,14 @@ describe("subscribe", () => {
     expect(await listContacts(alice, profileId)).toEqual([expect.objectContaining({ email: "visitor@example.com", status: "confirmed" })]);
   });
 
+  it("takes no sign-up through a form that is scheduled off", async () => {
+    const off = { ...SUBSCRIBE, config: { ...SUBSCRIBE.config, hideAt: "2026-01-01T00:00:00.000Z" } };
+    await svc.publishProfile(alice, profileId, { expectedRevision: 1, patch: { header: { displayName: "Alice Ames", bio: "" }, seo: { noindex: false }, blocks: [off] } });
+    expect((await subscribe({ email: "v@example.com" })).status).toBe(202);
+    expect(await rows()).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
   it("answers the same for a confirmed address and sends it nothing", async () => {
     await subscribe({ email: "v@example.com" });
     await confirm(tokenFrom(sent[0], "confirm"));

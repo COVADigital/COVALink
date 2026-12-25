@@ -112,15 +112,16 @@ test("a product is added on the Shop tab with two photos in the order chosen, a 
   await open(page);
   await tab(page, "Shop").click();
   await expect(page.getByTestId("shop-empty")).toHaveText("Nothing on your shop yet.");
-  // The preview follows the tab: the shop view, with nothing in it yet.
-  await expect(preview(page)).toContainText("Nothing on your shop yet");
+  // The preview follows the tab: the shop view, with only the header while there is nothing in it.
+  await expect(preview(page).locator(".pp-header")).toBeVisible();
+  await expect(preview(page).locator(".pp-shop, .pp-blocks")).toHaveCount(0);
 
   await page.getByTestId("shop-tab").getByRole("button", { name: "Product", exact: true }).click();
   const detail = blockDetail(page);
   const title = detail.getByLabel("Title", { exact: true });
   await expect(title).toBeFocused();
   // A product's settings still show the shop in the preview.
-  await expect(preview(page)).toContainText("Nothing on your shop yet");
+  await expect(preview(page).locator(".pp-blocks")).toHaveCount(0);
 
   await title.fill("Ceramic mug");
   const address = detail.getByLabel("Link", { exact: true });
@@ -226,8 +227,9 @@ test("products are not in the Links list, and the other buttons show their click
   await expect(linksList(page)).not.toContainText("Ceramic mug");
   await expect(linksList(page).getByTestId("block-card")).toHaveCount(4);
   const row = (type: string) => linksList(page).locator(`[data-block-type="${type}"]`);
-  await expect(row("contact")).toContainText("0 clicks");
+  await expect(row("contact")).toContainText("0 saves");
   await expect(row("message")).toContainText("0 clicks");
+  await expect(row("message")).toContainText("Not on your page"); // This server has no email.
   await expect(row("social")).toContainText("0 clicks");
   await expect(row("link")).toContainText("0 clicks · example.com");
   // Several can be chosen on Links only, and never include a product.
@@ -252,7 +254,7 @@ test("clicks are counted per social icon, on the top bar's buttons and on a prod
     await click(product, "share", 1);
   });
   await open(page);
-  await expect(linksList(page).locator('[data-block-type="contact"]')).toContainText("3 clicks");
+  await expect(linksList(page).locator('[data-block-type="contact"]')).toContainText("3 saves");
   await expect(linksList(page).locator('[data-block-type="social"]')).toContainText("3 clicks");
   await linksList(page).locator('[data-block-type="social"]').getByRole("button", { name: /^Edit / }).click();
   await expect(blockDetail(page).getByTestId("social-clicks")).toHaveText(["2 clicks", "1 click"]);

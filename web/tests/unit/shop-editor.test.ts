@@ -84,7 +84,11 @@ describe("which rows show a click count", () => {
   it("is everything a visitor can press, an image only when it links somewhere", () => {
     const counted = ["link", "social", "email", "phone", "contact", "subscribe", "message", "video", "music", "product"] as const;
     for (const type of counted) expect(countsClicks(createItem(type)), type).toBe(true);
-    for (const type of ["heading", "text", "divider", "spacer", "collection"] as const) expect(countsClicks(createItem(type)), type).toBe(false);
+    for (const type of ["heading", "divider", "spacer", "collection"] as const) expect(countsClicks(createItem(type)), type).toBe(false);
+    // A new text block is a card, which visitors open; plain text has nothing to press.
+    const text = createItem("text");
+    expect(countsClicks(text)).toBe(true);
+    expect(countsClicks({ ...text, values: { ...text.values, card: "false" } })).toBe(false);
     const image = createItem("image");
     expect(countsClicks(image)).toBe(false);
     expect(countsClicks({ ...image, values: { ...image.values, href: "https://example.com" } })).toBe(true);

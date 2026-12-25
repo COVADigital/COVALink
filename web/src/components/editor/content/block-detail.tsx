@@ -8,16 +8,17 @@ import { parseEmbed, type EmbedInfo } from "@/features/blocks/embeds";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import { parseLinkUrl } from "@/lib/validation/url";
 import { BLOCK_EDITORS, blockFieldId, type BlockEditorProps } from "../block-editors";
-import { collectionOf, hasPowerUps, inLinks, itemLabel, type EditableItem } from "../block-items";
+import { collectionOf, inLinks, itemLabel, playerOptions, powerUpsFor, type EditableItem } from "../block-items";
 import { serviceKey, serviceName } from "@/features/blocks/presave";
+import { getSocialPlatform } from "@/features/blocks/social-platforms";
 import { LayoutChoice } from "./layout-choice";
 import { PreSaveDetails, PreSaveScreen } from "./presave";
 import { ctrlId, type BlockListState, type LinkTab, type OpenBlock, type PowerUp } from "../use-block-list";
 import { MoveMenu } from "./move-menu";
-import { Animate, LockLink, POWER_UPS, PowerUpList, Prioritize, Rules, Schedule, type PowerUpProps } from "./power-ups";
+import { Animate, LockLink, nounOf, POWER_UPS, PowerUpList, Prioritize, Rules, Schedule, type PowerUpProps } from "./power-ups";
 import { ShareLink } from "./share";
 import { ThumbnailButton } from "./thumbnail";
-import { clickText, type PanelProfile } from "./types";
+import { countOf, type PanelProfile } from "./types";
 import { Field, IconCircle, PanelHeader, PILL_LINE } from "./ui";
 
 const TABS: [LinkTab, string, LucideIcon][] = [
@@ -27,7 +28,7 @@ const TABS: [LinkTab, string, LucideIcon][] = [
 ];
 const SCREENS = { schedule: Schedule, animate: Animate, prioritize: Prioritize, rules: Rules, lock: LockLink };
 
-/** One block's settings, in place of the list. A link or pre-save also has power-ups and its own click counts; a product has the counts too. */
+/** One block's settings, in place of the list: its details, its power-ups and, for one that can be pressed, its counts. A collection has only power-ups. */
 export function BlockDetail({
   item,
   open,
@@ -52,10 +53,14 @@ export function BlockDetail({
   const props: PowerUpProps = { item, list, errors: fields, countryKnown: profile.countryKnown };
   const typeLabel = BLOCK_DEFINITIONS[item.type].label;
   const product = item.type === "product";
-  const powers = hasPowerUps(item.type);
+  const collection = item.type === "collection";
+  const shareable = item.type === "link" || item.type === "presave" || product;
   const presaveScreen = item.type === "presave" && open.sub === "presave";
-  // A link or pre-save has three tabs, a product two (no power-ups).
-  const tabs = product ? TABS.filter(([id]) => id !== "powerups") : TABS;
+  const counted = powerUpsFor(item).insights;
+  // A collection has no tabs: its details are edited in the list.
+  const tabs = collection ? [] : TABS.filter(([id]) => id !== "insights" || counted);
+  const tab = collection ? "powerups" : open.tab === "insights" && !counted ? "details" : open.tab;
+  const tabbed = tabs.length > 0 && !sub && !presaveScreen;
   return (
     <section aria-label={`${typeLabel} settings`} data-testid="block-detail" className="grid min-w-0 grid-cols-1 gap-2.5 pb-8 ed-lg:pr-1 ed-lg:pl-3.5">
       {presaveScreen ? (
@@ -94,8 +99,8 @@ export function BlockDetail({
                 disabled={disabled}
                 onClick={() => list.setVisible([item.id], !item.visible)}
               />
-              {(powers || product) && <IconCircle Icon={Share} label={`Share “${label}”`} onClick={() => setSharing(true)} />}
-              <DropdownMenu>
+              {shareable && <IconCircle Icon={Share} label={`Share “${label}”`} onClick={() => setSharing(true)} />}
+              {!collection && <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <IconCircle Icon={MoreHorizontal} label={`More actions for “${label}”`} disabled={disabled} />
                 </DropdownMenuTrigger>
@@ -112,7 +117,7 @@ export function BlockDetail({
                     Archive
                   </DropdownMenuItem>
                 </DropdownMenuContent>
-              </DropdownMenu>
+              </DropdownMenu>}
             </>
           )}
         </PanelHeader>
@@ -122,13 +127,13 @@ export function BlockDetail({
           {message}
         </p>
       )}
-      {(powers || product) && !sub && !presaveScreen && (
-        <div role="group" aria-label={`${typeLabel} settings`} className={`grid rounded-full bg-cl-inset p-0.5 ${product ? "grid-cols-2" : "grid-cols-3"}`}>
+      {tabbed && (
+        <div role="group" aria-label={`${typeLabel} settings`} className={`grid rounded-full bg-cl-inset p-0.5 ${tabs.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
           {tabs.map(([id, name, Icon]) => (
             <button
               key={id}
               type="button"
-              aria-pressed={open.tab === id}
+              aria-pressed={tab === id}
               onClick={() => list.tab(id)}
               className="flex min-h-9 items-center justify-center gap-1.5 rounded-full text-sm font-medium text-cl-ink-2 outline-none focus-visible:ring-2 focus-visible:ring-cl-accent aria-pressed:bg-cl-surface aria-pressed:text-cl-ink aria-pressed:shadow-[0_0_0_1px_var(--cl-line-strong)] max-ed-lg:min-h-11"
             >
@@ -138,24 +143,22 @@ export function BlockDetail({
           ))}
         </div>
       )}
-      <fieldset disabled={disabled} className={`grid min-w-0 grid-cols-1 gap-4 ${(powers || product) && !sub && !presaveScreen ? "mt-3.5" : ""}`}>
+      <fieldset disabled={disabled} className={`grid min-w-0 grid-cols-1 gap-4 ${tabbed ? "mt-3.5" : ""}`}>
         <legend className="sr-only">{typeLabel} settings</legend>
-        {product && open.tab === "insights" ? (
-          <Insights item={item} profile={profile} />
-        ) : !powers ? (
-          <OtherDetails item={item} list={list} media={media} errors={fields} targets={profile.targets[item.id]} />
-        ) : presaveScreen ? (
+        {presaveScreen ? (
           <PreSaveScreen item={item} list={list} errors={fields} media={media} disabled={disabled} screen={open.screen ?? "details"} />
         ) : sub ? (
           <PowerUpScreen id={sub.id} {...props} />
-        ) : open.tab === "powerups" ? (
+        ) : tab === "powerups" ? (
           <PowerUpList item={item} list={list} />
-        ) : open.tab === "insights" ? (
+        ) : tab === "insights" ? (
           <Insights item={item} profile={profile} />
         ) : item.type === "presave" ? (
           <PreSaveDetails item={item} list={list} errors={fields} media={media} />
-        ) : (
+        ) : item.type === "link" ? (
           <LinkDetails {...props} media={media} disabled={disabled} />
+        ) : (
+          <OtherDetails item={item} list={list} media={media} errors={fields} targets={profile.targets[item.id]} />
         )}
       </fieldset>
       {sharing && <ShareLink item={item} profile={profile} onClose={() => setSharing(false)} />}
@@ -239,12 +242,13 @@ function PlayerOffer({ item, list, disabled }: { item: EditableItem; list: Block
     v.description?.trim() && "its description",
     v.icon && !v.thumbnail && "its icon",
     v.lock !== "none" && "its lock (the address becomes public)",
-    item.rules?.length && "its rules",
-    (v.showAt || v.hideAt) && "its schedule",
-    v.animation !== "none" && "its animation",
+    item.rules?.some((r) => r.then === "change" && r.url) && "its rules' other addresses",
+    v.animation === "shimmer" && "its animation",
     v.priority !== "none" && "its priority",
     kind === "video" && collectionOf(item, list.items) && "its place in the collection",
   ].filter(Boolean);
+  const collection = kind === "video" ? list.items.find((i) => i.id === collectionOf(item, list.items)) : undefined;
+  const hides = item.visible && !playerOptions(item, collection).visible;
   const full = list.items.length >= MAX_BLOCKS;
   return (
     <div role="group" aria-label="Player" className="grid justify-items-start gap-2 rounded-2xl bg-cl-inset p-3.5 text-sm" data-testid="player-offer">
@@ -252,6 +256,7 @@ function PlayerOffer({ item, list, disabled }: { item: EditableItem; list: Block
         This can play on your page as a {label} player; the link moves to your archive and its shared address stops working.
       </p>
       {lost.length > 0 && <p className="font-medium">The player won&apos;t have {lost.join(", ")}.</p>}
+      {hides && <p className="font-medium">It starts hidden, because not everyone can see the collection it leaves.</p>}
       {full && <p>Delete a block first: you&apos;re at the limit of {MAX_BLOCKS}.</p>}
       <button type="button" className={PILL_LINE} disabled={disabled || full} onClick={() => list.toPlayer(item.id, kind, found.url)}>
         Turn into a {kind} block
@@ -260,86 +265,67 @@ function PlayerOffer({ item, list, disabled }: { item: EditableItem; list: Block
   );
 }
 
+type CountRow = { key: string; name: string; dot?: string; total: number; week: number };
+
 function Insights({ item, profile }: { item: EditableItem; profile: PanelProfile }) {
-  const { total, week, shared, sharedWeek } = profile.clicks[item.id] ?? { total: 0, week: 0, shared: 0, sharedWeek: 0 };
-  const rows = [
-    ["Total", "bg-cl-ink", total, week],
-    ["On your page", "bg-cl-accent", total - shared, week - sharedWeek],
-    ["Via its shared address", "bg-cl-line-strong", shared, sharedWeek],
-  ] as const;
+  const { column, one, total, week, text } = countOf(item, profile);
+  const signups = item.type === "subscribe";
+  const targets = profile.targets[item.id] ?? {};
+  const all = profile.clicks[item.id] ?? { total: 0, week: 0, shared: 0, sharedWeek: 0 };
+  const rows: CountRow[] = [{ key: "total", name: "Total", dot: "bg-cl-ink", total, week }];
+  // Only a link and a product have a counted address of their own to share.
+  if (item.type === "link" || item.type === "product")
+    rows.push(
+      { key: "page", name: "On your page", dot: "bg-cl-accent", total: total - all.shared, week: week - all.sharedWeek },
+      { key: "shared", name: "Via its shared address", dot: "bg-cl-line-strong", total: all.shared, week: all.sharedWeek },
+    );
+  const part = (key: string, name: string): CountRow => ({ key, name, ...(targets[key] ?? { total: 0, week: 0 }) });
+  // Sign-ups are never purged, so their total isn't bound to the days clicks are kept.
+  const period = signups ? "All time" : `Last ${profile.clickDays} days`;
   return (
     <div className="grid gap-6">
       <p className="rounded-full bg-cl-inset px-4 py-2 text-[0.8125rem]">
-        {total === 0 ? "No clicks yet." : `This ${item.type === "product" ? "product" : item.type === "presave" ? "pre-save" : "link"} has ${clickText(total)}.`}
-        {item.type === "link" && item.values.lock !== "none" && " A locked link counts a click when it's opened."}
+        {total === 0 ? `No ${one}s yet.` : item.type === "social" ? `These icons have ${text}.` : `This ${nounOf(item)} has ${text}.`}
       </p>
-      <table className="w-full text-sm">
-        <caption className="pb-3 text-left text-base font-semibold">Clicks</caption>
-        <thead className="text-xs text-cl-ink-2">
-          <tr>
-            <th scope="col" className="py-2 text-left font-normal">
-              Click type
-            </th>
-            <th scope="col" className="w-28 py-2 text-right font-normal">
-              Last {profile.clickDays} days
-            </th>
-            <th scope="col" className="w-24 py-2 text-right font-normal">
-              Last 7 days
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([name, dot, all, recent]) => (
-            <tr key={name} className="h-12 border-t border-cl-line">
-              <th scope="row" className="text-left font-normal">
-                <span className={`mr-2.5 inline-block size-2 rounded-xs ${dot}`} aria-hidden="true" />
-                {name}
-              </th>
-              <td className="text-right font-medium tabular-nums">{all.toLocaleString("en-US")}</td>
-              <td className="text-right font-medium tabular-nums">{recent.toLocaleString("en-US")}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {item.type === "presave" && (
-        <table className="w-full text-sm">
-          <caption className="pb-3 text-left text-base font-semibold">Clicks by service</caption>
-          <thead className="text-xs text-cl-ink-2">
-            <tr>
-              <th scope="col" className="py-2 text-left font-normal">
-                Service
-              </th>
-              <th scope="col" className="w-28 py-2 text-right font-normal">
-                Last {profile.clickDays} days
-              </th>
-              <th scope="col" className="w-24 py-2 text-right font-normal">
-                Last 7 days
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {(item.services ?? []).map((row) => {
-              const counts = profile.targets[item.id]?.[serviceKey(row)] ?? { total: 0, week: 0 };
-              return (
-                <tr key={serviceKey(row)} className="h-12 border-t border-cl-line">
-                  <th scope="row" className="text-left font-normal">
-                    {serviceName(row)}
-                  </th>
-                  <td className="text-right font-medium tabular-nums">{counts.total.toLocaleString("en-US")}</td>
-                  <td className="text-right font-medium tabular-nums">{counts.week.toLocaleString("en-US")}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <CountTable caption={column} head="Type" period={period} rows={rows} />
+      {item.type === "presave" && <CountTable caption="Clicks by service" head="Service" period={period} rows={(item.services ?? []).map((row) => part(serviceKey(row), serviceName(row)))} />}
+      {item.type === "social" && (
+        <CountTable caption="Clicks by icon" head="Icon" period={period} rows={(item.rows ?? []).map((row, index) => ({ ...part(String(index), getSocialPlatform(row.platform)?.label ?? "Link"), key: row.key }))} />
       )}
-      <p className="text-xs text-cl-ink-2">
-        Counted up to when you opened this page; older clicks are deleted. See visitors, devices and sources in your page&apos;s{" "}
-        <a href={`/dashboard/profiles/${profile.id}/analytics`} className="font-medium text-cl-ink underline underline-offset-2">
-          Insights
-        </a>
-        .
-      </p>
+      {!signups && <p className="text-xs text-cl-ink-2">Older counts are deleted.</p>}
     </div>
+  );
+}
+
+function CountTable({ caption, head, period, rows }: { caption: string; head: string; period: string; rows: CountRow[] }) {
+  return (
+    <table className="w-full text-sm">
+      <caption className="pb-3 text-left text-base font-semibold">{caption}</caption>
+      <thead className="text-xs text-cl-ink-2">
+        <tr>
+          <th scope="col" className="py-2 text-left font-normal">
+            {head}
+          </th>
+          <th scope="col" className="w-28 py-2 text-right font-normal">
+            {period}
+          </th>
+          <th scope="col" className="w-24 py-2 text-right font-normal">
+            Last 7 days
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key} className="h-12 border-t border-cl-line">
+            <th scope="row" className="text-left font-normal">
+              {row.dot && <span className={`mr-2.5 inline-block size-2 rounded-xs ${row.dot}`} aria-hidden="true" />}
+              {row.name}
+            </th>
+            <td className="text-right font-medium tabular-nums">{row.total.toLocaleString("en-US")}</td>
+            <td className="text-right font-medium tabular-nums">{row.week.toLocaleString("en-US")}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

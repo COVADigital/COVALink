@@ -132,7 +132,7 @@ describe("image input schema (client contract)", () => {
 describe("image stored schema and the v1 policy", () => {
   it("v2 requires integer dimensions of the background box, and is strict", () => {
     const schema = BLOCK_DEFINITIONS.image.schema;
-    expect(BLOCK_DEFINITIONS.image.version).toBe(2);
+    expect(BLOCK_DEFINITIONS.image.version).toBe(3);
     expect(schema.safeParse(stored()).success).toBe(true);
     for (const bad of [{ width: undefined }, { height: undefined }, { width: 0 }, { height: 2049 }, { width: 10.5 }, { width: "1200" }, { extra: true }]) {
       expect(schema.safeParse(stored(bad)).success, JSON.stringify(bad)).toBe(false);
@@ -154,7 +154,7 @@ describe("image stored schema and the v1 policy", () => {
     expect(doc.dropped).toBe(1);
     // The same config at v2 is readable, and a newer version is refused as usual.
     expect(parseBlock({ ...v1, version: 2 }).success).toBe(true);
-    expect(parseBlock({ ...v1, version: 3 }).success).toBe(false);
+    expect(parseBlock({ ...v1, version: 4 }).success).toBe(false);
   });
 
   it("a stored v2 image the editor can carry isn't lossy; an unknown key makes it unreadable", () => {
@@ -273,8 +273,8 @@ describe("shared renderer", () => {
     const preview = render([block(config)], "preview");
     expect(preview).toContain(`href="https://shop.example.com/bike" target="_blank" rel="noopener noreferrer nofollow ugc"`);
     expect(preview).not.toContain("/go/");
-    expect(preview).toContain(`<img class="pp-image" src="${SRC}?still=1"`); // nothing moves while editing
-    expect(preview).not.toContain("<picture");
+    // The editor shows what visitors see: the animation, and its still for reduced motion.
+    expect(preview).toContain(picture(SRC, `<img class="pp-image" src="${SRC}" alt="A red bicycle" width="1200" height="800" loading="lazy" decoding="async"/>`));
   });
 
   it("a decorative image has empty alt text and is never a link; hidden images aren't rendered", () => {

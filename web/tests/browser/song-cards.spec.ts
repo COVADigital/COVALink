@@ -496,6 +496,7 @@ test.describe("in the editor", () => {
     await edit(page, [{ ...collection(9, "list", "Hidden"), visible: false }, video(1, "Secret take", ID(9)), collection(8, "list", "Shown"), video(2, "Public take", ID(8))]);
     for (const [title, shown] of [["Secret take", "false"], ["Public take", "true"]]) {
       await openBlock(page, row(page, title));
+      await expect(blockDetail(page).getByText("It starts hidden")).toHaveCount(shown === "false" ? 1 : 0);
       await blockDetail(page).getByRole("button", { name: "Turn into a video block" }).click();
       await showBlocks(page);
       await expect(page.getByRole("switch", { name: `Show “${title}” on page` }).filter({ visible: true })).toHaveAttribute("aria-checked", shown);
@@ -521,8 +522,8 @@ test.describe("in the editor", () => {
     await shot(page, "editor-link-offer", false);
     await offer.getByRole("button", { name: "Turn into a music block" }).click();
     const preview = page.locator(".pp-root").filter({ visible: true }).first();
-    // The editor preview draws a still of the same picture.
-    await expect(preview.locator(".pp-collection .pp-embed[data-kind=music] img")).toHaveAttribute("src", `${covers[0]}?still=1`);
+    // The editor preview draws the same picture as the page.
+    await expect(preview.locator(".pp-collection .pp-embed[data-kind=music] img")).toHaveAttribute("src", covers[0]);
     await expect(preview.getByRole("link", { name: "New single", exact: true })).toHaveCount(0);
     await showBlocks(page);
     await page.getByRole("button", { name: "Undo" }).filter({ visible: true }).click();

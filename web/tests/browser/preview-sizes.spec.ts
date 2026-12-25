@@ -313,11 +313,15 @@ test("Message in the preview opens at every size and sends nothing", async ({ pa
   await withDb((sql) => sql`
     update profiles set messaging = ${sql.json(messaging)}, draft = jsonb_set(draft, '{blocks}', ${sql.json([block, ...BLOCKS] as never)})
     where id = ${editorUrl.split("/").pop()!}`);
+  // Messages are drawn only where they work: a server with email (MAIL) and a verified owner.
+  await withDb((sql) => sql`update users set email_verified = true where email = ${OWNER.email}`);
+  const mailEditor = new URL(new URL(editorUrl).pathname, process.env.E2E_MAIL_BASE_URL!).toString();
   const sent: string[] = [];
   page.on("request", (r) => {
     if (new URL(r.url()).pathname.startsWith("/api/messages")) sent.push(r.url());
   });
-  await open(page);
+  await page.goto(mailEditor);
+  await page.locator("[data-hydrated]").waitFor();
   for (const size of ["Phone", "Tablet", "Computer"]) {
     if (size !== "Phone") await choose(page, size);
     for (const name of ["Message", "Write to me"]) {
@@ -333,5 +337,5 @@ test("Message in the preview opens at every size and sends nothing", async ({ pa
     }
   }
   expect(sent).toEqual([]);
-  await expect(page).toHaveURL(editorUrl);
+  await expect(page).toHaveURL(mailEditor);
 });

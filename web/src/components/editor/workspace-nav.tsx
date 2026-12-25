@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { setColorModeAction } from "@/features/color-mode/actions";
 import { parseColorMode, type ColorMode } from "@/features/color-mode/mode";
-import type { WorkspaceLink } from "./workspace-links";
+import { groupLinks, type WorkspaceLink } from "./workspace-links";
 
 export type { WorkspaceLink };
 
@@ -84,6 +84,30 @@ export function WorkspaceDrawer({ links, current }: { links: WorkspaceLink[]; cu
   const { signOut, pending, failed } = useSignOut();
   const theme = useThemeChoice();
   const [open, setOpen] = useState(false);
+  const groups = groupLinks(links);
+  const list = (group: WorkspaceLink[]) => (
+    <ul className="grid gap-0.5">
+      {group.map((l) => {
+        const Icon = WORKSPACE_ICONS[l.icon];
+        const active = l.icon === current;
+        return (
+          <li key={l.href}>
+            <Link
+              href={l.href}
+              aria-current={active ? "page" : undefined}
+              className={`${drawerItem} ${active ? "bg-cl-inset font-medium" : ""}`}
+              // Stays open while the unsaved-changes question is up, so focus can return to this link.
+              onClick={(e) => !e.defaultPrevented && setOpen(false)}
+            >
+              <Icon aria-hidden="true" />
+              {l.label}
+              <UnreadDot count={l.unread} />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <DialogPrimitive.Trigger asChild>
@@ -110,45 +134,33 @@ export function WorkspaceDrawer({ links, current }: { links: WorkspaceLink[]; cu
               </button>
             </DialogPrimitive.Close>
           </div>
-          <nav aria-label="Main" className="grid gap-0.5">
-            {links.map((l) => {
-              const Icon = WORKSPACE_ICONS[l.icon];
-              const active = l.icon === current;
-              return (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`${drawerItem} ${active ? "bg-cl-inset font-medium" : ""}`}
-                  // Stays open while the unsaved-changes question is up, so focus can return to this link.
-                  onClick={(e) => !e.defaultPrevented && setOpen(false)}
-                >
-                  <Icon aria-hidden="true" />
-                  {l.label}
-                  <UnreadDot count={l.unread} />
-                </Link>
-              );
-            })}
+          <nav aria-label="Main" className="flex flex-1 flex-col">
+            {list(groups.main)}
+            <p className="mt-5 mb-1.5 px-3 text-xs text-cl-ink-2">Tools</p>
+            {list(groups.tools)}
+            <div className="mt-auto grid gap-2 pt-4">
+              <fieldset className="grid gap-0.5" disabled={theme.pending}>
+                <legend className="px-3 pb-1 text-xs font-medium text-cl-ink-2">Dashboard theme</legend>
+                {THEMES.map(({ value, label, Icon }) => (
+                  <label
+                    key={value}
+                    className={`${drawerItem} cursor-pointer has-checked:bg-cl-inset has-checked:font-medium has-focus-visible:ring-2 has-focus-visible:ring-cl-accent`}
+                  >
+                    <input type="radio" name="dashboard-theme" value={value} checked={theme.mode === value} onChange={() => theme.choose(value)} className="sr-only" />
+                    <Icon aria-hidden="true" />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+              {theme.failed && (
+                <p role="alert" className="px-3 py-1.5 text-xs text-cl-danger">
+                  Couldn&apos;t change the theme. Try again.
+                </p>
+              )}
+              {list(groups.foot)}
+            </div>
           </nav>
-          <fieldset className="mt-4 grid gap-0.5" disabled={theme.pending}>
-            <legend className="px-3 pb-1 text-xs font-medium text-cl-ink-2">Dashboard theme</legend>
-            {THEMES.map(({ value, label, Icon }) => (
-              <label
-                key={value}
-                className={`${drawerItem} cursor-pointer has-checked:bg-cl-inset has-checked:font-medium has-focus-visible:ring-2 has-focus-visible:ring-cl-accent`}
-              >
-                <input type="radio" name="dashboard-theme" value={value} checked={theme.mode === value} onChange={() => theme.choose(value)} className="sr-only" />
-                <Icon aria-hidden="true" />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-          {theme.failed && (
-            <p role="alert" className="px-3 py-1.5 text-xs text-cl-danger">
-              Couldn&apos;t change the theme. Try again.
-            </p>
-          )}
-          <div className="mt-auto pt-4">
+          <div className="pt-0.5">
             <button type="button" className={drawerItem} disabled={pending} onClick={() => void signOut()}>
               <LogOut aria-hidden="true" />
               {pending ? "Signing out…" : "Sign out"}

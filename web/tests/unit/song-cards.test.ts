@@ -43,7 +43,7 @@ describe("song card fields", () => {
     expect(versionToStore("collection", { layout: "list", size: "expanded" })).toBe(2);
     expect(list({ id: ID(2), type: "collection", visible: true, config: { layout: "list", size: "compact" } })).toMatchObject({ ok: true, write: [{ version: 1 }] });
     expect(stored(music({}), 2)).toMatchObject({ success: true });
-    expect(stored(music({ layout: "expanded" }), 4)).toMatchObject({ success: false });
+    expect(stored(music({ layout: "expanded" }), 5)).toMatchObject({ success: false });
   });
 
   it("refuses values the server does not accept, and a video in a collection", () => {

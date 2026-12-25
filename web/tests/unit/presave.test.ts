@@ -126,7 +126,7 @@ describe("the release switch", () => {
 
 describe("a pre-save's rules and schedule on the page", () => {
   const block = (config: object) => ({ id: "00000000-0000-4000-8000-000000000001", type: "presave" as const, version: 1, visible: true, config: schema.parse({ ...base, ...config }) });
-  const shown = (config: object, device: "mobile" | "desktop", now = Date.now()) => blocksFor([block(config)], { mode: "public", now, visitor: { device } }).length;
+  const shown = (config: object, device: "mobile" | "desktop", now = Date.now()) => blocksFor([block(config)], { now, visitor: { device } }).length;
 
   it("hides it from the visitors a rule names, and outside its schedule", () => {
     const rules = [{ on: "device", op: "is", values: "mobile", then: "hide", title: "", url: "" }];

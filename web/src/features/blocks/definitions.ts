@@ -4,7 +4,19 @@ import { isMediaUrl } from "@/lib/validation/media";
 import { linkUrlSchema, parseLinkUrl } from "@/lib/validation/url";
 import { canonicalPhone, EMAIL_MAX_LENGTH, hasControlChars, hasControlCharsExceptLf, SUBJECT_MAX_LENGTH } from "./contact-points";
 import { embedUrlProblem, parseEmbed, type EmbedKind } from "./embeds";
-import { LINK_OPTION_KEYS, linkOptionFields, linkOptionRules, presaveOptionFields, type LinkRule } from "./link-options";
+import {
+  animationField,
+  LINK_OPTION_KEYS,
+  linkOptionFields,
+  linkOptionRules,
+  popupPriorityField,
+  presaveOptionFields,
+  rulesField,
+  scheduleFields,
+  scheduleRules,
+  type LinkRule,
+  type RuleKind,
+} from "./link-options";
 import { isTimeZone, parseReleaseId } from "./presave";
 import { currentService, getService, MAX_PRESAVE_SERVICES, SERVICE_IDS, SERVICE_LABELS } from "./presave-services";
 import { getSocialPlatform, SOCIAL_PLATFORM_IDS, socialDestination } from "./social-platforms";
@@ -62,6 +74,22 @@ const optionalText = (max: number, message?: string) =>
     .max(max, message)
     .optional()
     .transform((v) => (v ? v : undefined));
+
+/** Schedule and rules, on every type (links and pre-saves have theirs among the link options). */
+const shownWhen = (kind: RuleKind) => ({ ...scheduleFields, rules: rulesField(kind) });
+const animated = { animation: animationField };
+const openable = { priority: popupPriorityField };
+const openWindow = (noun: string) => (c: { showAt?: string; hideAt?: string }, ctx: z.RefinementCtx) => scheduleRules(c, ctx, noun);
+
+/**
+ * The version to store for a type that gained those options: the new `version` only when the config uses one, so
+ * every other block is stored exactly as before and an earlier release still reads it. An earlier release refuses
+ * the new number, so it never shows a block while ignoring its schedule or rules.
+ */
+const withOptions =
+  (version: number, otherwise: (config: Record<string, unknown>) => number = () => version - 1) =>
+  (config: Record<string, unknown>) =>
+    ["showAt", "hideAt", "rules", "animation", "priority"].some((k) => config[k] !== undefined) ? version : otherwise(config);
 
 const CONTROL_MESSAGE = "Remove line breaks, tabs and other control characters";
 
@@ -180,10 +208,11 @@ const songSize = z.union([z.literal(""), z.enum(SONG_SIZES)]).transform((v) => v
 /**
  * A group of links and songs. They name it in their `collection` field; their order in the block list is the order inside it.
  * v2 adds `size`, the stacked layout's song size; only "expanded" is stored (compact is the default), so others stay v1.
+ * v3 adds a schedule and rules.
  */
 const collectionBlock = define({
   type: "collection",
-  version: 2,
+  version: 3,
   label: "Collection",
   description: "A group of links and songs under one title, as a list, grid, carousel or showcase.",
   category: "links",
@@ -192,17 +221,20 @@ const collectionBlock = define({
       title: optionalPlainText(100),
       layout: z.enum(COLLECTION_LAYOUTS),
       size: songSize.transform((v) => (v === "expanded" ? v : undefined)).optional(),
+      ...shownWhen("title"),
     })
-    .strict(),
+    .strict()
+    .superRefine(openWindow("collection")),
   defaults: () => ({ title: "", layout: "list" as const, size: "" as const }),
-  storedVersion: (config) => (config.size ? 2 : 1),
+  storedVersion: withOptions(3, (config) => (config.size ? 2 : 1)),
 });
 
 const ALIGN = z.enum(["inherit", "left", "center"]);
 
 const headingBlock = define({
   type: "heading",
-  version: 1,
+  version: 2,
+  storedVersion: withOptions(2),
   label: "Heading",
   description: "A section title.",
   category: "content",
@@ -210,13 +242,15 @@ const headingBlock = define({
     text: z.string().trim().min(1, "Add heading text").max(120, "Use at most 120 characters"),
     size: z.enum(["sm", "md", "lg"]).default("md"),
     align: ALIGN.default("inherit"),
-  }),
+    ...shownWhen("title"),
+  }).superRefine(openWindow("heading")),
   defaults: () => ({ text: "", size: "md" as const, align: "inherit" as const }),
 });
 
 const textBlock = define({
   type: "text",
-  version: 1,
+  version: 2,
+  storedVersion: withOptions(2),
   label: "Text",
   description: "A paragraph with **bold**, *italic* and [links](https://…).",
   category: "content",
@@ -227,27 +261,36 @@ const textBlock = define({
     title: optionalPlainText(100).optional(),
     /** Drawn as a button-style card that opens the full text. Stored only when true, so older blocks stay plain. */
     card: z.boolean().transform((v) => v || undefined).optional(),
+    ...shownWhen("title"),
+    ...animated,
+    ...openable,
+  }).superRefine((c, ctx) => {
+    openWindow("text")(c, ctx);
+    // Only a card has a title to change.
+    if (!c.card && c.rules?.some((r) => r.then === "change")) ctx.addIssue({ code: "custom", path: ["rules"], message: "Show the text as a card to change its title with a rule" });
   }),
   defaults: () => ({ markdown: "", align: "inherit" as const, title: "", card: false }),
 });
 
 const dividerBlock = define({
   type: "divider",
-  version: 1,
+  version: 2,
+  storedVersion: withOptions(2),
   label: "Divider",
   description: "A line between sections.",
   category: "content",
-  schema: z.object({ style: z.enum(["line", "dots", "fade"]).default("line") }),
+  schema: z.object({ style: z.enum(["line", "dots", "fade"]).default("line"), ...shownWhen("hide") }).superRefine(openWindow("divider")),
   defaults: () => ({ style: "line" as const }),
 });
 
 const spacerBlock = define({
   type: "spacer",
-  version: 1,
+  version: 2,
+  storedVersion: withOptions(2),
   label: "Spacer",
   description: "Empty vertical space.",
   category: "content",
-  schema: z.object({ size: z.enum(["xs", "sm", "md", "lg", "xl"]).default("md") }),
+  schema: z.object({ size: z.enum(["xs", "sm", "md", "lg", "xl"]).default("md"), ...shownWhen("hide") }).superRefine(openWindow("spacer")),
   defaults: () => ({ size: "md" as const }),
 });
 
@@ -268,13 +311,16 @@ const imageFields = {
   caption: optionalPlainText(200),
   href: optionalLinkUrl,
   aspect: z.enum(IMAGE_ASPECTS),
+  ...shownWhen("hide"),
+  ...animated,
 };
 
 /**
  * Alt text is required unless the image is decorative; a decorative image has
  * exactly empty alt text and no link, so a link always has a name.
  */
-function imageRules(c: { alt: string; decorative: boolean; href?: string }, ctx: z.RefinementCtx) {
+function imageRules(c: { alt: string; decorative: boolean; href?: string; showAt?: string; hideAt?: string }, ctx: z.RefinementCtx) {
+  openWindow("image")(c, ctx);
   if (c.decorative) {
     if (c.alt !== "") ctx.addIssue({ code: "custom", path: ["alt"], message: "Leave the description empty for a decorative image" });
     if (c.href) ctx.addIssue({ code: "custom", path: ["href"], message: "A decorative image can't be a link. Add a description instead." });
@@ -299,7 +345,8 @@ export const imageInputSchema = z.object({ src: imageSrc, ...imageFields }).stri
  */
 const imageBlock = define({
   type: "image",
-  version: 2,
+  version: 3,
+  storedVersion: withOptions(3),
   minReadableVersion: 2,
   label: "Image",
   description: "One of your uploaded images, with an optional caption and link.",
@@ -348,11 +395,12 @@ const socialItem = z
 /**
  * v2: 1–24 strict items with the https destination rule; v1 allowed 0 items, `http:` and unknown keys.
  * v3 adds `hidden` to an item; a block without one is still stored as v2.
- * v4 adds an icon's own `color`; a block without one is still stored as v3 or v2.
+ * v4 adds an icon's own `color`; a block without one is still stored as v3 or v2. v5 adds a schedule, rules and
+ * an animation.
  */
 const socialBlock = define({
   type: "social",
-  version: 4,
+  version: 5,
   label: "Social links",
   description: "A row of icons linking to your accounts.",
   category: "links",
@@ -360,13 +408,16 @@ const socialBlock = define({
     .object({
       items: z.array(socialItem).min(1, "Add at least one social link").max(MAX_SOCIAL_ITEMS, `Use at most ${MAX_SOCIAL_ITEMS} social links`),
       style: z.enum(["inherit", "icon", "pill"]).default("inherit"),
+      ...shownWhen("hide"),
+      ...animated,
     })
-    .strict(),
+    .strict()
+    .superRefine(openWindow("social links")),
   defaults: () => ({ items: [{ platform: SOCIAL_PLATFORM_IDS[0], url: "" }], style: "inherit" as const }),
-  storedVersion: (config) => {
+  storedVersion: withOptions(5, (config) => {
     const items = config.items as { hidden?: true; color?: string }[];
     return items.some((i) => i.color) ? 4 : items.some((i) => i.hidden) ? 3 : 2;
-  },
+  }),
   migrate: sameConfig,
 });
 
@@ -414,31 +465,35 @@ const embedCoverFields = {
 const showTitle = z.boolean().transform((v) => (v ? undefined : false)).optional();
 
 /**
- * v3 adds `showTitle`; a block without it is still stored as v2.
+ * v4 adds a schedule, rules and an animation. v3 adds `showTitle`; a block without any of them is still stored as v2.
  * v2: strict, with an allowlisted canonical URL. A stored v1 block
  * that meets these rules reads as v2 and is canonicalized on its next save; one
  * that doesn't (`http:`, a loose path, an unknown key) is unreadable.
  */
 const videoBlock = define({
   type: "video",
-  version: 3,
+  version: 4,
   label: "Video",
   description: "A video from YouTube, Vimeo, Streamable, Loom, Twitch, Kick or Rumble that loads when a visitor asks for it, or a Dailymotion link card.",
   category: "media",
-  schema: z.object({ url: embedUrl("video"), title: optionalPlainText(100), ...embedCoverFields, showTitle }).strict(),
+  schema: z
+    .object({ url: embedUrl("video"), title: optionalPlainText(100), ...embedCoverFields, showTitle, ...shownWhen("title"), ...animated })
+    .strict()
+    .superRefine(openWindow("video")),
   defaults: () => ({ url: "", title: "", cover: "" }),
-  storedVersion: (config) => (config.showTitle === false ? 3 : 2),
+  storedVersion: withOptions(4, (config) => (config.showTitle === false ? 3 : 2)),
   migrate: sameConfig,
 });
 
 /**
  * v2: as `video`; v1 had no title. v3 adds the song card's `line`, `isNew`, `layout` and `collection`; a block
  * without them is still stored as v2. No `layout` (every block from before v3) is drawn expanded; a new block
- * is given "compact" by the editor, not by `defaults`, so saving an older one doesn't shrink it.
+ * is given "compact" by the editor, not by `defaults`, so saving an older one doesn't shrink it. v4 adds a schedule,
+ * rules and an animation.
  */
 const musicBlock = define({
   type: "music",
-  version: 3,
+  version: 4,
   label: "Music",
   description: "A player from Spotify, SoundCloud, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp or TIDAL that loads when a visitor asks for it.",
   category: "media",
@@ -454,17 +509,21 @@ const musicBlock = define({
       layout: songSize.optional(),
       collection: linkOptionFields.collection,
       showTitle,
+      ...shownWhen("title"),
+      ...animated,
     })
-    .strict(),
+    .strict()
+    .superRefine(openWindow("song")),
   defaults: () => ({ url: "", title: "", cover: "", line: "", isNew: false, layout: "" as const, collection: "" }),
-  storedVersion: (config) => (config.line || config.isNew || config.layout || config.collection || config.showTitle === false ? 3 : 2),
+  storedVersion: withOptions(4, (config) => (config.line || config.isNew || config.layout || config.collection || config.showTitle === false ? 3 : 2)),
   migrate: sameConfig,
 });
 
-/** v2: strict; labels and the subject refuse control characters. */
+/** v2: strict; labels and the subject refuse control characters. v3 adds a schedule, rules and an animation. */
 const emailBlock = define({
   type: "email",
-  version: 2,
+  version: 3,
+  storedVersion: withOptions(3),
   label: "Email",
   description: "A button that opens the visitor's email app.",
   category: "contact",
@@ -473,16 +532,20 @@ const emailBlock = define({
       label: plainText(100, "Add a label"),
       email: emailAddress,
       subject: optionalPlainText(SUBJECT_MAX_LENGTH),
+      ...shownWhen("title"),
+      ...animated,
     })
-    .strict(),
+    .strict()
+    .superRefine(openWindow("button")),
   defaults: () => ({ label: "Email me", email: "", subject: "" }),
   migrate: sameConfig,
 });
 
-/** v2: strict; 4–15 digits once formatting is removed. */
+/** v2: strict; 4–15 digits once formatting is removed. v3 adds a schedule, rules and an animation. */
 const phoneBlock = define({
   type: "phone",
-  version: 2,
+  version: 3,
+  storedVersion: withOptions(3),
   label: "Phone",
   description: "A button that starts a call.",
   category: "contact",
@@ -490,16 +553,20 @@ const phoneBlock = define({
     .object({
       label: plainText(100, "Add a label"),
       phone: phoneNumber,
+      ...shownWhen("title"),
+      ...animated,
     })
-    .strict(),
+    .strict()
+    .superRefine(openWindow("button")),
   defaults: () => ({ label: "Call me", phone: "" }),
   migrate: sameConfig,
 });
 
-/** v2: strict; the phone rule of `phone` blocks; only the note may contain line breaks. */
+/** v2: strict; the phone rule of `phone` blocks; only the note may contain line breaks. v3 adds a schedule, rules, an animation and a priority. */
 const contactBlock = define({
   type: "contact",
-  version: 2,
+  version: 3,
+  storedVersion: withOptions(3),
   label: "Contact card",
   description: "Lets visitors download your contact details (vCard).",
   category: "contact",
@@ -520,8 +587,12 @@ const contactBlock = define({
         .max(300, "Use at most 300 characters")
         .optional()
         .transform((v) => (v ? v : undefined)),
+      ...shownWhen("title"),
+      ...animated,
+      ...openable,
     })
     .strict()
+    .superRefine(openWindow("contact card"))
     .refine((c) => c.firstName || c.lastName || c.organization, {
       message: "Add a name or organization",
       path: ["firstName"],
@@ -547,7 +618,8 @@ const contactBlock = define({
  */
 const subscribeBlock = define({
   type: "subscribe",
-  version: 1,
+  version: 2,
+  storedVersion: withOptions(2),
   label: "Subscribe",
   description: "Collects visitors' email addresses. Each one confirms by email.",
   category: "contact",
@@ -556,19 +628,23 @@ const subscribeBlock = define({
       title: plainText(80, "Add a title"),
       description: optionalPlainText(200),
       buttonLabel: plainText(40, "Add a button label"),
+      ...shownWhen("title"),
+      ...animated,
     })
-    .strict(),
+    .strict()
+    .superRefine(openWindow("form")),
   defaults: () => ({ title: "Join my list", description: "", buttonLabel: "Subscribe" }),
 });
 
 /** A button that opens the page's message form (features/messaging). Shown to visitors only while messaging works. */
 const messageBlock = define({
   type: "message",
-  version: 1,
+  version: 2,
+  storedVersion: withOptions(2),
   label: "Message",
   description: "Lets visitors message you from your page.",
   category: "contact",
-  schema: z.object({ title: plainText(80, "Add a button label") }).strict(),
+  schema: z.object({ title: plainText(80, "Add a button label"), ...shownWhen("title"), ...animated }).strict().superRefine(openWindow("button")),
   defaults: () => ({ title: "Message" }),
 });
 
@@ -610,22 +686,26 @@ const productFields = {
   commission: z.boolean().transform((v) => v || undefined).optional(),
   /** The collection it sits in on Home (only while `onPage`), like a link's. */
   collection: z.union([z.literal(""), z.uuid()]).transform((v) => v || undefined).optional(),
+  ...shownWhen("title"),
+  ...animated,
+  ...openable,
 };
 
 /**
  * What a client may send for a product: no `addedAt`, which only the server sets
  * (`resolveBlockList`). A link to an outside store; nothing is sold here.
  */
-export const productInputSchema = z.object(productFields).strict();
+export const productInputSchema = z.object(productFields).strict().superRefine(openWindow("product"));
 
 /** A product: always on the Shop page, and on Home too when `onPage`. `addedAt` is the ISO time the server first saved it. */
 const productBlock = define({
   type: "product",
-  version: 1,
+  version: 2,
+  storedVersion: withOptions(2),
   label: "Product",
   description: "A product that links to an outside store, with photos, a price and a description.",
   category: "shop",
-  schema: z.object({ ...productFields, addedAt: z.iso.datetime() }).strict(),
+  schema: z.object({ ...productFields, addedAt: z.iso.datetime() }).strict().superRefine(openWindow("product")),
   defaults: () => ({ title: "", url: "", photos: [], price: "", description: "", onPage: false, commission: false, collection: "", addedAt: "" }),
 });
 

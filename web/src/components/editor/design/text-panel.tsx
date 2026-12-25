@@ -100,7 +100,6 @@ export function TextPanel({ list, theme, onBack, reveal }: PanelProps & { reveal
         <SwitchRow
           id="theme-font-separate"
           label="Alternative title font"
-          hint="Matches the page font by default"
           checked={separate}
           onChange={(on) => {
             setAsked(on);

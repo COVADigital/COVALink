@@ -3,7 +3,7 @@
 import { ChevronLeft, KeyRound, SlidersHorizontal, User, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import type { WorkspaceLink } from "@/components/editor/workspace-links";
+import { groupLinks, type WorkspaceLink } from "@/components/editor/workspace-links";
 import { UnreadDot, WORKSPACE_ICONS, WorkspaceMenu } from "@/components/editor/workspace-nav";
 
 /*
@@ -107,11 +107,10 @@ export function WorkspaceSidebar({
 }) {
   const { isCurrent, value } = useCurrent(sub);
   const subCurrent = sub.some(isCurrent);
-  const list = (group?: WorkspaceLink["group"]) => (
+  const groups = groupLinks(links);
+  const list = (group: WorkspaceLink[]) => (
     <ul className="grid grid-cols-1 gap-0.5">
-      {links
-        .filter((l) => l.group === group)
-        .map((l) => {
+      {group.map((l) => {
           const Icon = WORKSPACE_ICONS[l.icon];
           const open = l.icon === current;
           return (
@@ -146,13 +145,13 @@ export function WorkspaceSidebar({
     <nav aria-label="Main" className={rail}>
       <div className="mb-2">{account}</div>
       <div className="-m-1 min-h-0 overflow-y-auto p-1 [scrollbar-width:thin]">
-        {list()}
+        {list(groups.main)}
         <p className="mt-5 mb-1.5 px-2 text-xs text-cl-ink-2">Tools</p>
-        {list("tools")}
+        {list(groups.tools)}
       </div>
       <div className="mt-auto grid gap-2 pt-2">
         {children}
-        {list("foot")}
+        {list(groups.foot)}
       </div>
     </nav>
   );

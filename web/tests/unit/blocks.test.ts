@@ -311,12 +311,6 @@ describe("shared renderer (ProfileView)", () => {
     expect(html).toContain("[bad](javascript:alert(1))");
     expect(html).toContain('<a href="https://example.org/" rel="noopener nofollow ugc">ok</a>');
   });
-
-  it("shows incomplete editor blocks as placeholders in the preview only", () => {
-    const blocks: ViewDocument["blocks"] = [{ id: ID(1), type: "link", visible: true, incomplete: true }];
-    expect(render(blocks, { mode: "preview" })).toContain("Incomplete link");
-    expect(render(blocks)).not.toContain("Incomplete");
-  });
 });
 
 describe("editor block items", () => {

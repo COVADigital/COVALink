@@ -142,9 +142,9 @@ test("without email: the Audience page and the block editor say so, and the publ
   await expect(card.getByRole("note").filter({ hasText: "Email isn't set up on this server" })).toBeVisible();
   await card.getByLabel("Title").fill("Join the club");
   await card.getByLabel("Button label").fill("Sign me up");
-  // The preview shows the block, inert.
+  // Visitors don't get the block without email, so the preview doesn't either.
   const preview = page.getByTestId("profile-preview").filter({ visible: true });
-  await expect(preview.getByRole("button", { name: "Sign me up" })).toBeDisabled();
+  await expect(preview.getByRole("button", { name: "Sign me up" })).toHaveCount(0);
   await page.getByRole("button", { name: /^Publish/ }).click();
   await expect(status(page)).toContainText("Published");
 

@@ -5,7 +5,7 @@ import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useS
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Trash } from "lucide-react";
 import Link from "next/link";
-import { createContext, useContext, useId, type ComponentProps, type ComponentType } from "react";
+import { createContext, useContext, useId, type ComponentProps, type ComponentType, type ContextType } from "react";
 import { FormField } from "@/components/auth/form-field";
 import { EmailSetupNote, VerifyToCollectNote, VisitorAddressNote } from "@/components/email-setup-note";
 import { MessagingNotes } from "@/components/messages/notes";
@@ -93,6 +93,12 @@ export const AudienceContext = createContext<{
   /** Where messages are configured. */
   messagesHref: string;
 }>({ emailReady: true, visitorsKnown: true, subscribeEnabled: true, admin: false, ownerVerified: true, messagesAllowed: true, messages: null, messagesHref: "/dashboard/messages" });
+
+/** The Subscribe and Message parts visitors get, decided as the public page does, so the preview shows no more. */
+export function audienceLive(a: ContextType<typeof AudienceContext>) {
+  const ready = a.emailReady && a.visitorsKnown && a.ownerVerified;
+  return { subscribeLive: ready && a.subscribeEnabled, messages: (ready && a.messagesAllowed && a.messages) || undefined };
+}
 
 /** The field focused when a block is added. */
 export const FIRST_FIELD: Record<EditableBlockType, string> = {
@@ -208,10 +214,12 @@ function HeadingEditor(props: BlockEditorProps) {
 }
 
 function TextEditor(props: BlockEditorProps) {
+  // A rule that changes the card's title needs the card: turning it off would leave a rule that can't be saved.
+  const titled = props.item.values.card === "true" && props.item.rules?.some((r) => r.then === "change");
   return (
     <>
-      <ProductSwitch {...props} field="card" label="Show as card" hint="A card with a title and the first lines. Visitors press it to read the rest." />
-      {props.item.values.card === "true" && <Text {...props} field="title" label="Title (optional)" hint="Shown on the card and above the full text." />}
+      <ProductSwitch {...props} field="card" label="Show as card" disabled={titled} hint={titled ? "Remove the title rule first." : undefined} />
+      {props.item.values.card === "true" && <Text {...props} field="title" label="Title (optional)" />}
       <TextArea
         {...props}
         field="markdown"
@@ -355,7 +363,6 @@ function SocialEditor({ item, errors, onChange, onBlur, socialRows: rows, target
                     type="url"
                     inputMode="url"
                     placeholder={platform?.placeholder}
-                    hint="Must start with https:// (added when you leave it out)."
                     value={row.url}
                     error={errors[urlField]}
                     onChange={(e) => rows.change(index, "url", e.target.value)}
@@ -399,7 +406,7 @@ function EmailEditor(props: BlockEditorProps) {
     <>
       <Text {...props} field="label" label="Button label" />
       <Text {...props} field="email" label="Email address" type="email" inputMode="email" autoComplete="off" placeholder="you@example.com" />
-      <Text {...props} field="subject" label="Subject (optional)" hint="Filled in when the visitor's email app opens. One line." />
+      <Text {...props} field="subject" label="Subject (optional)" />
     </>
   );
 }
@@ -416,7 +423,7 @@ function PhoneEditor(props: BlockEditorProps) {
         inputMode="tel"
         autoComplete="off"
         placeholder="+1 555 010 0100"
-        hint="4 to 15 digits; spaces, ( ), . and - are fine. Start with + for an international number."
+        hint="Start with + for international."
       />
     </>
   );
@@ -435,10 +442,10 @@ function ContactEditor(props: BlockEditorProps) {
         <Text {...props} field="jobTitle" label="Job title" autoComplete="off" />
       </div>
       <Text {...props} field="email" label="Email (optional)" type="email" inputMode="email" autoComplete="off" />
-      <Text {...props} field="phone" label="Phone (optional)" type="tel" inputMode="tel" autoComplete="off" hint="4 to 15 digits; spaces, ( ), . and - are fine." />
+      <Text {...props} field="phone" label="Phone (optional)" type="tel" inputMode="tel" autoComplete="off" />
       <Text {...props} field="website" label="Website (optional)" type="url" inputMode="url" placeholder="example.com" />
       <TextArea {...props} field="note" label="Note (optional)" rows={3} />
-      <p className="text-xs text-muted-foreground">Visitors download these details as a contact card (.vcf). Add a name or an organization.</p>
+      <p className="text-xs text-muted-foreground">Add a name or an organization.</p>
     </>
   );
 }
@@ -509,7 +516,7 @@ function ImageEditor(props: BlockEditorProps) {
         <div className="grid gap-0.5">
           <Label htmlFor={decorativeId}>Decorative image</Label>
           <p id={`${decorativeId}-hint`} className="text-xs text-muted-foreground">
-            Screen readers skip it. Use only when the image adds nothing to the page.
+            Screen readers skip it. Only for images that add nothing.
           </p>
         </div>
       </div>
@@ -517,9 +524,9 @@ function ImageEditor(props: BlockEditorProps) {
         {...props}
         field="alt"
         label={decorative ? "Description (leave empty)" : "Description (alt text)"}
-        hint={`What the image shows, for people who can't see it. Up to ${IMAGE_ALT_MAX} characters, one line.`}
+        hint="What it shows, for people who can't see it."
       />
-      <Text {...props} field="caption" label="Caption (optional)" hint="Shown under the image. One line." />
+      <Text {...props} field="caption" label="Caption (optional)" />
       <Text
         {...props}
         field="href"
@@ -527,7 +534,6 @@ function ImageEditor(props: BlockEditorProps) {
         type="url"
         inputMode="url"
         placeholder="example.com"
-        hint="Opens when the image is selected. Not available for decorative images."
       />
       <Choice item={item} field="aspect" label="Shape" options={ASPECT_OPTIONS} onChange={onChange} />
     </>
@@ -543,8 +549,8 @@ const embedEditor = (hint: string, placeholder: string, song = false) =>
     return (
       <>
         <Text {...props} field="url" label="Link" type="url" inputMode="url" placeholder={placeholder} hint={hint} />
-        <Text {...props} field="title" label="Title (optional)" hint={item.values.title ? undefined : "Add one for search engines and screen readers."} />
-        <ProductSwitch {...props} field="showTitle" label="Show title" hint="Search engines and screen readers still get it." on={item.values.showTitle !== "false"} />
+        <Text {...props} field="title" label="Title (optional)" hint={item.values.title ? undefined : "Helps search and screen readers."} />
+        <ProductSwitch {...props} field="showTitle" label="Show title" on={item.values.showTitle !== "false"} />
         {song && (
           <>
             <Text {...props} field="line" label="Line under the title (optional)" placeholder="Single • 2026" hint={line.length > 48 ? `${line.length} / 60 characters` : undefined} />
@@ -575,7 +581,7 @@ const embedEditor = (hint: string, placeholder: string, song = false) =>
             />
             {!cover && (
               <p className="text-xs text-muted-foreground">
-                {coverCopyBarred(item.values.url) ? "Deezer covers can't be copied, so choose your own." : "Left empty, the provider's picture is copied when you save."}
+                {coverCopyBarred(item.values.url) ? "Deezer covers can't be copied, so choose your own." : "Empty uses the provider's picture."}
               </p>
             )}
           </div>
@@ -617,10 +623,10 @@ function SubscribeEditor(props: BlockEditorProps) {
     <>
       <SubscribeNotes />
       <Text {...props} field="title" label="Title" />
-      <Text {...props} field="description" label="Description (optional)" hint="One line under the title." />
+      <Text {...props} field="description" label="Description (optional)" />
       <Text {...props} field="buttonLabel" label="Button label" />
       <p className="text-xs text-muted-foreground">
-        Visitors confirm their address from an email before they&apos;re added. Find them under Audience.
+        Visitors confirm by email.
       </p>
     </>
   );
@@ -643,7 +649,7 @@ function MessageEditor(props: BlockEditorProps) {
       )}
       <Text {...props} field="title" label="Button label" />
       <p className="text-xs text-muted-foreground">
-        Opens your message form. Conversations arrive under Messages, where you also set the welcome message and questions. {messages && settings("Configure")}
+        Replies arrive under Messages. {messages && settings("Configure")}
       </p>
     </>
   );
@@ -729,7 +735,7 @@ function ProductEditor(props: BlockEditorProps) {
   return (
     <>
       <Text {...props} field="title" label="Title" />
-      <Text {...props} field="url" label="Link" type="url" inputMode="url" placeholder="https://store.example.com/product" hint="The product's page in an outside store, starting with https://. Visitors buy there; nothing is sold here." />
+      <Text {...props} field="url" label="Link" type="url" inputMode="url" placeholder="https://store.example.com/product" hint="Visitors buy at the store." />
       <fieldset className="grid gap-3" aria-describedby={listError ? `${addId}-error` : undefined}>
         <legend className="mb-1 text-sm font-medium">
           Photos ({list.length} of {MAX_PRODUCT_PHOTOS})
@@ -771,19 +777,19 @@ function ProductEditor(props: BlockEditorProps) {
           <p className="text-sm text-muted-foreground">Your uploaded images aren&apos;t available here. Reload the page to try again.</p>
         )}
       </fieldset>
-      <Text {...props} field="price" label="Price (optional)" hint="Shown as you type it, like $25 or from 20 EUR. It isn't checked or changed." />
-      <TextArea {...props} field="description" label="Description (optional)" hint="Up to 160 characters." rows={3} />
-      <ProductSwitch {...props} field="onPage" label="Show on my page" hint="Also shows this product among your links on Home. It stays on your Shop page either way." />
-      <ProductSwitch {...props} field="commission" label="This link may earn me a commission" hint="Visitors are told on the product, so they know before they buy." />
+      <Text {...props} field="price" label="Price (optional)" />
+      <TextArea {...props} field="description" label="Description (optional)" rows={3} />
+      <ProductSwitch {...props} field="onPage" label="Show on my page" hint="Also on Home." />
+      <ProductSwitch {...props} field="commission" label="This link may earn me a commission" hint="Visitors are told." />
     </>
   );
 }
 
-function ProductSwitch({ item, field, label, hint, onChange, on = item.values[field] === "true" }: Pick<BlockEditorProps, "item" | "onChange"> & { field: string; label: string; hint?: string; on?: boolean }) {
+function ProductSwitch({ item, field, label, hint, onChange, on = item.values[field] === "true", disabled }: Pick<BlockEditorProps, "item" | "onChange"> & { field: string; label: string; hint?: string; on?: boolean; disabled?: boolean }) {
   const id = blockFieldId(item.id, field);
   return (
     <div className="flex items-center gap-3">
-      <Switch id={id} className="max-sm:after:-inset-y-[13px]" checked={on} aria-describedby={hint ? `${id}-hint` : undefined} onCheckedChange={(v) => onChange(field, String(v))} />
+      <Switch id={id} className="max-sm:after:-inset-y-[13px]" checked={on} disabled={disabled} aria-describedby={hint ? `${id}-hint` : undefined} onCheckedChange={(v) => onChange(field, String(v))} />
       <div className="grid gap-0.5">
         <Label htmlFor={id}>{label}</Label>
         {hint && (

@@ -42,7 +42,6 @@ export function ViewAs({ visitor, countryKnown, onApply, onClose }: { visitor: V
           apply(Object.values(draft).some(Boolean) ? draft : null);
         }}
       >
-        <p className="text-cl-ink-2">See your page as a certain visitor would, with your link rules applied.</p>
         {SELECTS.map(({ on, label, any }) => {
           const off = on === "country" && !countryKnown;
           return (
@@ -72,7 +71,6 @@ export function ViewAs({ visitor, countryKnown, onApply, onClose }: { visitor: V
             </div>
           );
         })}
-        <p className="rounded-xl bg-cl-inset p-3 text-cl-ink-2">Only the preview changes. A link&apos;s rules are under its Power-ups.</p>
         <div className="grid gap-2">
           <button type="submit" className={PILL_INK} disabled={!visitor && !Object.values(draft).some(Boolean)}>
             Apply

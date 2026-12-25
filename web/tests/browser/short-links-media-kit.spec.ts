@@ -170,12 +170,25 @@ test("the media kit's intro leads through two steps to an editor with a live pre
   await expect(page.getByText("Unsaved changes")).toBeHidden();
   expect(await axe(page)).toEqual([]);
 
+  const ids = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"];
+  await withDb(async (sql) => {
+    const blocks = [
+      { id: ids[0], type: "link", version: 1, visible: true, config: { title: "Tour dates", url: "https://example.com/" } },
+      { id: ids[1], type: "music", version: 1, visible: true, config: { title: "New single", url: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC" } },
+    ];
+    await sql`update profiles set published = jsonb_set(published, '{blocks}', ${sql.json(blocks)}) where id = ${profileId}`;
+    for (const id of [ids[0], ids[1], ids[1], ids[1]]) await sql`insert into analytics_events (profile_id, type, block_id, device) values (${profileId}, 'click', ${id}, 'mobile')`;
+  });
+
   const visitor = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": "198.51.152.21" } });
   const pub = await visitor.newPage();
   const res = await pub.goto(`/${HANDLE}/media-kit`);
   expect(res?.status()).toBe(200);
   await expect(pub.getByRole("heading", { name: "Sol", level: 1 })).toBeVisible();
   await expect(pub.getByTestId("kit-platform")).toContainText("Self-reported by Sol · As of");
+  await expect(pub.getByText("Clicks and plays")).toBeVisible();
+  await expect(pub.getByRole("listitem").filter({ hasText: "New single" })).toHaveText("New single3 plays");
+  await expect(pub.getByRole("listitem").filter({ hasText: "Tour dates" })).toHaveText("Tour dates1 click");
   const profileLink = pub.getByRole("link", { name: /View on Instagram/ });
   await expect(profileLink).toHaveAttribute("href", "https://instagram.com/sol.short");
   await expect(profileLink).toHaveAttribute("rel", /nofollow/);

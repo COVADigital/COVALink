@@ -23,7 +23,6 @@ export interface EmbedPlayerProps {
   openUrl: string;
   /** The owner's own copy of the cover picture, if any. Never a provider's address. */
   cover?: string;
-  mode: "public" | "preview";
   /** False in the editor preview, which never contacts a provider. */
   loadable: boolean;
   /** No player can be built (its id is missing): the whole card is a link to the provider. */
@@ -64,7 +63,7 @@ function Frame({ embed, box, name, groupName, focus }: Pick<EmbedPlayerProps, "e
  * appears after hydration, and before that (or without JavaScript) the whole card is a link to the provider.
  * The loaded state lasts for this page view and is stored nowhere.
  */
-export function EmbedPlayer({ embed, box, kind, label, name, openUrl, cover, mode, loadable, linkOnly, press, share, size = "expanded", line, isNew, showTitle }: EmbedPlayerProps) {
+export function EmbedPlayer({ embed, box, kind, label, name, openUrl, cover, loadable, linkOnly, press, share, size = "expanded", line, isNew, showTitle }: EmbedPlayerProps) {
   const [loaded, setLoaded] = useState(false);
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const words = useId();
@@ -79,7 +78,7 @@ export function EmbedPlayer({ embed, box, kind, label, name, openUrl, cover, mod
     </a>
   );
   const picture = cover ? (
-    <Picture className="pp-embed-cover" src={cover} mode={mode} alt="" loading="lazy" decoding="async" />
+    <Picture className="pp-embed-cover" src={cover} alt="" loading="lazy" decoding="async" />
   ) : kind === "video" ? (
     <Video className="pp-embed-nocover" aria-hidden="true" />
   ) : (

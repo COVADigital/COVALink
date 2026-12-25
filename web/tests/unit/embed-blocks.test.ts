@@ -227,7 +227,7 @@ describe("block contract v2 and legacy reads", () => {
     expect(BLOCK_INPUT_SCHEMAS.music.parse({ url: MUSIC_SP, title: "" })).toEqual({ url: MUSIC_SP, title: undefined });
     for (const type of ["video", "music"] as const) {
       const url = type === "video" ? VIDEO_YT : MUSIC_SP;
-      expect(BLOCK_DEFINITIONS[type].version).toBe(3);
+      expect(BLOCK_DEFINITIONS[type].version).toBe(4);
       expect(BLOCK_INPUT_SCHEMAS[type].safeParse({ url, version: 2 }).success, "client version").toBe(false);
       expect(BLOCK_INPUT_SCHEMAS[type].safeParse({ url, html: "<b>" }).success, "unknown key").toBe(false);
       expect(BLOCK_INPUT_SCHEMAS[type].safeParse({ url, title: "a".repeat(101) }).success, "long title").toBe(false);
@@ -237,9 +237,9 @@ describe("block contract v2 and legacy reads", () => {
 
   it("reads a valid v1 block as v2, with no loss and a canonical URL", () => {
     const video = parseBlock(stored("video", 1, { url: `https://youtu.be/${YT}`, title: " Spaced " }));
-    expect(video).toMatchObject({ success: true, block: { version: 3, config: { url: VIDEO_YT, title: "Spaced" } } });
+    expect(video).toMatchObject({ success: true, block: { version: 4, config: { url: VIDEO_YT, title: "Spaced" } } });
     const music = parseBlock(stored("music", 1, { url: MUSIC_SP }));
-    expect(music).toMatchObject({ success: true, block: { version: 3, config: { url: MUSIC_SP } } });
+    expect(music).toMatchObject({ success: true, block: { version: 4, config: { url: MUSIC_SP } } });
     expect(assessStoredBlocks([stored("video", 1, { url: VIDEO_YT })], [])).toMatchObject({ unreadable: 0, lossy: 0, protectedCount: 0 });
   });
 
@@ -259,7 +259,7 @@ describe("block contract v2 and legacy reads", () => {
 
   it("protects a readable block with an extra envelope key, and a newer version", () => {
     expect(assessStoredBlocks([stored("video", 2, { url: VIDEO_YT }, { pinned: true })], [])).toMatchObject({ lossy: 1, protectedCount: 1 });
-    expect(assessStoredBlocks([stored("video", 4, { url: VIDEO_YT })], [])).toMatchObject({ unreadable: 1, protectedCount: 1 });
+    expect(assessStoredBlocks([stored("video", 5, { url: VIDEO_YT })], [])).toMatchObject({ unreadable: 1, protectedCount: 1 });
   });
 
   it("stamps version 2 and the canonical URL through the client list", () => {
@@ -375,13 +375,13 @@ describe("shared renderer", () => {
 });
 
 describe("editor state", () => {
-  it("creates empty, focusable, incomplete blocks that the preview shows as placeholders", () => {
+  it("creates empty, focusable, unfinished blocks that the preview leaves out", () => {
     for (const type of ["video", "music"] as const) {
       const item = createItem(type);
       // A new song also has its own choices, and starts compact.
       expect(item.values).toEqual({ url: "", title: "", cover: "", ...(type === "music" ? { line: "", isNew: "false", layout: "compact", collection: "" } : {}) });
       expect(validateItem(item)).toMatchObject({ ok: false, fields: { url: [expect.any(String)] } });
-      expect(toViewBlocks([item])).toEqual([{ id: item.id, type, visible: true, incomplete: true }]);
+      expect(toViewBlocks([item])).toEqual([]);
     }
   });
 

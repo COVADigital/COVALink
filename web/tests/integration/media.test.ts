@@ -724,7 +724,7 @@ describe("animations", () => {
     }
   });
 
-  it("the public page shows the animation with a reduced-motion still; wallpapers and the editor preview use the still only", async () => {
+  it("the public page shows the animation with a reduced-motion still; the editor preview does the same, and wallpapers use the still only", async () => {
     const a = await store(alice);
     const bg = await store(alice, "background");
     const id = await createFor(alice, "alice");
@@ -737,9 +737,7 @@ describe("animations", () => {
     const live = await getLiveProfile("alice");
     const doc = (await getPublishedDocument(live!))!;
     const preview = renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "preview", now: Date.now() }));
-    expect(preview).toContain(`src="${a.url}?still=1"`);
-    expect(preview).not.toContain(`src="${a.url}"`);
-    expect(preview).not.toContain("<picture");
+    expect(preview).toContain(`<picture class="pp-picture"><source media="(prefers-reduced-motion: reduce)" srcSet="${a.url}?still=1"/><img class="pp-avatar" src="${a.url}"`);
   });
 
   it("cleanup keeps live stills, and account deletion removes both files", async () => {

@@ -107,7 +107,7 @@ test("adds all five block types with inline validation and focus, and they persi
   const urlError = page.getByText("Enter an https:// GitHub address, like https://github.com/you").filter({ visible: true });
   await expect(urlError).toBeVisible();
   expect(await url0.getAttribute("aria-describedby")).toContain(`${await url0.getAttribute("id")}-error`);
-  await expect(preview(page)).toContainText("Incomplete social links");
+  await expect(preview(page).locator('[data-block-type="social"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByTestId("draft-needs-attention").filter({ visible: true })).toContainText("saved, but it can't be published yet");
   await expect(url0).toBeFocused();

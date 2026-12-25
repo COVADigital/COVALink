@@ -176,7 +176,7 @@ describe("save, publish and render", () => {
 
     const saved = await save(alice, profileId, 0, [IMG(1, a.url, { caption: "Summer", href: "shop.example.com" }), L(2)]);
     if (saved.needsAttention) throw new Error("the draft should validate");
-    expect(saved.blocks[0]).toMatchObject({ type: "image", version: 2, config: { width: 1200, height: 700, href: "https://shop.example.com/" } });
+    expect(saved.blocks[0]).toMatchObject({ type: "image", version: 3, config: { width: 1200, height: 700, href: "https://shop.example.com/" } });
     const stored = (await row(profileId)).draft.blocks[0];
     expect(stored).toEqual({
       id: ID(1),
@@ -222,7 +222,7 @@ describe("save, publish and render", () => {
     expect(figures((await publicHtml("ivy"))!)).toEqual([]);
   });
 
-  it("preview and public rendering agree apart from the link target and the preview showing the still", async () => {
+  it("preview and public rendering agree apart from the link target", async () => {
     const a = await asset(alice);
     await publish(alice, profileId, 0, [IMG(1, a.url, { caption: "Ride", href: "https://shop.example.com/bike", aspect: "square" })]);
     const owned = await svc.getOwnedProfile(alice, profileId);
@@ -233,7 +233,7 @@ describe("save, publish and render", () => {
     const strip = (s: string) => s.replace(/ href="[^"]*"( target="_blank")? rel="[^"]*"/, "");
     const imgTag = (src: string) => `<img class="pp-image" src="${src}" alt="A red bicycle" width="1200" height="700" loading="lazy" decoding="async"/>`;
     const figure = (image: string) => `<figure class="pp-figure" data-aspect="square"><a class="pp-image-link">${image}</a><figcaption class="pp-caption">Ride</figcaption></figure>`;
-    expect(strip(pre[0])).toBe(figure(imgTag(`${a.url}?still=1`)));
+    expect(strip(pre[0])).toBe(strip(pub[0]));
     expect(strip(pub[0])).toBe(figure(img.picture(a.url, imgTag(a.url))));
   });
 });

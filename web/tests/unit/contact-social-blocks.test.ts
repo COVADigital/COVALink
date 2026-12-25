@@ -229,10 +229,10 @@ describe("stored v1 → v2 compatibility", () => {
     for (const [type, config] of cases) {
       const r = parseBlock(v1(type, config));
       expect(r.success, type).toBe(true);
-      if (r.success) expect(r.block).toMatchObject({ type, version: type === "social" ? 4 : 2, config });
+      if (r.success) expect(r.block).toMatchObject({ type, version: type === "social" ? 5 : 3, config });
     }
     const spacer = parseBlock(v1("spacer", { size: "sm" }));
-    expect(spacer.success && spacer.block.version).toBe(1);
+    expect(spacer.success && spacer.block.version).toBe(2);
   });
 
   it("makes v1 blocks that fail the v2 rules unreadable, so their draft is protected and nothing is rewritten", () => {

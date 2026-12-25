@@ -103,7 +103,8 @@ describe("profile header markup", () => {
     for (const layout of ["hero", "cutout", "shape"] as const) expect(html({ layout }, "public", "")).toContain('data-layout="classic"');
     expect(html({ layout: "banner" }, "public")).toContain('data-layout="classic"');
     expect(html({ layout: "banner" }, "public")).not.toContain("pp-banner");
-    expect(html({ layout: "banner" }, "preview")).toContain("pp-banner-empty");
+    expect(html({ layout: "banner" }, "preview")).toContain('data-layout="classic"');
+    expect(html({ layout: "banner" }, "preview")).not.toContain("pp-banner");
     const banner = html({ layout: "banner", bannerUrl: OTHER }, "public");
     expect(banner).toContain('data-layout="banner"');
     expect(banner).toContain(`src="${OTHER}"`);

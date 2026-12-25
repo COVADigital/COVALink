@@ -367,7 +367,7 @@ export function HeaderPanel({
       <SwitchRow
         id="subscribe-button"
         label="Subscribe button"
-        hint="At the top right of your page, beside Share. People confirm by email, then appear under Audience."
+        hint="People confirm by email."
         checked={subscribeButton}
         onChange={onSubscribeButton}
       />
@@ -384,7 +384,6 @@ export function HeaderPanel({
       </dl>
       {messagesAllowed && (
         <p className="text-xs text-cl-ink-2">
-          {messages?.button ? "Your page also has a Message button." : "Your page can have a Message button too."}{" "}
           <Link href={messagesHref} className="font-medium text-cl-ink underline underline-offset-2">
             Configure messages
           </Link>

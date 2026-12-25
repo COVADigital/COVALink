@@ -41,7 +41,7 @@ export interface Shared {
   /** The page's address, shown on the card. */
   pageUrl: string;
   image?: string;
-  /** In the editor: the address may not be live yet. */
+  /** In the editor: nothing is counted or sent from it. */
   preview: boolean;
 }
 
@@ -81,7 +81,6 @@ export function ShareDialog({ title, item, onClose }: { title: string; item: Sha
           </>
         )}
       </p>
-      {item.preview && <p className="pp-share-status">This is what visitors see. The address works once your changes are published.</p>}
     </PageDialog>
   );
 }

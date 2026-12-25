@@ -173,9 +173,9 @@ function FollowersDialog({ followers, onChange, onClose }: { followers: Follower
       >
         <div>
           <h3 className="text-base font-semibold">Show your reach on your page</h3>
-          <p className="text-cl-ink-2">Add up your followers on every platform. You type the total yourself: COVALink doesn&apos;t check it or keep it up to date, so your page also shows its month.</p>
+          <p className="text-cl-ink-2">COVALink doesn&apos;t check it or keep it up to date, so your page shows its month.</p>
         </div>
-        <Field filled id="followers-count" label="Total followers" inputMode="numeric" autoComplete="off" maxLength={12} value={count} error={error("count")} hint="A whole number, like 12500." onChange={(e) => setCount(e.target.value)} />
+        <Field filled id="followers-count" label="Total followers" inputMode="numeric" autoComplete="off" maxLength={12} value={count} error={error("count")} onChange={(e) => setCount(e.target.value)} />
         <Field filled id="followers-date" label="Counted on" type="date" min="2000-01-01" max={today} value={asOf} error={error("asOf")} onChange={(e) => setAsOf(e.target.value)} />
         <div className="grid gap-2">
           <button type="submit" className={PILL_INK}>
@@ -398,7 +398,6 @@ function SocialDialog({ list, onClose }: { list: BlockListState; onClose: () => 
             type="url"
             inputMode="url"
             placeholder={getSocialPlatform(row.platform)?.placeholder}
-            hint="Must start with https:// (added when you leave it out)."
             value={row.url}
             error={fields[urlField]}
             onChange={(e) => actions.change(step, "url", e.target.value)}
@@ -469,7 +468,6 @@ function SocialDialog({ list, onClose }: { list: BlockListState; onClose: () => 
       <div className="grid gap-5 overflow-y-auto px-5 pb-5">
         <div>
           <h3 className="font-semibold">Show people where else to find you</h3>
-          <p className="text-cl-ink-2">Your accounts, as a row of icons that link to them.</p>
         </div>
         <SocialRows rows={rows} problem={(i) => Boolean(fields[`items.${i}.url`] ?? fields[`items.${i}.platform`])} onEdit={setStep} onMove={(from, to) => actions.move(from, to, "drag")} onShow={actions.show} />
         {page.length > 1 && (

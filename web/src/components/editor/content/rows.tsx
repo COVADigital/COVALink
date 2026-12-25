@@ -3,19 +3,20 @@
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Archive, Check, ChevronDown, CircleAlert, Copy, Eye, EyeOff, FolderClosed, MoreVertical, Pencil, Plus, Share, Trash } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { Archive, Check, ChevronDown, CircleAlert, Copy, Eye, EyeOff, FolderClosed, MoreVertical, Pencil, Plus, Share, Trash, Zap } from "lucide-react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BLOCK_DEFINITIONS, COLLECTION_LAYOUTS } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
-import { blockFieldId, type BlockEditorProps } from "../block-editors";
-import { countsClicks, hasPowerUps, itemLabel, type EditableItem } from "../block-items";
+import { AudienceContext, audienceLive, blockFieldId, type BlockEditorProps } from "../block-editors";
+import { hasThumbnail } from "@/features/blocks/power-ups";
+import { countsClicks, itemLabel, validateItem, type EditableItem } from "../block-items";
 import { ctrlId, type BlockListState } from "../use-block-list";
 import { LayoutChoice, SONG_CHOICES } from "./layout-choice";
 import { MoveMenu } from "./move-menu";
-import { POWER_UPS } from "./power-ups";
+import { powerUpsOfItem } from "./power-ups";
 import { BlockTile, ThumbnailButton } from "./thumbnail";
-import { clickText, hostOf, type PanelProfile } from "./types";
+import { countOf, hostOf, type PanelProfile } from "./types";
 import { CARD_CHOICE, DragHandle, IconCircle } from "./ui";
 
 /** The id of a collection's drop area (the collection itself is sortable under its own id). */
@@ -79,6 +80,23 @@ function Attention() {
   );
 }
 
+/** The power-ups that are on, as small icons named for screen readers. */
+function PowerUpStates({ item }: { item: EditableItem }) {
+  return powerUpsOfItem(item).map(({ id, title, Icon, state }) => {
+    const on = state(item);
+    return (
+      on && (
+        <span key={id} title={`${title}: ${on}`} className="shrink-0">
+          <Icon className="size-3" aria-hidden="true" />
+          <span className="sr-only">
+            , {title}: {on}
+          </span>
+        </span>
+      )
+    );
+  });
+}
+
 /** Which border a card has. State is never colour alone: "Hidden" and "Needs attention" are written out too. */
 const edge = (item: EditableItem, attention: boolean, selected: boolean) =>
   attention ? "border-cl-danger" : selected ? "border-cl-ink" : item.visible ? "border-cl-line" : "border-dashed border-cl-line-strong";
@@ -135,32 +153,33 @@ export function BlockRow({ item, ctx, insert = false }: { item: EditableItem; ct
     setRenaming(false);
     list.focus(ctrlId(item.id, "toggle"));
   };
-  const clicks = profile.clicks[item.id]?.total ?? 0;
+  const count = countOf(item, profile);
   const host = item.type === "link" || item.type === "product" ? hostOf(item) : undefined;
-  const counted = countsClicks(item) || clicks > 0;
-  const powerUps = hasPowerUps(item.type) ? POWER_UPS.filter((p) => p.state(item)) : [];
+  const counted = countsClicks(item) || count.total > 0;
+  const powered = powerUpsOfItem(item).some((p) => p.state(item));
   const isTicked = ticked?.has(item.id) ?? false;
   const heading = item.type === "heading";
+  // The preview draws only what visitors get, so the row says why a block isn't there.
+  const live = audienceLive(useContext(AudienceContext));
+  const missing = !validateItem(item).ok
+    ? "Not on your page yet"
+    : (item.type === "subscribe" && !live.subscribeLive) || (item.type === "message" && !live.messages)
+      ? "Not on your page"
+      : null;
   const text = (
     <>
       {!ticked && <span className="sr-only">Edit {BLOCK_DEFINITIONS[item.type].label}: </span>}
       <span className="truncate text-sm font-medium" data-testid="block-label">
         {label}
       </span>
-      {!heading && (
+      {(!heading || missing || powered) && (
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-cl-ink-2">
           <span className="truncate">
-            {counted ? clickText(clicks) : BLOCK_DEFINITIONS[item.type].label}
+            {missing && `${missing} · `}
+            {counted ? count.text : BLOCK_DEFINITIONS[item.type].label}
             {host && ` · ${host}`}
           </span>
-          {powerUps.map(({ id, title, Icon, state }) => (
-            <span key={id} title={`${title}: ${state(item)}`} className="shrink-0">
-              <Icon className="size-3" aria-hidden="true" />
-              <span className="sr-only">
-                , {title}: {state(item)}
-              </span>
-            </span>
-          ))}
+          <PowerUpStates item={item} />
         </span>
       )}
     </>
@@ -179,7 +198,7 @@ export function BlockRow({ item, ctx, insert = false }: { item: EditableItem; ct
       ) : (
         <>
           <DragHandle className={HANDLE} {...grab} />
-          {hasPowerUps(item.type) ? <ThumbnailButton item={item} list={list} media={media} disabled={disabled} /> : <BlockTile item={item} />}
+          {hasThumbnail(item.type) ? <ThumbnailButton item={item} list={list} media={media} disabled={disabled} /> : <BlockTile item={item} />}
           {heading && renaming ? (
             <form
               className="flex min-w-0 flex-1 items-center gap-1 pl-1"
@@ -269,7 +288,13 @@ function BlockMenu({ item, ctx }: { item: EditableItem; ctx: RowContext }) {
           <Pencil aria-hidden="true" />
           {isCollection ? "Edit title" : "Edit"}
         </DropdownMenuItem>
-        {(hasPowerUps(item.type) || item.type === "product" || isCollection) && (
+        {isCollection && (
+          <DropdownMenuItem className={menuRow} onSelect={moving(() => list.edit(item.id, { tab: "powerups" }))}>
+            <Zap aria-hidden="true" />
+            Power-ups
+          </DropdownMenuItem>
+        )}
+        {(item.type === "link" || item.type === "presave" || item.type === "product" || isCollection) && (
           <DropdownMenuItem className={menuRow} onSelect={moving(() => ctx.onShare(item))}>
             <Share aria-hidden="true" />
             Share
@@ -373,6 +398,8 @@ export function CollectionCard({ item, ctx, insert }: { item: EditableItem; ctx:
   const { list, disabled, ticked, onAdd } = ctx;
   const { grab, selected, label, card } = useCard(item, ctx);
   const { fields, message, attention } = list.errorsFor(item);
+  // A schedule or rule problem is fixed under Power-ups, but said here too.
+  const problem = fields.title ?? message ?? Object.values(fields).find(Boolean);
   const [closed, setClosed] = useState(false);
   const { setNodeRef: setDropNode, isOver } = useDroppable({ id: dropId(item.id), disabled: closed });
   const links = list.inContainer(item.id);
@@ -402,6 +429,9 @@ export function CollectionCard({ item, ctx, insert }: { item: EditableItem; ctx:
           aria-describedby={fields.title ? `${titleId}-error` : undefined}
           className="h-10 min-w-0 flex-1 truncate rounded-lg bg-transparent px-1.5 text-sm font-semibold outline-none placeholder:font-medium placeholder:text-cl-ink-2 hover:bg-cl-inset focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-cl-accent disabled:cursor-not-allowed max-ed-lg:h-11 max-ed-lg:text-base"
         />
+        <span className="flex gap-1.5 text-cl-ink-2">
+          <PowerUpStates item={item} />
+        </span>
         {attention && <Attention />}
         {!ticked && (
           <>
@@ -421,9 +451,9 @@ export function CollectionCard({ item, ctx, insert }: { item: EditableItem; ctx:
         />
         <BlockMenu item={item} ctx={ctx} />
       </div>
-      {(fields.title ?? message) && (
+      {problem && (
         <p id={`${titleId}-error`} className="px-5 pb-2 text-xs text-cl-danger" data-testid="block-error">
-          {fields.title ?? message}
+          {problem}
         </p>
       )}
       <div id={bodyId} hidden={closed} className="grid grid-cols-1 gap-4 px-3.5 pb-4">

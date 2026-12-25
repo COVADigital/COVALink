@@ -2,6 +2,9 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { getProfileAnalytics } from "@/features/analytics/service";
 import type { Device } from "@/features/analytics/classify";
+import type { BlockType } from "@/features/blocks/definitions";
+
+const KIT_TYPES: readonly (BlockType | null)[] = ["link", "presave", "social", "image", "product", "video", "music"];
 
 /** The COVALink numbers a media kit shows, for the last `days` days. */
 export interface KitStats {
@@ -10,8 +13,8 @@ export interface KitStats {
   clicks: number;
   /** Clicks per view, 0–1; null without views. */
   ctr: number | null;
-  /** Up to three visible links by clicks. */
-  topLinks: { title: string; clicks: number }[];
+  /** Up to three items on the page now, by clicks or, for a song or video, plays. */
+  topLinks: { title: string; count: number; unit: "click" | "play" }[];
   /** Share of views per known device, 0–1. */
   devices: { key: Exclude<Device, "unknown">; share: number }[];
 }
@@ -27,9 +30,12 @@ export async function kitStats(ownerId: string, profileId: string, days: number)
     clicks: a.totals.clicks,
     ctr: a.totals.ctr,
     topLinks: a.topLinks
-      .filter((l) => l.title && !l.hidden)
-      .slice(0, 3)
-      .map((l) => ({ title: l.title!, clicks: l.clicks })),
+      .filter((l) => l.title && !l.hidden && KIT_TYPES.includes(l.type))
+      // Opening a player's share menu isn't a play.
+      .map((l) => (l.type === "video" || l.type === "music" ? { title: l.title!, count: l.clicks - l.shares, unit: "play" as const } : { title: l.title!, count: l.clicks, unit: "click" as const }))
+      .filter((l) => l.count > 0)
+      .sort((x, y) => y.count - x.count)
+      .slice(0, 3),
     devices: seen ? known.map((d) => ({ key: d.key, share: d.views / seen })) : [],
   };
 }
