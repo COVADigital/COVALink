@@ -53,7 +53,7 @@ export function isBlockedAuthPath(pathname: string): boolean {
 /**
  * The external request guard for the Better Auth catch-all: a blocked path,
  * or `/reset-password` with a `token` query parameter. Better Auth
- * 1.7.14 reads `ctx.body.token || ctx.query?.token`, so the query form would
+ * 1.7.32 reads `ctx.body.token || ctx.query?.token`, so the query form would
  * reset a password with the token in the request target, where proxies and
  * access logs keep it. Any method is refused: only POST is routed, but no
  * request should carry a reset token in its URL. The query is read exactly as
