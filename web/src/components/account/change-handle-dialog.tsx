@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
-import { TOUCH } from "@/components/admin/styles";
 import { FormAlert, FormField } from "@/components/auth/form-field";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { PILL_INK, PILL_LINE } from "@/components/editor/content/pill";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { updateProfileMetaAction } from "@/features/profiles/actions";
 import { handleSchema } from "@/features/profiles/handle";
+
+const PRIMARY = `${PILL_INK} h-11 w-full`;
+const SECONDARY = `${PILL_LINE} h-11 w-full`;
 
 /**
  * Changes a profile's handle in two steps: enter it, then review that the old
@@ -82,15 +84,16 @@ export function ChangeHandleDialog({
 
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[1.5rem] p-6 *:data-[slot=dialog-close]:top-3 *:data-[slot=dialog-close]:right-3 *:data-[slot=dialog-close]:size-11 *:data-[slot=dialog-close]:rounded-full">
         {review === null ? (
           <form onSubmit={toReview} noValidate className="grid gap-4">
             <DialogHeader>
-              <DialogTitle>Change handle</DialogTitle>
+              <DialogTitle className="pr-10 text-xl font-semibold">Change handle</DialogTitle>
               <DialogDescription>The handle is the address of {label}&apos;s public page.</DialogDescription>
             </DialogHeader>
             <FormAlert message={formError} />
             <FormField
+              boxed
               ref={fieldRef}
               id={`handle-${profileId}`}
               label="New handle"
@@ -102,31 +105,33 @@ export function ChangeHandleDialog({
               error={error}
               hint="Changing your handle also changes your page address."
             />
-            <DialogFooter>
-              <Button type="button" variant="outline" className={`rounded-full ${TOUCH}`} onClick={() => change(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" className={`rounded-full ${TOUCH}`} disabled={!value.trim()}>
+            <div className="grid gap-2.5">
+              <button type="submit" className={PRIMARY} disabled={!value.trim()}>
                 Review handle change
-              </Button>
-            </DialogFooter>
+              </button>
+              <button type="button" className={SECONDARY} onClick={() => change(false)}>
+                Cancel
+              </button>
+            </div>
           </form>
         ) : (
           <div className="grid gap-4">
             <DialogHeader>
-              <DialogTitle>Change /{handle} to /{review}?</DialogTitle>
-              <DialogDescription>
+              <DialogTitle className="pr-10 text-xl leading-tight font-semibold wrap-anywhere">
+                Change /{handle} to /{review}?
+              </DialogTitle>
+              <DialogDescription className="wrap-anywhere">
                 /{handle} stops working at once and the page moves to /{review}. Links and QR codes you shared before will break.
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter>
-              <Button type="button" variant="outline" className={`rounded-full ${TOUCH}`} disabled={pending} onClick={() => setReview(null)}>
-                Back
-              </Button>
-              <Button type="button" className={`rounded-full ${TOUCH}`} disabled={pending} onClick={confirm}>
+            <div className="grid gap-2.5">
+              <button type="button" className={PRIMARY} disabled={pending} onClick={confirm}>
                 {pending ? "Changing…" : "Change handle"}
-              </Button>
-            </DialogFooter>
+              </button>
+              <button type="button" className={SECONDARY} disabled={pending} onClick={() => setReview(null)}>
+                Back
+              </button>
+            </div>
           </div>
         )}
       </DialogContent>

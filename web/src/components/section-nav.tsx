@@ -36,7 +36,10 @@ export interface SectionLink {
   unreadNoun?: string;
 }
 
-/** In-page sections: the one whose top has passed the top third of the viewport, or the last at the bottom of the page. */
+/** How far down the window a section's top counts as reached: past where a jump lands (80px), before a short section's successor. */
+const REACHED = 200;
+
+/** In-page sections: the last one whose top has been reached, or the last of all at the bottom of the page. */
 function useScrollSpy(ids: string): string | null {
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
@@ -49,7 +52,7 @@ function useScrollSpy(ids: string): string | null {
       let current = list[0];
       for (const id of list) {
         const el = document.getElementById(id);
-        if (el && (atBottom || el.getBoundingClientRect().top <= window.innerHeight / 3)) current = id;
+        if (el && (atBottom || el.getBoundingClientRect().top <= REACHED)) current = id;
       }
       setActive(current);
     };

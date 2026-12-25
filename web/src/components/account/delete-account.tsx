@@ -2,18 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
-import { TOUCH } from "@/components/admin/styles";
 import { FormAlert, FormField } from "@/components/auth/form-field";
 import {
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { PILL, PILL_LINE } from "@/components/editor/content/pill";
 import { deleteAccountAction } from "@/features/account/actions";
 import { DELETE_CONFIRMATION } from "@/features/account/schema";
 
@@ -24,7 +22,7 @@ import { DELETE_CONFIRMATION } from "@/features/account/schema";
  * that would fail.
  */
 /** Solid red, like the reference; the canvas colour as text keeps 4.5:1 in both modes. */
-const SOLID_DANGER = "rounded-full bg-cl-danger text-cl-canvas hover:bg-cl-danger/90 focus-visible:ring-cl-danger/40";
+const PILL_DANGER = `${PILL} bg-cl-danger px-4.5 text-cl-canvas hover:bg-cl-danger/90`;
 
 export function DeleteAccount({ blockedReason }: { blockedReason: string | null }) {
   const router = useRouter();
@@ -43,13 +41,13 @@ export function DeleteAccount({ blockedReason }: { blockedReason: string | null 
 
   if (blockedReason) {
     return (
-      <div className="grid gap-3">
+      <div className="grid gap-4">
         <p id="delete-blocked" className="text-sm text-muted-foreground">
           {blockedReason}
         </p>
-        <Button type="button" variant="outline" className={`w-fit ${TOUCH}`} disabled aria-describedby="delete-blocked">
+        <button type="button" className={`${PILL_LINE} w-fit`} disabled aria-describedby="delete-blocked">
           Delete account
-        </Button>
+        </button>
       </div>
     );
   }
@@ -99,26 +97,27 @@ export function DeleteAccount({ blockedReason }: { blockedReason: string | null 
   }
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
         Deleting your account permanently removes your profiles, their content, analytics and uploaded images. This can&apos;t be undone.
       </p>
-      <Button ref={openerRef} type="button" className={`w-fit ${TOUCH} ${SOLID_DANGER}`} onClick={() => setOpen(true)}>
+      <button ref={openerRef} type="button" className={`${PILL_DANGER} w-fit`} onClick={() => setOpen(true)}>
         Delete account…
-      </Button>
+      </button>
       <AlertDialog open={open} onOpenChange={close}>
-        <AlertDialogContent>
+        <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[1.5rem] p-6">
           <form onSubmit={submit} noValidate className="grid gap-4">
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+              <AlertDialogTitle className="text-xl font-semibold">Delete your account?</AlertDialogTitle>
               <AlertDialogDescription>
                 Your profiles go offline at once and everything you created is deleted. Enter your password and type{" "}
                 <strong className="font-semibold text-foreground">{DELETE_CONFIRMATION}</strong> to confirm.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <FormAlert message={errors.form ?? null} />
-            <FormField ref={passwordRef} id="delete-password" name="password" label="Password" type="password" autoComplete="current-password" error={errors.password} disabled={pending} />
+            <FormField boxed ref={passwordRef} id="delete-password" name="password" label="Password" type="password" autoComplete="current-password" error={errors.password} disabled={pending} />
             <FormField
+              boxed
               ref={confirmationRef}
               id="delete-confirmation"
               name="confirmation"
@@ -129,14 +128,14 @@ export function DeleteAccount({ blockedReason }: { blockedReason: string | null 
               error={errors.confirmation}
               disabled={pending}
             />
-            <AlertDialogFooter>
-              <AlertDialogCancel className={TOUCH} disabled={pending}>
+            <div className="grid gap-2.5">
+              <button type="submit" className={`${PILL_DANGER} h-11 w-full`} disabled={pending}>
+                {pending ? "Deleting…" : "Delete my account"}
+              </button>
+              <AlertDialogCancel className="h-11! w-full rounded-full!" disabled={pending}>
                 Cancel
               </AlertDialogCancel>
-              <Button type="submit" className={`${TOUCH} ${SOLID_DANGER}`} disabled={pending}>
-                {pending ? "Deleting…" : "Delete my account"}
-              </Button>
-            </AlertDialogFooter>
+            </div>
           </form>
         </AlertDialogContent>
       </AlertDialog>

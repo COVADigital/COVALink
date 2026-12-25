@@ -5,9 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { TOUCH } from "@/components/admin/styles";
 import { FormAlert, FormField } from "@/components/auth/form-field";
-import { Button } from "@/components/ui/button";
+import { PILL_INK } from "@/components/editor/content/pill";
 import { ACCOUNT_NAME_MAX, ACCOUNT_NAME_MESSAGE, accountNameSchema } from "@/features/account/schema";
 import { authClient } from "@/lib/auth/client";
 
@@ -57,9 +56,10 @@ export function AccountNameForm({ name, email }: { name: string; email: ReactNod
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-2">
       <FormAlert message={formError} />
       <FormField
+        boxed
         id="name"
         label="Account name"
         autoComplete="name"
@@ -69,11 +69,11 @@ export function AccountNameForm({ name, email }: { name: string; email: ReactNod
         {...register("name")}
       />
       {email}
-      <div className="grid gap-2">
-        <Button type="submit" className={`w-full ${TOUCH}`} disabled={isSubmitting || !isDirty}>
+      <div className="mt-3 grid">
+        <button type="submit" className={`${PILL_INK} h-11 w-full disabled:bg-cl-line! disabled:text-cl-ink-2! disabled:opacity-100!`} disabled={isSubmitting || !isDirty}>
           {isSubmitting ? "Saving…" : "Save details"}
-        </Button>
-        <p ref={statusRef} tabIndex={-1} role="status" className="text-sm text-muted-foreground outline-none">
+        </button>
+        <p ref={statusRef} tabIndex={-1} role="status" className={`text-sm text-muted-foreground outline-none ${saved ? "mt-2" : ""}`}>
           {saved ? "Account name saved." : ""}
         </p>
       </div>
