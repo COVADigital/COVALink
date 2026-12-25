@@ -34,3 +34,17 @@ export function fromZoned(text: string, timeZone: string): string {
   const time = real.length ? Math.min(...real) : Math.max(...times);
   return Number.isNaN(time) ? "" : new Date(time).toISOString();
 }
+
+/**
+ * A release's date and time boxes as one form value: the UTC instant once both are chosen, and until then
+ * `date` `T` `time` with one side empty, which the schema refuses ("Choose the release date and time").
+ */
+export function releaseParts(value: string, timeZone: string): { date: string; time: string } {
+  const [date = "", time = ""] = (value.endsWith("Z") ? toZoned(value, timeZone) : value).split("T");
+  return { date, time };
+}
+
+export function releaseValue(date: string, time: string, timeZone: string): string {
+  if (date && time) return fromZoned(`${date}T${time}`, timeZone);
+  return date || time ? `${date}T${time}` : "";
+}

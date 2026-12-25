@@ -63,11 +63,12 @@ export function imageBlockAt(path: (string | number)[], doc: unknown): Record<st
   return block.config as Record<string, unknown>;
 }
 
-/** Whether `path` is the thumbnail of a stored link block (thumbnails share the background library, like block images). */
-function isLinkThumbnail(path: (string | number)[], doc: unknown): boolean {
+/** Whether `path` is the thumbnail of a stored link or pre-save block (thumbnails share the background library, like block images). */
+function isThumbnail(path: (string | number)[], doc: unknown): boolean {
   if (path.length !== 4 || path[0] !== "blocks" || typeof path[1] !== "number" || path[2] !== "config" || path[3] !== "thumbnail") return false;
   const blocks = (doc as { blocks?: unknown } | null)?.blocks;
-  return Array.isArray(blocks) && (blocks[path[1]] as { type?: unknown } | null)?.type === "link";
+  const type = Array.isArray(blocks) ? (blocks[path[1]] as { type?: unknown } | null)?.type : undefined;
+  return type === "link" || type === "presave";
 }
 
 /** Whether `path` is a photo of a stored product block (`blocks.{i}.config.photos.{j}.src`); photos share the background library. */
@@ -88,13 +89,13 @@ function isEmbedCover(path: (string | number)[], doc: unknown): boolean {
 /**
  * The kind a reference must have at a known position, or null for any other
  * position: the images of the theme, and the `src` of an image block or the
- * thumbnail of a link and the photos of a product in `doc` (all share the background library). The avatar
+ * thumbnail of a link or pre-save and the photos of a product in `doc` (all share the background library). The avatar
  * may be either kind, because some header layouts draw it across the page.
  */
 export function expectedKind(path: (string | number)[], doc?: unknown): MediaKind | null {
   const p = path.join(".");
   if (THEME_IMAGE_PATHS.includes(p)) return "background";
-  if (doc !== undefined && (imageBlockAt(path, doc) || isLinkThumbnail(path, doc) || isProductPhoto(path, doc) || isEmbedCover(path, doc))) return "background";
+  if (doc !== undefined && (imageBlockAt(path, doc) || isThumbnail(path, doc) || isProductPhoto(path, doc) || isEmbedCover(path, doc))) return "background";
   return null;
 }
 

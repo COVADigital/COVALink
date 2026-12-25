@@ -9,6 +9,9 @@ export const SHARED_LINK = "share";
 /** Tracked navigation for one item of a published social block (`app/go/[profileId]/[blockId]/[index]`). */
 export const socialClickPath = (profileId: string, blockId: string, index: number) => `/go/${profileId}/${blockId}/${index}`;
 
+/** Tracked navigation for one service button of a published pre-save, by its service (`serviceKey`). */
+export const itemClickPath = (profileId: string, blockId: string, item: string) => `/go/${profileId}/${blockId}/${item}`;
+
 /** The view beacon endpoint (`app/api/v`). */
 export const BEACON_PATH = "/api/v";
 

@@ -6,13 +6,17 @@ import { readBounded } from "@/features/analytics/beacon";
 import { linkDestination, publishedBlock, recordClick, type ClickDeps } from "@/features/analytics/click";
 import { limitKey } from "@/features/audience/subscribe";
 import type { BlockConfig } from "@/features/blocks/definitions";
+import { serviceKey } from "@/features/blocks/presave";
+import { itemClickPath } from "@/features/analytics/paths";
+import { issuePass, PASS_SECONDS } from "./pass";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { ipv6Site, trustedClientAddress } from "@/lib/security/client-address";
 import { isSameOrigin } from "@/lib/security/origin";
 
 /**
- * `POST /api/unlock`: a visitor's answer to a locked link. The address is
+ * `POST /api/unlock`: a visitor's answer to a locked link or pre-save. A pre-save answers with its service
+ * buttons' `/go` paths and a short-lived pass for them, never the addresses. A link's address is
  * returned only for the right answer, and it always comes from the current
  * published document, like `/go`, which answers 404 for a locked link.
  * Same-origin JSON with a small body. Wrong codes and passwords are limited
@@ -64,8 +68,17 @@ export async function handleUnlock(request: Request, deps: Partial<ClickDeps & {
   const { p, b, r, answer = "" } = parsed.data;
 
   const found = await publishedBlock(p, b);
-  if (!found || found.block.type !== "link" || !found.block.config.lock) return json(404);
+  if (!found) return json(404);
   const { live, block } = found;
+  if (block.type === "presave" && block.config.lock) {
+    const result = await check(block.config, answer, `${live.id}:${block.id}`, request, deps.trustProxy);
+    if (result !== "open") return json(result === "busy" ? 429 : 403);
+    // No click yet: each service button is its own counted click, through `/go` with this pass.
+    const pass = issuePass(live.id, block);
+    const services = block.config.services.filter((s) => !s.hidden).map((s) => ({ key: serviceKey(s), href: `${itemClickPath(live.id, block.id, serviceKey(s))}?k=${pass}` }));
+    return json(200, { services, expiresIn: PASS_SECONDS, thankYou: block.config.thankYou });
+  }
+  if (block.type !== "link" || !block.config.lock) return json(404);
   const url = linkDestination(block.config, r);
   if (!url) return json(404);
 
@@ -75,7 +88,7 @@ export async function handleUnlock(request: Request, deps: Partial<ClickDeps & {
   return json(200, { url: url.toString() });
 }
 
-async function check(config: BlockConfig<"link">, answer: string, linkId: string, request: Request, trustProxy?: boolean) {
+async function check(config: Pick<BlockConfig<"link">, "lock" | "lockSecret" | "lockAge">, answer: string, linkId: string, request: Request, trustProxy?: boolean) {
   if (config.lock === "sensitive") return "open";
   if (config.lock === "birthdate") {
     const age = ageOn(answer, new Date());

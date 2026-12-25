@@ -74,8 +74,8 @@ describe("link destinations (parseLinkUrl)", () => {
 
 describe("block registry", () => {
   it("keeps every scaffolded type readable; all are editable and renderable", () => {
-    expect(Object.keys(BLOCK_DEFINITIONS)).toHaveLength(16);
-    const reviewed = ["link", "heading", "text", "divider", "social", "email", "phone", "contact", "spacer", "image", "video", "music", "subscribe", "message", "collection", "product"];
+    expect(Object.keys(BLOCK_DEFINITIONS)).toHaveLength(17);
+    const reviewed = ["link", "heading", "text", "divider", "social", "email", "phone", "contact", "spacer", "image", "video", "music", "subscribe", "message", "collection", "product", "presave"];
     expect([...EDITABLE_BLOCK_TYPES]).toEqual(reviewed);
     expect([...RENDERABLE_BLOCK_TYPES]).toEqual(reviewed);
     expect(Object.keys(BLOCK_RENDERERS).sort()).toEqual([...RENDERABLE_BLOCK_TYPES].sort());

@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, FolderInput, FolderOutput, Move } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
-import { collectionOf, itemLabel, SHOP_CONTAINER, type EditableItem } from "../block-items";
+import { collectionOf, hasPowerUps, itemLabel, SHOP_CONTAINER, type EditableItem } from "../block-items";
 import type { BlockListState } from "../use-block-list";
 
 const row = "min-h-11 ed-lg:min-h-9";
@@ -14,7 +14,7 @@ export function MoveMenu({ item, list, shop = false }: { item: EditableItem; lis
   const around = list.inContainer(shop ? SHOP_CONTAINER : container);
   const index = around.indexOf(item);
   const last = around.length - 1;
-  const collections = !shop && (item.type === "link" || item.type === "product") ? list.inContainer("").filter((i) => i.type === "collection" && i.id !== container) : [];
+  const collections = !shop && (hasPowerUps(item.type) || item.type === "product") ? list.inContainer("").filter((i) => i.type === "collection" && i.id !== container) : [];
   if (last === 0 && !container && collections.length === 0) return null;
   const steps = [
     { label: "Move up", Icon: ArrowUp, to: index - 1, off: index === 0 },

@@ -247,3 +247,69 @@ export async function fetchProviderCover(
     return refused && !err.transient ? null : undefined;
   }
 }
+
+/** Provider text made safe to show: no control or line-separator characters, trimmed and cut to a title's length. */
+const clean = (text: string | undefined) =>
+  (text ?? "").replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/gu, "").trim().slice(0, 100).replace(/[\ud800-\udbff]$/, "").trim();
+
+const spotifyRelease = z.object({ title: z.string().max(2048), thumbnail_url: z.string().max(2048).optional() });
+/** Text only. Apple's artwork may only be shown beside its store badge, so it is never read. */
+const itunesRelease = z.object({
+  results: z.array(z.object({ collectionName: z.string().max(2048).optional(), artistName: z.string().max(2048).optional(), releaseDate: z.string().max(40).optional() })).max(200),
+});
+
+export interface Release {
+  title: string;
+  artist?: string;
+  /** `YYYY-MM-DD`. */
+  date?: string;
+  /** The cover's bytes as the provider sent them; the caller re-encodes them. */
+  cover?: Uint8Array;
+}
+
+/**
+ * What a provider knows about a release, with the same rules as covers: a fixed host and an address built here,
+ * no redirect, a deadline, a byte cap, the expected content type and a checked answer. Spotify's oEmbed gives a
+ * title and a cover; iTunes gives a UPC's title, artist and date. Null when there is nothing; never throws.
+ */
+export async function fetchRelease(source: { spotify: string } | { upc: string }, fetchImpl: typeof fetch = fetch): Promise<Release | null> {
+  const provider = "spotify" in source ? "spotify" : "itunes";
+  const read = async <T>(url: string, types: string[], schema: z.ZodType<T>) => {
+    const bytes = await get(url, "application/json", (t) => types.includes(t), MAX_OEMBED_BYTES, fetchImpl);
+    let body: unknown;
+    try {
+      body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    } catch {
+      throw new Refused("bad_json");
+    }
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) throw new Refused("bad_json");
+    return parsed.data;
+  };
+  const reasonOf = (err: unknown) => (err instanceof Refused ? err.message : (err as Error)?.name === "TimeoutError" ? "timeout" : "network");
+  try {
+    if ("upc" in source) {
+      // iTunes labels its JSON as JavaScript.
+      const { results } = await read(`https://itunes.apple.com/lookup?upc=${encodeURIComponent(source.upc)}`, ["text/javascript", "application/json"], itunesRelease);
+      const found = results.find((r) => clean(r.collectionName));
+      if (!found) return null;
+      const date = z.iso.date().safeParse(found.releaseDate?.slice(0, 10));
+      return { title: clean(found.collectionName), artist: clean(found.artistName) || undefined, date: date.success ? date.data : undefined };
+    }
+    const answered = await read(ENDPOINTS.spotify!(source.spotify), ["application/json"], spotifyRelease);
+    const title = clean(answered.title);
+    if (!title) return null;
+    const thumbnail = answered.thumbnail_url ? acceptedCoverUrl(answered.thumbnail_url, "spotify") : null;
+    let cover: Uint8Array | undefined;
+    if (thumbnail) {
+      cover = await get(thumbnail.href, "image/*", (t) => IMAGE_TYPES.has(t), MAX_COVER_BYTES, fetchImpl).catch((err: unknown) => {
+        logger.warn({ provider, reason: reasonOf(err) }, "Release cover fetch failed");
+        return undefined;
+      });
+    }
+    return { title, cover };
+  } catch (err) {
+    logger.warn({ provider, reason: reasonOf(err) }, "Release lookup failed");
+    return null;
+  }
+}

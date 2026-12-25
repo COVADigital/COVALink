@@ -108,6 +108,7 @@ export const FIRST_FIELD: Record<EditableBlockType, string> = {
   message: "title",
   collection: "title",
   product: "title",
+  presave: "title",
 };
 
 function TextArea({
@@ -777,8 +778,8 @@ function ProductSwitch({ item, field, label, hint, onChange }: Pick<BlockEditorP
   );
 }
 
-/** Links have their own screens, and a collection is edited in the list. */
-export const BLOCK_EDITORS: Record<Exclude<EditableBlockType, "link" | "collection">, ComponentType<BlockEditorProps>> = {
+/** Links and pre-saves have their own screens, and a collection is edited in the list. */
+export const BLOCK_EDITORS: Record<Exclude<EditableBlockType, "link" | "collection" | "presave">, ComponentType<BlockEditorProps>> = {
   heading: HeadingEditor,
   text: TextEditor,
   divider: DividerEditor,

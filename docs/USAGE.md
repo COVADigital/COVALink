@@ -109,6 +109,7 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 | Image | One of your uploaded images, with alternative text, an optional caption and an optional link |
 | Video | A YouTube, Vimeo, Streamable, Loom, Twitch, Kick or Rumble video, clip or channel, or a Dailymotion link (shown as a card with its picture that opens Dailymotion, because Dailymotion's player needs a Dailymotion account) |
 | Music | A Spotify, SoundCloud, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp or TIDAL track, album, playlist, episode or show |
+| Music Pre-save | A countdown to your release with pre-save and pre-order buttons, which becomes a music link when the release is out ([Music Pre-save](#music-pre-save)) |
 | Subscribe | An email sign-up form with a title, an optional description and a button label ([Audience](#audience)) |
 | Message | A button that opens your message form ([Messages](#messages)) |
 | Product | A link to an outside store, with photos, shown on your [shop](#shop) page and, if you want, among the other blocks |
@@ -117,6 +118,17 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 
 **Collections:** drag links in and out, or use **Move**. Hiding a collection hides its links. Deleting one moves its links to the archive.
 
+#### Music Pre-save
+
+Add **Music Pre-save** (under **Suggested** or **Media**). The first step takes a release ID: a Spotify track or album link or URI, a track's ISRC or an album's UPC. You can continue without one. A block needs a title, an artist and a release date, time and time zone.
+
+- **Autofill.** **Look up** (or Enter, or pasting) shows what was found, and nothing changes until you press **Use these details**. A Spotify ID gives the title and cover; a UPC gives the title, artist and date from iTunes, without artwork; an ISRC is kept but not looked up. **Use this date** fills in the date only. A cover you use is copied into your images and counts toward your storage. Lookups are limited to 30 an hour, and an administrator's `MEDIA_COVER_FETCH=false` turns them off.
+- **Release info.** Only the date, time and zone you set here run the countdown; the release ID never does. Everyone sees the change at the same moment, without publishing again.
+- **Streaming services.** Reorder rows by dragging or from the keyboard. Each needs an `https` address to be shown, can have another address for after the release, and has a button label. COVALink doesn't save anything to a visitor's account: the button opens the address you gave, from your distributor or the service.
+- **On your page.** Before the release the row shows the date and opens a pop-up with the cover, a countdown and your buttons. Your thank-you message appears after a button is pressed; while one is set, the buttons open in a new tab until the release, whatever the page's link setting. At the release the block becomes a music link: the post-release title if you set one, no countdown, "Pre-Save", "Pre-Add" and "Pre-Release" become "Stream", and "Pre-Order" becomes "Buy". The pop-up needs JavaScript.
+- **Power-ups** work as for a link, except that **Prioritize** offers **Auto-expand**, which opens the pop-up when a visitor arrives, and a rule can hide the block or change its title but not its addresses. A locked block can't auto-expand, and its page holds no service address and no thank-you message; both arrive when a visitor unlocks it, and the buttons ask again after an hour. The post-release title isn't secret. Only one link or pre-save at a time can be prioritized, and only one animated.
+- **Insights** shows the total clicks and the clicks on each service.
+
 **Link power-ups** are under **Power-ups** when you open a link. They take effect when you publish.
 
 - **Schedule** shows the link only from, until or between times you choose.
@@ -124,7 +136,7 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 - **Prioritize** sends every visitor straight to one link instead of your page.
 - **Rules** hide or change a link by the visitor's country, the site they come from, their device or their browser's language. **View as** beside the preview shows the result. Rules use what the browser and the server's proxy report, so they tailor the page; they don't keep a link private, and a Location rule isn't a legal block for a country.
   - **Location** is available only when the installation's operator has set it up; otherwise it's shown as unavailable, with the reason. A visitor's country isn't always known. Then a rule with "is" doesn't fit, and one with "is not" does.
-- **Lock** asks for something before the link opens: a code of 6 to 8 digits, a password of at least 8 characters, a date of birth or a confirmation that the content is sensitive. Until then, the page shows the link's title, description and thumbnail, but doesn't contain the address.
+- **Lock** asks for something before the link opens: a code of 6 to 8 digits, a password of at least 8 characters, a date of birth or a confirmation that the content is sensitive. You make up the code or password and share it yourself, for example in a newsletter, in a private group or at a show: COVALink sends it to no one, and visitors can't ask for it on your page. Until then, the page shows the link's title, description and thumbnail, but doesn't contain the address.
 
 **What a lock does and doesn't do:** it keeps the address from people who don't have the code. Once someone opens the link they can pass the address on, so protect the destination itself if it matters. The code or password is shared with your visitors and stored readably, because the editor shows it to you: never reuse a real password. The date of birth isn't verified and isn't stored. After 10 wrong answers from one visitor (when the installation can tell visitors apart), or 150 for one link from everyone together, a code or password lock refuses answers for up to 15 minutes.
 

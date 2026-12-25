@@ -68,7 +68,8 @@ export const ruleValues = (values: string) => values.split(",").filter(Boolean);
 
 const blank = (v: string) => (v ? v : undefined);
 
-export const linkRuleSchema = z
+/** A rule of a link, or with `address: false` of a block that has several addresses of its own, so a rule may not set one. */
+const ruleSchema = (address: boolean) => z
   .object({
     on: z.enum(["country", "platform", "device", "language"]),
     op: z.enum(["is", "is_not"]),
@@ -85,11 +86,14 @@ export const linkRuleSchema = z
     if (values.some((v) => !RULE_VALUES[rule.on].includes(v))) ctx.addIssue({ code: "custom", path: ["values"], message: "This choice isn't supported" });
     const base = { ...rule, values: values.join(",") };
     if (rule.then === "hide") return { ...base, title: "", url: "" };
-    if (!rule.title && !rule.url) ctx.addIssue({ code: "custom", path: ["title"], message: "Add another title, another address or both" });
+    if (!address && rule.url) ctx.addIssue({ code: "custom", path: ["url"], message: "This kind of rule can't set another address" });
+    if (!rule.title && !rule.url) ctx.addIssue({ code: "custom", path: ["title"], message: address ? "Add another title, another address or both" : "Add another title" });
     const url = rule.url ? parseLinkUrl(rule.url) : null;
     if (rule.url && !url) ctx.addIssue({ code: "custom", path: ["url"], message: "Enter a valid http(s) address, like example.com" });
     return { ...base, url: url?.toString() ?? "" };
   });
+export const linkRuleSchema = ruleSchema(true);
+export const titleRuleSchema = ruleSchema(false);
 export type LinkRule = z.output<typeof linkRuleSchema>;
 
 const option = <const T extends readonly string[]>(values: T, message?: string) =>
@@ -133,16 +137,30 @@ export const linkOptionFields = {
     .optional(),
 };
 
+const ruleList = <S extends z.ZodType>(rule: S) =>
+  z
+    .array(rule)
+    .max(MAX_LINK_RULES, `Use at most ${MAX_LINK_RULES} rules`)
+    .transform((v) => (v.length ? v : undefined))
+    .optional();
+
+/** A pre-save's options: a link's, except that it opens itself instead of redirecting, and a rule can't set an address. */
+export const presaveOptionFields = { ...linkOptionFields, priority: option(["expand"]), rules: ruleList(titleRuleSchema) };
+
 export const LINK_OPTION_KEYS = Object.keys(linkOptionFields) as (keyof typeof linkOptionFields)[];
 
 type LinkOptions = { [K in keyof typeof linkOptionFields]?: z.output<(typeof linkOptionFields)[K]> };
 
 /** Rules across fields: a window that can open, and everything a lock needs. */
-export function linkOptionRules(c: LinkOptions, ctx: z.RefinementCtx) {
+export function linkOptionRules(
+  c: Omit<LinkOptions, "priority"> & { priority?: string },
+  ctx: z.RefinementCtx,
+  noun: "link" | "pre-save" = "link",
+) {
   const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
-  if (c.showAt && c.hideAt && c.hideAt <= c.showAt) issue("hideAt", "Hide the link after it's shown");
+  if (c.showAt && c.hideAt && c.hideAt <= c.showAt) issue("hideAt", `Hide the ${noun} after it's shown`);
   if (c.lock === "code" && !/^\d{6,8}$/.test(c.lockSecret ?? "")) issue("lockSecret", "Enter a code of 6 to 8 digits");
   if (c.lock === "password" && (c.lockSecret ?? "").trim().length < 8) issue("lockSecret", "Enter at least 8 characters");
   if (c.lock === "birthdate" && !c.lockAge) issue("lockAge", "Choose an age");
-  if (c.lock && c.priority) issue("priority", "A locked link can't receive all visitors. Remove the lock or the priority.");
+  if (c.lock && c.priority) issue("priority", noun === "link" ? "A locked link can't receive all visitors. Remove the lock or the priority." : "A locked pre-save can't open by itself. Remove the lock or the priority.");
 }

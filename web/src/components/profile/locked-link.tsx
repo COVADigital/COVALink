@@ -1,21 +1,22 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import type { LinkLock } from "@/features/blocks/link-options";
 
 export const UNLOCK_PATH = "/api/unlock";
 
-const ASK: Record<LinkLock, { heading: string; action: string; note: (age?: string) => string }> = {
-  code: { heading: "Enter the code", action: "Unlock", note: () => "This link opens with a code from the page's owner." },
-  password: { heading: "Enter the password", action: "Unlock", note: () => "This link opens with a password from the page's owner." },
-  birthdate: { heading: "Confirm your age", action: "Continue", note: (age) => `You must be at least ${age} to open this link. Your date of birth is checked and not stored.` },
-  sensitive: { heading: "Sensitive content", action: "Continue", note: () => "This link may contain content that isn't appropriate for everyone." },
+const ASK: Record<LinkLock, { heading: string; action: string; note: (noun: string, age?: string) => string }> = {
+  code: { heading: "Enter the code", action: "Unlock", note: (noun) => `This ${noun} opens with a code from the page's owner.` },
+  password: { heading: "Enter the password", action: "Unlock", note: (noun) => `This ${noun} opens with a password from the page's owner.` },
+  birthdate: { heading: "Confirm your age", action: "Continue", note: (noun, age) => `You must be at least ${age} to open this ${noun}. Your date of birth is checked and not stored.` },
+  sensitive: { heading: "Sensitive content", action: "Continue", note: (noun) => `This ${noun} may contain content that isn't appropriate for everyone.` },
 };
 
 /**
  * A locked link: a button that asks before opening. The page never contains
  * the address; the server returns it once the answer is right
  * (features/links/unlock.ts). In the editor preview the form does nothing.
+ * A locked pre-save uses the same dialog and hands the answer to `onUnlock`.
  */
 export function LockedLink({
   profileId,
@@ -27,8 +28,17 @@ export function LockedLink({
   note,
   className,
   newTab,
+  opened,
+  onUnlock,
+  ref,
   children,
 }: {
+  /** The button, so a pre-save can ask again once its pass has run out. */
+  ref?: Ref<HTMLButtonElement>;
+  /** Asked before the dialog: true when this visitor has already unlocked it and it has been opened. */
+  opened?: () => boolean;
+  /** For a block with more than one address (a pre-save): takes the server's answer instead of following a link. */
+  onUnlock?: (answer: unknown) => void;
   /** Public page only. */
   profileId?: string;
   blockId: string;
@@ -49,11 +59,12 @@ export function LockedLink({
   const [sending, setSending] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const ask = ASK[lock];
+  const noun = onUnlock ? "pre-save" : "link";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
-    if (!profileId) return setMessage("Visitors unlock the link here.");
+    if (!profileId) return setMessage(`Visitors unlock the ${noun} here.`);
     setSending(true);
     setMessage("");
     try {
@@ -65,6 +76,11 @@ export function LockedLink({
         cache: "no-store",
       });
       if (res.ok) {
+        if (onUnlock) {
+          const answer: unknown = await res.json();
+          dialog.current?.close();
+          return onUnlock(answer);
+        }
         const { url } = (await res.json()) as { url: string };
         // A new tab opened after waiting is blocked as a pop-up, so the visitor opens it from a link.
         if (newTab) setUrl(url);
@@ -76,9 +92,9 @@ export function LockedLink({
           ? "Too many tries. Wait a few minutes, then try again."
           : res.status === 403
             ? lock === "birthdate"
-              ? "You can't open this link yet."
+              ? `You can't open this ${noun} yet.`
               : `That ${lock} isn't right. Try again.`
-            : "This link isn't available right now.",
+            : `This ${noun} isn't available right now.`,
       );
     } catch {
       setMessage("That didn't work. Check your connection and try again.");
@@ -89,7 +105,7 @@ export function LockedLink({
 
   return (
     <>
-      <button type="button" className={className} onClick={() => dialog.current?.showModal()} aria-haspopup="dialog">
+      <button ref={ref} type="button" className={className} onClick={() => opened?.() || dialog.current?.showModal()} aria-haspopup="dialog">
         {children}
         <svg className="pp-lock" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Locked">
           <rect x="4" y="11" width="16" height="10" rx="2" />
@@ -109,8 +125,8 @@ export function LockedLink({
         <form onSubmit={submit} className="pp-unlock-form">
           <h2 id={`${id}-title`}>{ask.heading}</h2>
           <p className="pp-unlock-link">{title}</p>
-          <p>{note || ask.note(age)}</p>
-          {note && lock === "birthdate" && <p>{ask.note(age)}</p>}
+          <p>{note || ask.note(noun, age)}</p>
+          {note && lock === "birthdate" && <p>{ask.note(noun, age)}</p>}
           {lock !== "sensitive" && !url && (
             <label>
               {lock === "birthdate" ? "Date of birth" : lock === "code" ? "Code" : "Password"}

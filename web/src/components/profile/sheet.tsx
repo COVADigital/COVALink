@@ -12,6 +12,12 @@ import { ShareDialog, type Shared } from "./page-share";
 export function Sheet({ title, onClose, share, action, children }: { title: string; onClose: () => void; share?: Shared; action?: ReactNode; children: ReactNode }) {
   const id = useId();
   const [sharing, setSharing] = useState(false);
+  // The dialog's close event is only queued (in Chromium, for the next frame). Whoever mounted the sheet is told
+  // at once, or a press on its button before that event is lost: the sheet would be closed and still "open".
+  const close = (dialog: HTMLDialogElement) => {
+    dialog.close();
+    onClose();
+  };
   return (
     <dialog
       ref={(d) => {
@@ -21,8 +27,14 @@ export function Sheet({ title, onClose, share, action, children }: { title: stri
       aria-labelledby={id}
       // React passes a close event on from the share pop-up inside; only this dialog's own closing counts.
       onClose={(e) => e.target === e.currentTarget && onClose()}
+      // Escape, told at once too. The share pop-up's own cancel passes through here as well.
+      onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        close(e.currentTarget);
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) e.currentTarget.close();
+        if (e.target === e.currentTarget) close(e.currentTarget);
       }}
     >
       <div className="pp-panel-body">
@@ -40,7 +52,7 @@ export function Sheet({ title, onClose, share, action, children }: { title: stri
                 <Share aria-hidden="true" />
               </button>
             )}
-            <button type="button" aria-label="Close" onClick={(e) => e.currentTarget.closest("dialog")?.close()}>
+            <button type="button" aria-label="Close" onClick={(e) => close(e.currentTarget.closest("dialog")!)}>
               <X aria-hidden="true" />
             </button>
           </div>

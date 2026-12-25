@@ -3,6 +3,7 @@
 import { getCurrentUser } from "@/lib/auth/session";
 import { AppError, type ActionResult } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { lookUpRelease, storeReleaseCover } from "./release-lookup";
 import * as service from "./service";
 
 /**
@@ -31,4 +32,13 @@ export async function deleteMediaAction(assetId: string) {
     await service.deleteMedia(userId, assetId);
     return service.listMedia(userId);
   });
+}
+
+/** A Music Pre-save release ID looked up for its details. The input is checked by `parseReleaseId` on this side. */
+export async function lookUpReleaseAction(releaseId: string) {
+  return run("lookUpRelease", (userId) => lookUpRelease(userId, String(releaseId).slice(0, 2048)));
+}
+
+export async function storeReleaseCoverAction(releaseId: string) {
+  return run("storeReleaseCover", (userId) => storeReleaseCover(userId, String(releaseId).slice(0, 2048)));
 }

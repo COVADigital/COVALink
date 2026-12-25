@@ -722,7 +722,8 @@ export function ProfileEditor({
       ? [{ id: i.id, title: i.values.title ?? "", url: i.values.url ?? "", thumbnail: i.values.thumbnail ?? "", icon: i.values.icon ?? "", layout: i.values.layout ?? "", animation: i.values.animation ?? "" }]
       : [],
   );
-  const hiddenAnimated = blocks.items.some((i) => i.type === "link" && (!i.visible || i.archived) && (i.values.animation ?? "none") !== "none" && i.values.animation !== "");
+  // An animation Enhance can't see among the shown links: on a hidden or archived link, or on a pre-save.
+  const hiddenAnimated = blocks.items.some((i) => (i.type === "presave" || (i.type === "link" && (!i.visible || i.archived))) && (i.values.animation ?? "none") !== "none" && i.values.animation !== "");
   /** Puts the tips chosen in Enhance into the draft, as edits the owner can still change, undo or discard. */
   function applyTips(changes: Changes) {
     for (const [id, change] of Object.entries(changes.links)) {

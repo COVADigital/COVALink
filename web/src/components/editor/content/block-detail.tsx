@@ -6,14 +6,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { BLOCK_DEFINITIONS } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import { BLOCK_EDITORS, blockFieldId, type BlockEditorProps } from "../block-editors";
-import { inLinks, itemLabel, type EditableItem } from "../block-items";
+import { hasPowerUps, inLinks, itemLabel, type EditableItem } from "../block-items";
+import { serviceKey, serviceName } from "@/features/blocks/presave";
+import { LayoutChoice } from "./layout-choice";
+import { PreSaveDetails, PreSaveScreen } from "./presave";
 import { ctrlId, type BlockListState, type LinkTab, type OpenBlock, type PowerUp } from "../use-block-list";
 import { MoveMenu } from "./move-menu";
 import { Animate, LockLink, POWER_UPS, PowerUpList, Prioritize, Rules, Schedule, type PowerUpProps } from "./power-ups";
 import { ShareLink } from "./share";
 import { ThumbnailButton } from "./thumbnail";
 import { clickText, type PanelProfile } from "./types";
-import { CARD_CHOICE, Field, IconCircle, PanelHeader } from "./ui";
+import { Field, IconCircle, PanelHeader } from "./ui";
 
 const TABS: [LinkTab, string, LucideIcon][] = [
   ["details", "Details", PanelsTopLeft],
@@ -22,7 +25,7 @@ const TABS: [LinkTab, string, LucideIcon][] = [
 ];
 const SCREENS = { schedule: Schedule, animate: Animate, prioritize: Prioritize, rules: Rules, lock: LockLink };
 
-/** One block's settings, in place of the list. A link also has power-ups and its own click counts; a product has the counts too. */
+/** One block's settings, in place of the list. A link or pre-save also has power-ups and its own click counts; a product has the counts too. */
 export function BlockDetail({
   item,
   open,
@@ -47,11 +50,24 @@ export function BlockDetail({
   const props: PowerUpProps = { item, list, errors: fields, countryKnown: profile.countryKnown };
   const typeLabel = BLOCK_DEFINITIONS[item.type].label;
   const product = item.type === "product";
-  // A link has three tabs, a product two (no power-ups).
+  const powers = hasPowerUps(item.type);
+  const presaveScreen = item.type === "presave" && open.sub === "presave";
+  // A link or pre-save has three tabs, a product two (no power-ups).
   const tabs = product ? TABS.filter(([id]) => id !== "powerups") : TABS;
   return (
     <section aria-label={`${typeLabel} settings`} data-testid="block-detail" className="grid min-w-0 grid-cols-1 gap-2.5 pb-8 ed-lg:pr-1 ed-lg:pl-3.5">
-      {sub ? (
+      {presaveScreen ? (
+        <PanelHeader
+          title={
+            <>
+              Pre-save
+              <ChevronRight className="mx-2.5 inline size-3.5 text-cl-ink-2" aria-hidden="true" />
+              Details
+            </>
+          }
+          back={{ id: ctrlId(item.id, "back"), label: "Back to the block", onClick: () => list.go({ tab: "details" }) }}
+        />
+      ) : sub ? (
         <PanelHeader
           title={
             <>
@@ -76,7 +92,7 @@ export function BlockDetail({
                 disabled={disabled}
                 onClick={() => list.setVisible([item.id], !item.visible)}
               />
-              {(item.type === "link" || product) && <IconCircle Icon={Share} label={`Share “${label}”`} onClick={() => setSharing(true)} />}
+              {(powers || product) && <IconCircle Icon={Share} label={`Share “${label}”`} onClick={() => setSharing(true)} />}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <IconCircle Icon={MoreHorizontal} label={`More actions for “${label}”`} disabled={disabled} />
@@ -104,7 +120,7 @@ export function BlockDetail({
           {message}
         </p>
       )}
-      {(item.type === "link" || product) && !sub && (
+      {(powers || product) && !sub && !presaveScreen && (
         <div role="group" aria-label={`${typeLabel} settings`} className={`grid rounded-full bg-cl-inset p-0.5 ${product ? "grid-cols-2" : "grid-cols-3"}`}>
           {tabs.map(([id, name, Icon]) => (
             <button
@@ -120,18 +136,22 @@ export function BlockDetail({
           ))}
         </div>
       )}
-      <fieldset disabled={disabled} className={`grid min-w-0 grid-cols-1 gap-4 ${(item.type === "link" || product) && !sub ? "mt-3.5" : ""}`}>
+      <fieldset disabled={disabled} className={`grid min-w-0 grid-cols-1 gap-4 ${(powers || product) && !sub && !presaveScreen ? "mt-3.5" : ""}`}>
         <legend className="sr-only">{typeLabel} settings</legend>
         {product && open.tab === "insights" ? (
           <Insights item={item} profile={profile} />
-        ) : item.type !== "link" ? (
+        ) : !powers ? (
           <OtherDetails item={item} list={list} media={media} errors={fields} targets={profile.targets[item.id]} />
+        ) : presaveScreen ? (
+          <PreSaveScreen item={item} list={list} errors={fields} media={media} disabled={disabled} screen={open.screen ?? "details"} />
         ) : sub ? (
           <PowerUpScreen id={sub.id} {...props} />
         ) : open.tab === "powerups" ? (
           <PowerUpList item={item} list={list} />
         ) : open.tab === "insights" ? (
           <Insights item={item} profile={profile} />
+        ) : item.type === "presave" ? (
+          <PreSaveDetails item={item} list={list} errors={fields} media={media} />
         ) : (
           <LinkDetails {...props} media={media} disabled={disabled} />
         )}
@@ -178,45 +198,13 @@ function LinkDetails({ item, list, errors, media, disabled }: PowerUpProps & { m
         <Field {...bind("url")} label="Web address" type="url" inputMode="url" placeholder="example.com" hint="http:// or https://. Without a scheme, https:// is added." />
         <Field {...bind("description")} label="Description (optional)" rows={2} limit={160} />
       </div>
-      <fieldset className="grid gap-2.5 border-t border-cl-line pt-6">
-        <legend className="sr-only">Button layout</legend>
-        <h3 className="text-lg font-semibold" aria-hidden="true">
-          Button layout
-        </h3>
-        <div className="grid grid-cols-2 gap-2.5">
-          {(["classic", "featured"] as const).map((layout) => (
-            <label key={layout} className={`${CARD_CHOICE} grid gap-1.5 p-1.5 text-center text-sm font-medium`}>
-              <input
-                type="radio"
-                name={`layout-${item.id}`}
-                value={layout}
-                checked={item.values.layout === layout}
-                onChange={() => list.update(item.id, "layout", layout)}
-                className="sr-only"
-              />
-              <span className="grid h-14.25 place-items-center rounded-xl bg-cl-inset" aria-hidden="true">
-                {layout === "classic" ? (
-                  <span className="flex h-5.75 w-20 items-center gap-1.5 rounded-full bg-cl-surface px-1 shadow-sm">
-                    <span className="size-3.75 rounded-full bg-cl-line-strong/50" />
-                    <span className="h-0.5 w-11 rounded bg-cl-line-strong/60" />
-                  </span>
-                ) : (
-                  <span className="grid h-10.5 w-15 content-between rounded-md bg-cl-surface p-1 shadow-sm">
-                    <span className="h-6.5 rounded-sm bg-cl-line-strong/50" />
-                    <span className="mb-0.5 h-0.5 w-9 justify-self-center rounded bg-cl-line-strong/60" />
-                  </span>
-                )}
-              </span>
-              {layout === "classic" ? "Classic" : "Featured"}
-            </label>
-          ))}
-        </div>
-        {inCards && inCards !== "list" ? (
-          <p className="text-xs text-cl-ink-2">Its collection decides how this link looks.</p>
-        ) : (
-          item.values.layout === "featured" && !item.values.thumbnail && <p className="text-xs text-cl-ink-2">Add a thumbnail image for the featured layout to show.</p>
-        )}
-      </fieldset>
+      <LayoutChoice item={item} list={list} title="Button layout">
+        {inCards && inCards !== "list"
+          ? "Its collection decides how this link looks."
+          : item.values.layout === "featured" && !item.values.thumbnail
+            ? "Add a thumbnail image for the featured layout to show."
+            : null}
+      </LayoutChoice>
       <div className="flex items-center gap-4 pt-2">
         <div className="grid flex-1 gap-0.5">
           <span className="font-medium">Thumbnail</span>
@@ -238,7 +226,7 @@ function Insights({ item, profile }: { item: EditableItem; profile: PanelProfile
   return (
     <div className="grid gap-6">
       <p className="rounded-full bg-cl-inset px-4 py-2 text-[0.8125rem]">
-        {total === 0 ? "No clicks yet." : `This ${item.type === "product" ? "product" : "link"} has ${clickText(total)}.`}
+        {total === 0 ? "No clicks yet." : `This ${item.type === "product" ? "product" : item.type === "presave" ? "pre-save" : "link"} has ${clickText(total)}.`}
         {item.type === "link" && item.values.lock !== "none" && " A locked link counts a click when it's opened."}
       </p>
       <table className="w-full text-sm">
@@ -269,6 +257,38 @@ function Insights({ item, profile }: { item: EditableItem; profile: PanelProfile
           ))}
         </tbody>
       </table>
+      {item.type === "presave" && (
+        <table className="w-full text-sm">
+          <caption className="pb-3 text-left text-base font-semibold">Clicks by service</caption>
+          <thead className="text-xs text-cl-ink-2">
+            <tr>
+              <th scope="col" className="py-2 text-left font-normal">
+                Service
+              </th>
+              <th scope="col" className="w-28 py-2 text-right font-normal">
+                Last {profile.clickDays} days
+              </th>
+              <th scope="col" className="w-24 py-2 text-right font-normal">
+                Last 7 days
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {(item.services ?? []).map((row) => {
+              const counts = profile.targets[item.id]?.[serviceKey(row)] ?? { total: 0, week: 0 };
+              return (
+                <tr key={serviceKey(row)} className="h-12 border-t border-cl-line">
+                  <th scope="row" className="text-left font-normal">
+                    {serviceName(row)}
+                  </th>
+                  <td className="text-right font-medium tabular-nums">{counts.total.toLocaleString("en-US")}</td>
+                  <td className="text-right font-medium tabular-nums">{counts.week.toLocaleString("en-US")}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
       <p className="text-xs text-cl-ink-2">
         Counted up to when you opened this page; older clicks are deleted. See visitors, devices and sources in your page&apos;s{" "}
         <a href={`/dashboard/profiles/${profile.id}/analytics`} className="font-medium text-cl-ink underline underline-offset-2">
