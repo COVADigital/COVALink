@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { loadPageServices } from "@/app/[handle]/page-services";
 import { AppShell } from "@/components/app-shell";
 import { ContactsTable } from "@/components/audience/contacts-table";
 import { GrowthTools } from "@/components/audience/growth-tools";
@@ -18,12 +17,12 @@ import { collectsSubscribers, growthTools, toolPage, type ToolId } from "@/featu
 import { readCard } from "@/features/cards/card";
 import { readMessaging } from "@/features/messaging/settings";
 import { listOwnedProfiles } from "@/features/profiles/active";
-import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import { getOwnedProfile } from "@/features/profiles/service";
 import { getSetting } from "@/features/settings/service";
 import { can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { AppError } from "@/lib/errors";
+import { signupsRun } from "./signups-run";
 
 export const metadata: Metadata = { title: "Audience", robots: { index: false, follow: false } };
 
@@ -33,13 +32,6 @@ export default function AudiencePage({ params }: PageProps<"/dashboard/profiles/
       <Audience params={params} />
     </Suspense>
   );
-}
-
-/** Whether visitors can sign up right now: on the published page, by the page's own rules. */
-async function signupsRun(profileId: string): Promise<boolean> {
-  const live = await getLiveProfileById(profileId);
-  const published = live && (await getPublishedDocument(live));
-  return Boolean(published && (await loadPageServices(live, published, Date.now())).signupsLive);
 }
 
 const DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });

@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 /**
@@ -347,4 +347,62 @@ test("account page: a profile's handle changes from its menu after a review step
   await expect(menu).toBeFocused();
   await expect(page.getByTestId("owned-profile").filter({ hasText: "First" })).toContainText("/acct-renamed");
   await expect(page.getByRole("status").filter({ hasText: "Handle changed." })).toHaveText("Handle changed. First is now at /acct-renamed.");
+});
+
+test("account page: the column, boxes and buttons keep their sizes, and jumps land below the bar at the top", async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, { ...ACCOUNT, password: NEW_PASSWORD });
+  const layout = (el: Element) => ({ width: (el as HTMLElement).offsetWidth, height: (el as HTMLElement).offsetHeight });
+  const nav = page.getByRole("navigation", { name: "Account settings" });
+  const main = page.getByRole("main");
+  // Sections come last to first: near the end of the page a later one could already be in place.
+  const jumps = async (bar: Locator) => {
+    for (const name of ["Account management", "Security", "Personal"]) {
+      await nav.getByRole("link", { name }).click();
+      const heading = page.getByRole("heading", { level: 2, name });
+      await expect.poll(async () => (await heading.boundingBox())!.y - (await bar.boundingBox())!.y - (await bar.boundingBox())!.height, name).toBeGreaterThanOrEqual(0);
+      await expect(heading).toBeInViewport();
+      await expect(nav.locator("[aria-current]")).toHaveText(name);
+    }
+  };
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/dashboard/account");
+  const title = main.getByRole("heading", { level: 1 }).locator("..");
+  expect((await title.evaluate(layout)).height).toBe(56);
+  expect((await page.locator("#personal").evaluate(layout)).width).toBe(765);
+  for (const label of ["Account name", "Email"]) expect((await page.getByLabel(label, { exact: true }).evaluate(layout)).height, label).toBe(54);
+  expect(await page.getByRole("button", { name: "Save details" }).evaluate(layout)).toEqual({ width: 731, height: 44 });
+  await jumps(title);
+  await page.goto("about:blank");
+  await page.goto("/dashboard/account#danger");
+  const danger = page.getByRole("heading", { name: "Manage account deletion" });
+  await expect(danger).toBeInViewport();
+  expect((await danger.boundingBox())!.y).toBeGreaterThanOrEqual((await title.boundingBox())!.height);
+
+  // On a phone the section chips stay at the top instead of the title.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard/account");
+  await jumps(nav);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await page.getByRole("button", { name: "Actions for Second" }).click();
+  await page.getByRole("menuitem", { name: "Change handle" }).click();
+  const dialog = page.getByRole("dialog");
+  for (const scope of [main, dialog]) {
+    const small = await scope.evaluate((root) =>
+      [...root.querySelectorAll<HTMLElement>("button, input:not([type=checkbox]), nav a")].filter((el) => el.offsetParent !== null && el.offsetHeight < 44).map((el) => el.outerHTML.slice(0, 120)),
+    );
+    expect(small).toEqual([]);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+  // On a short screen both dialogs scroll inside instead of being cut off.
+  await page.setViewportSize({ width: 667, height: 320 });
+  // Polled: the browser applies the new window size a moment after the call returns.
+  await expect.poll(async () => (await dialog.evaluate(layout)).height).toBeLessThanOrEqual(288);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Delete account…" }).click();
+  const deletion = page.getByRole("alertdialog");
+  await expect.poll(async () => (await deletion.evaluate(layout)).height).toBeLessThanOrEqual(288);
+  await deletion.getByRole("button", { name: "Cancel" }).click();
+  await expect(deletion).toHaveCount(0);
 });

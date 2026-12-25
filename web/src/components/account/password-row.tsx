@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { TOUCH } from "@/components/admin/styles";
-import { Button } from "@/components/ui/button";
+import { PILL_LINE } from "@/components/editor/content/pill";
 import { ChangePasswordForm } from "./change-password-form";
 
 /** The password row: a short description, and the change form opened in place on request. */
@@ -19,22 +18,21 @@ export function PasswordRow() {
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="grid gap-0.5">
-          <h3 className="text-sm font-medium">Password</h3>
+      <div className="grid justify-items-start gap-3">
+        <div className="grid gap-1">
+          <h3 className="text-base font-medium">Password</h3>
           <p className="text-sm text-cl-ink-2">Change the password you sign in with. You can sign out your other devices at the same time.</p>
         </div>
-        <Button
+        <button
           ref={toggleRef}
           type="button"
-          variant="outline"
-          className={`rounded-full ${TOUCH}`}
+          className={PILL_LINE}
           aria-expanded={open}
           aria-controls="change-password"
           onClick={() => setOpen((o) => !o)}
         >
           {open ? "Cancel" : "Change password"}
-        </Button>
+        </button>
       </div>
       <div id="change-password" hidden={!open} className="border-t border-cl-line pt-4">
         {open && <ChangePasswordForm />}

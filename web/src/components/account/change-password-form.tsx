@@ -4,9 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
-import { TOUCH } from "@/components/admin/styles";
 import { FormAlert, FormField } from "@/components/auth/form-field";
-import { Button } from "@/components/ui/button";
+import { PILL_INK } from "@/components/editor/content/pill";
 import { changePasswordFormSchema, PASSWORD_MIN } from "@/features/account/schema";
 import { authClient } from "@/lib/auth/client";
 
@@ -66,9 +65,10 @@ export function ChangePasswordForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-4">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-2">
       <FormAlert message={formError} />
       <FormField
+        boxed
         id="currentPassword"
         label="Current password"
         type="password"
@@ -77,6 +77,7 @@ export function ChangePasswordForm() {
         {...register("currentPassword")}
       />
       <FormField
+        boxed
         id="newPassword"
         label="New password"
         type="password"
@@ -86,6 +87,7 @@ export function ChangePasswordForm() {
         {...register("newPassword")}
       />
       <FormField
+        boxed
         id="confirm"
         label="Confirm new password"
         type="password"
@@ -98,9 +100,9 @@ export function ChangePasswordForm() {
         Sign out my other devices
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" className={TOUCH} disabled={isSubmitting}>
+        <button type="submit" className={`${PILL_INK} h-11 px-5`} disabled={isSubmitting}>
           {isSubmitting ? "Changing…" : "Change password"}
-        </Button>
+        </button>
         <p ref={statusRef} tabIndex={-1} role="status" className="text-sm text-muted-foreground outline-none">
           {saved ?? ""}
         </p>
