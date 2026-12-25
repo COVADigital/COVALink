@@ -4,7 +4,9 @@ import { isMediaUrl } from "@/lib/validation/media";
 import { linkUrlSchema, parseLinkUrl } from "@/lib/validation/url";
 import { canonicalPhone, EMAIL_MAX_LENGTH, hasControlChars, hasControlCharsExceptLf, SUBJECT_MAX_LENGTH } from "./contact-points";
 import { embedUrlProblem, parseEmbed, type EmbedKind } from "./embeds";
-import { LINK_OPTION_KEYS, linkOptionFields, linkOptionRules, type LinkRule } from "./link-options";
+import { LINK_OPTION_KEYS, linkOptionFields, linkOptionRules, presaveOptionFields, type LinkRule } from "./link-options";
+import { isTimeZone, parseReleaseId } from "./presave";
+import { getService, MAX_PRESAVE_SERVICES, SERVICE_IDS, SERVICE_LABELS } from "./presave-services";
 import { getSocialPlatform, SOCIAL_PLATFORM_IDS, socialDestination } from "./social-platforms";
 
 /**
@@ -589,6 +591,122 @@ const productBlock = define({
   defaults: () => ({ title: "", url: "", photos: [], price: "", description: "", onPage: false, commission: false, collection: "", addedAt: "" }),
 });
 
+/** A service's address: https only, checked with the link rules. Any host, since artists paste distributor links. */
+const serviceUrl = z
+  .string()
+  .trim()
+  .max(2048, "URL is too long")
+  .optional()
+  .transform((v, ctx) => {
+    if (!v) return undefined;
+    const url = parseLinkUrl(v);
+    if (!url || url.protocol !== "https:") {
+      ctx.addIssue({ code: "custom", message: "Enter an https:// address" });
+      return z.NEVER;
+    }
+    return url.toString();
+  });
+
+/** One row of a pre-save's services. A row without an address is kept, but only hidden. */
+const presaveService = z
+  .strictObject({
+    service: z.enum(SERVICE_IDS, "Choose a service"),
+    /** An "other" row's own random key, so its clicks stay its own when rows move (`serviceKey`). */
+    key: z.string().regex(/^[a-z0-9]{8}$/).optional(),
+    name: optionalPlainText(40),
+    url: serviceUrl,
+    releasedUrl: serviceUrl,
+    label: z.enum(SERVICE_LABELS, "Choose a button label"),
+    hidden: z.literal(true).optional(),
+  })
+  .superRefine((row, ctx) => {
+    const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+    if (!getService(row.service)?.labels.includes(row.label)) issue("label", "This service doesn't offer that label");
+    if (!row.url && !row.hidden) issue("url", "Add a URL to show this service");
+    if (row.service === "other") {
+      if (!row.key) issue("name", "Remove this service and add it again");
+      if (!row.name && !row.hidden) issue("name", "Name the service");
+    }
+  })
+  .transform(({ key, name, ...row }) => (row.service === "other" ? { ...row, key, name } : row));
+
+/**
+ * A release with a countdown and one button per service. At `releaseAt` it becomes an ordinary music link without
+ * a republish: the released title, labels and addresses are chosen by whoever draws or redirects, from the time.
+ */
+const presaveBlock = define({
+  type: "presave",
+  version: 1,
+  label: "Music Pre-save",
+  description: "A countdown to your release with pre-save and pre-order buttons, then a music link.",
+  category: "media",
+  schema: z
+    .object({
+      title: plainText(100, "Add a title"),
+      artist: plainText(100, "Add the artist"),
+      releaseId: z
+        .string()
+        .max(2048)
+        .optional()
+        .transform((v, ctx) => {
+          if (!v?.trim()) return undefined;
+          const parsed = parseReleaseId(v);
+          if (!parsed.ok) {
+            ctx.addIssue({ code: "custom", message: parsed.message });
+            return z.NEVER;
+          }
+          return parsed.id;
+        }),
+      releaseAt: z.iso.datetime("Choose the release date and time").transform((v) => new Date(v).toISOString()),
+      releaseZone: z.string().max(64).refine(isTimeZone, "Choose a time zone"),
+      thankYou: z
+        .string()
+        .refine((v) => !hasControlCharsExceptLf(v), "Remove tabs and other control characters")
+        .trim()
+        .max(200, "Use at most 200 characters")
+        .optional()
+        .transform((v) => (v ? v : undefined)),
+      releasedTitle: optionalPlainText(100),
+      services: z
+        .array(presaveService)
+        .max(MAX_PRESAVE_SERVICES, `Use at most ${MAX_PRESAVE_SERVICES} services`)
+        .superRefine((rows, ctx) => {
+          const seen = new Set<string>();
+          rows.forEach((row, index) => {
+            const id = row.service === "other" ? `other-${"key" in row ? row.key : ""}` : row.service;
+            if (seen.has(id)) ctx.addIssue({ code: "custom", path: [index, "service"], message: "This service is already listed" });
+            seen.add(id);
+          });
+        }),
+      ...presaveOptionFields,
+    })
+    .strict()
+    .superRefine((c, ctx) => linkOptionRules(c, ctx, "pre-save")),
+  defaults: () => ({
+    title: "",
+    artist: "",
+    releaseId: "",
+    releaseAt: "",
+    releaseZone: "UTC",
+    thankYou: "",
+    releasedTitle: "",
+    services: [],
+    thumbnail: "",
+    icon: "" as const,
+    layout: "classic" as const,
+    animation: "none" as const,
+    showAt: "",
+    hideAt: "",
+    priority: "none" as const,
+    lock: "none" as const,
+    lockSecret: "",
+    lockAge: "" as const,
+    lockNote: "",
+    collection: "",
+    rules: [],
+  }),
+});
+
 export const BLOCK_DEFINITIONS = {
   link: linkBlock,
   heading: headingBlock,
@@ -606,6 +724,7 @@ export const BLOCK_DEFINITIONS = {
   message: messageBlock,
   collection: collectionBlock,
   product: productBlock,
+  presave: presaveBlock,
 } as const;
 
 export type BlockType = keyof typeof BLOCK_DEFINITIONS;
@@ -640,6 +759,7 @@ export const EDITABLE_BLOCK_TYPES = [
   "message",
   "collection",
   "product",
+  "presave",
 ] as const satisfies readonly BlockType[];
 export type EditableBlockType = (typeof EDITABLE_BLOCK_TYPES)[number];
 
@@ -661,6 +781,7 @@ export const RENDERABLE_BLOCK_TYPES = [
   "message",
   "collection",
   "product",
+  "presave",
 ] as const satisfies readonly BlockType[];
 export type RenderableBlockType = (typeof RENDERABLE_BLOCK_TYPES)[number];
 
@@ -696,4 +817,5 @@ export const BLOCK_INPUT_SCHEMAS = {
   message: messageBlock.schema,
   collection: collectionBlock.schema,
   product: productInputSchema,
+  presave: presaveBlock.schema,
 } satisfies Record<EditableBlockType, z.ZodType>;

@@ -1,6 +1,7 @@
 import {
   AtSign,
   Contact,
+  Disc3,
   FolderClosed,
   Heading,
   Image,
@@ -57,6 +58,7 @@ export const TYPE_ICONS: Record<EditableBlockType, LucideIcon> = {
   subscribe: MailPlus,
   message: MessageCircle,
   product: ShoppingBag,
+  presave: Disc3,
 };
 
 export const clickText = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "click" : "clicks"}`;

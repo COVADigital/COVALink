@@ -2,6 +2,7 @@ import type { ViewBlock } from "@/components/profile/blocks";
 import type { Archived, Block } from "@/features/blocks/block";
 import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, isEditableBlockType, type EditableBlockType } from "@/features/blocks/definitions";
 import { issueField, type BlockInput } from "@/features/blocks/input";
+import { getService } from "@/features/blocks/presave-services";
 import { getSocialPlatform } from "@/features/blocks/social-platforms";
 import { contactDisplayName } from "@/features/blocks/vcard";
 
@@ -19,6 +20,8 @@ export type FieldValues = Record<string, string>;
 export type SocialRow = { key: string; platform: string; url: string; hidden?: true; color?: string };
 /** One rule of a link, as form strings. */
 export type RuleInput = Record<"on" | "op" | "values" | "then" | "title" | "url", string>;
+/** One service of a pre-save as the form holds it: the stored row itself, addresses possibly half typed. */
+export type ServiceRow = { service: string; key?: string; name?: string; url: string; releasedUrl: string; label: string; hidden?: true };
 /** One product photo as the form holds it. */
 export type ProductPhotoInput = { src: string; alt: string };
 export type EditableItem = {
@@ -29,7 +32,9 @@ export type EditableItem = {
   archived?: Archived;
   values: FieldValues;
   rows?: SocialRow[];
-  /** A link's rules, in the order they are tried. */
+  /** A pre-save's services, in the order their buttons are drawn. */
+  services?: ServiceRow[];
+  /** A link's or pre-save's rules, in the order they are tried. */
   rules?: RuleInput[];
   /** A product's photos, the first being the cover. */
   photos?: ProductPhotoInput[];
@@ -66,8 +71,24 @@ function initialRows(type: EditableBlockType, config: object): SocialRow[] | und
   return Array.isArray(items) ? toRows(items as Omit<SocialRow, "key">[]) : [];
 }
 
+/** Blocks a schedule, rules, a lock, an animation and a priority can be set on. */
+export const hasPowerUps = (type: EditableBlockType) => type === "link" || type === "presave";
+
+/** A new row: hidden until it has an address, with the service's usual label. */
+export function newServiceRow(service: string): ServiceRow {
+  const key = service === "other" ? { key: newBlockId().replace(/-/g, "").slice(0, 8), name: "" } : {};
+  return { service, ...key, url: "", releasedUrl: "", label: getService(service)?.labels[0] ?? "Go To", hidden: true };
+}
+
+function initialServices(config: object): ServiceRow[] {
+  const { services } = config as { services?: unknown };
+  return Array.isArray(services)
+    ? services.map((r: Partial<ServiceRow>) => ({ ...r, service: r.service ?? "other", url: r.url ?? "", releasedUrl: r.releasedUrl ?? "", label: r.label ?? "Go To" }))
+    : [];
+}
+
 function initialRules(type: EditableBlockType, config: object): RuleInput[] | undefined {
-  if (type !== "link") return undefined;
+  if (!hasPowerUps(type)) return undefined;
   const { rules } = config as { rules?: unknown };
   return Array.isArray(rules) ? rules.map((r: RuleInput) => ({ ...r })) : [];
 }
@@ -103,7 +124,8 @@ export function toEditorItems(blocks: readonly LoadedBlock[], sizes?: ImageSizes
           ...(size ? { width: String(size.width), height: String(size.height) } : {}),
         },
         ...(b.type === "social" ? { rows: initialRows(b.type, b.config) } : {}),
-        ...(b.type === "link" ? { rules: initialRules(b.type, b.config) } : {}),
+        ...(hasPowerUps(b.type) ? { rules: initialRules(b.type, b.config) } : {}),
+        ...(b.type === "presave" ? { services: initialServices(b.config) } : {}),
         ...(b.type === "product" ? { photos: initialPhotos(b.config) } : {}),
       },
     ];
@@ -114,13 +136,15 @@ export function createItem(type: EditableBlockType): EditableItem {
   const defaults = BLOCK_DEFINITIONS[type].defaults();
   const rows = initialRows(type, defaults);
   const rules = initialRules(type, defaults);
-  // A new text block starts as a card; stored ones without the field stay plain.
-  return { id: newBlockId(), type, visible: true, values: { ...toValues(defaults), ...(type === "text" ? { card: "true" } : {}) }, ...(rows ? { rows } : {}), ...(rules ? { rules } : {}), ...(type === "product" ? { photos: [] } : {}) };
+  // A new text block starts as a card; stored ones without the field stay plain. A new pre-save starts in the
+  // owner's time zone, with the three most used services ready for their addresses.
+  const start: FieldValues = type === "text" ? { card: "true" } : type === "presave" ? { releaseZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {};
+  return { id: newBlockId(), type, visible: true, ...(type === "presave" ? { services: ["spotify", "apple-music", "tidal"].map(newServiceRow) } : {}), values: { ...toValues(defaults), ...start }, ...(rows ? { rows } : {}), ...(rules ? { rules } : {}), ...(type === "product" ? { photos: [] } : {}) };
 }
 
 export function duplicateItem(item: EditableItem): EditableItem {
-  // Only one link at a time is animated or takes all visitors, so a copy isn't.
-  const values = { ...item.values, ...(item.type === "link" ? { animation: "none", priority: "none" } : {}) };
+  // Only one link or pre-save at a time is animated or prioritized, so a copy isn't.
+  const values = { ...item.values, ...(hasPowerUps(item.type) ? { animation: "none", priority: "none" } : {}) };
   return { ...item, id: newBlockId(), values, ...(item.rows ? { rows: toRows(item.rows) } : {}) };
 }
 
@@ -146,6 +170,7 @@ export function itemConfig(item: EditableItem): Record<string, unknown> {
     return { src, alt, decorative: decorative === "true", caption, href, aspect };
   }
   if (item.type === "link") return { ...item.values, rules: item.rules ?? [] };
+  if (item.type === "presave") return { ...item.values, rules: item.rules ?? [], services: item.services ?? [] };
   if (item.type === "text") {
     const card = item.values.card === "true";
     return { ...item.values, title: card ? item.values.title : "", card };
@@ -219,6 +244,8 @@ export function itemLabel(item: EditableItem): string {
   switch (item.type) {
     case "link":
       return pick(item.values.title, "Untitled link");
+    case "presave":
+      return pick(item.values.title, "Untitled pre-save");
     case "heading":
       return pick(item.values.text, "Untitled heading");
     case "text":
@@ -256,12 +283,12 @@ export function itemLabel(item: EditableItem): string {
 
 export const SPACER_SIZES: Record<string, string> = { xs: "extra small", sm: "small", md: "medium", lg: "large", xl: "extra large" };
 
-/** Uploaded images chosen in image blocks and as link thumbnails (saved or not); the library won't delete them. */
+/** Uploaded images chosen in image blocks and as link and pre-save thumbnails (saved or not); the library won't delete them. */
 export const imageSources = (items: readonly EditableItem[]) =>
   items.flatMap((i) => {
     if (i.type === "product") return (i.photos ?? []).flatMap((p) => (p.src ? [p.src] : []));
     if (i.type === "video" || i.type === "music") return i.values.cover ? [i.values.cover] : [];
-    const src = i.type === "image" ? i.values.src : i.type === "link" ? i.values.thumbnail : "";
+    const src = i.type === "image" ? i.values.src : hasPowerUps(i.type) ? i.values.thumbnail : "";
     return src ? [src] : [];
   });
 
@@ -273,11 +300,11 @@ export const inLinks = (item: EditableItem) => item.type !== "product" || item.v
 
 /** The collection a block is shown in on Links, "" at the top level (also when its collection is gone). */
 export function collectionOf(item: EditableItem, items: readonly EditableItem[]): string {
-  const id = item.type === "link" || item.type === "product" ? item.values.collection : "";
+  const id = hasPowerUps(item.type) || item.type === "product" ? item.values.collection : "";
   return id && items.some((i) => i.id === id && i.type === "collection" && !i.archived) ? id : "";
 }
 
-const COUNTED_TYPES = new Set<EditableBlockType>(["link", "social", "email", "phone", "contact", "subscribe", "message", "video", "music", "product"]);
+const COUNTED_TYPES = new Set<EditableBlockType>(["link", "social", "email", "phone", "contact", "subscribe", "message", "video", "music", "product", "presave"]);
 
 /** Whether the row shows a click count, "0 clicks" included: what a visitor can press. An image counts only when it links somewhere. */
 export const countsClicks = (item: EditableItem) => COUNTED_TYPES.has(item.type) || (item.type === "image" && Boolean(item.values.href?.trim()));

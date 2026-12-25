@@ -719,7 +719,7 @@
     margin-top: 0;
   }
 
-  /* Blocks: link, heading, text, divider, social, email, phone, contact, spacer, image, video, music, subscribe, message and collection. */
+  /* Blocks: link, heading, text, divider, social, email, phone, contact, spacer, image, video, music, subscribe, message, collection and pre-save. */
   .pp-blocks {
     display: flex;
     flex-direction: column;
@@ -961,6 +961,119 @@
   .pp-feature > .pp-btn-label {
     min-height: 0;
     padding: 0.75rem 2rem 0.25rem;
+  }
+  /* A pre-save's row: up to two service marks and the release day under the title. */
+  .pp-presave-line,
+  .pp-presave-marks {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+  }
+  .pp-presave-marks {
+    flex-shrink: 0;
+    white-space: nowrap;
+    gap: 0.15rem;
+    font-size: 0.85em;
+  }
+  .pp-service-mark {
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    border-radius: 999px;
+    background: #fff;
+    color: #000;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .pp-service-mark > svg {
+    width: 70%;
+    height: 70%;
+    fill: currentColor;
+  }
+  /* A pre-save's cover is shown whole, square on a card, with nothing drawn over it. */
+  .pp-presave .pp-thumb {
+    object-fit: contain;
+  }
+  .pp-card.pp-presave .pp-thumb {
+    aspect-ratio: 1;
+  }
+  .pp-card.pp-presave > .pp-lock {
+    position: static;
+    align-self: center;
+    margin-bottom: 0.5rem;
+    transform: none;
+  }
+  /* The pre-save pop-up: cover, countdown and one full-width button per service. Fixed colors, like the panel. */
+  .pp-presave-cover {
+    justify-self: center;
+    width: min(17.5rem, 100%);
+    aspect-ratio: 1;
+    border-radius: 6px;
+    object-fit: contain;
+  }
+  .pp-countdown > ul {
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pp-countdown li {
+    display: grid;
+    justify-items: center;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 5rem;
+    font-size: 0.625rem;
+    text-transform: uppercase;
+    color: #52525b;
+  }
+  .pp-countdown li + li {
+    border-left: 1px solid #d4d4d8;
+  }
+  .pp-countdown li > span {
+    font-size: 1.25rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #18181b;
+  }
+  .pp-presave-from {
+    margin: 0;
+    font-weight: 650;
+  }
+  .pp-panel-group > p {
+    margin: 0;
+  }
+  .pp-services {
+    display: grid;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pp-services a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 3rem;
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    background: #000;
+    color: #fff;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .pp-services .pp-service-mark {
+    width: 1.9rem;
+    height: 1.9rem;
+    font-size: 0.875rem;
   }
   /* A text block drawn as a card: its title and the first four lines. */
   .pp-btn.pp-text-card,
@@ -1551,6 +1664,13 @@
     overflow: hidden;
     text-align: left;
   }
+  /* A pre-save's is as tall as its content, so no service button is cut off below the edge unless the window is. */
+  @media (width > 30rem) {
+    .pp-sheet.pp-panel:has(.pp-services) {
+      height: fit-content;
+      max-height: calc(100dvh - 4rem);
+    }
+  }
   .pp-panel[open] {
     display: flex;
   }
@@ -1958,6 +2078,9 @@
     margin-bottom: 0.5rem;
     border-radius: 16px;
     object-fit: cover;
+  }
+  .pp-link:has(> .pp-presave) .pp-share-card > img {
+    object-fit: contain;
   }
   .pp-share-card > p {
     max-width: 100%;

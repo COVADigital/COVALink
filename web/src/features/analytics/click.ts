@@ -2,13 +2,16 @@ import "server-only";
 import { z } from "zod";
 import type { Block } from "@/features/blocks/block";
 import type { BlockConfig } from "@/features/blocks/definitions";
+import { isReleased, serviceKey } from "@/features/blocks/presave";
 import { isPublicNow } from "@/features/blocks/visibility";
+import { hasPass } from "@/features/links/pass";
 import { socialDestination } from "@/features/blocks/social-platforms";
 import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import { productReachable } from "@/features/shop/products";
 import { parseLinkUrl } from "@/lib/validation/url";
 import { recordEvent, type EventOutcome } from "./ingest";
 import { SHARED_LINK, SOURCE_PARAM } from "./paths";
+import { PRESS_TARGET } from "./press";
 
 /**
  * `GET /go/{profileId}/{blockId}`: tracked navigation for published link
@@ -144,6 +147,31 @@ export async function handleSocialClick(
   const destination = item && !item.hidden ? socialDestination(item.platform, item.url) : null;
   if (!destination) return notFound();
   return navigate(request, found.live, found.block.id, destination, deps, index);
+}
+
+/**
+ * `GET /go/{profileId}/{blockId}/{item}`: a social icon by its position, or a pre-save's service button by its
+ * service (`serviceKey`, never a number). The pre-save's address is chosen by this server's clock: the released
+ * one once the release time has passed. A locked pre-save opens only with the pass its unlock gave (`?k=`).
+ */
+export async function handleItemClick(
+  request: Request,
+  profileId: string,
+  blockId: string,
+  item: string,
+  deps: Partial<ClickDeps> = {},
+): Promise<Response> {
+  if (ITEM_INDEX.test(item)) return handleSocialClick(request, profileId, blockId, item, deps);
+  if (!PRESS_TARGET.test(item)) return notFound();
+  const found = await publishedBlock(profileId, blockId);
+  if (found?.block.type !== "presave") return notFound();
+  const { config } = found.block;
+  if (config.lock && !hasPass(new URL(request.url).searchParams.get("k"), found.live.id, found.block)) return notFound();
+  const row = config.services.find((s) => serviceKey(s) === item);
+  if (!row || row.hidden) return notFound();
+  const destination = parseLinkUrl((isReleased(config, Date.now()) ? row.releasedUrl || row.url : row.url) ?? "");
+  if (destination?.protocol !== "https:") return notFound();
+  return navigate(request, found.live, found.block.id, destination, deps, item);
 }
 
 /** Waits for `work` at most `ms`; never rejects (a late result is ignored). */

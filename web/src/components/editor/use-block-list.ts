@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Block } from "@/features/blocks/block";
+import { presaveScreen, type PreSaveTab } from "@/features/blocks/presave";
 import { BLOCK_DEFINITIONS, MAX_PRODUCT_PHOTOS, MAX_SOCIAL_ITEMS, type EditableBlockType } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import type { BlockListErrors } from "@/lib/errors";
@@ -12,10 +13,12 @@ import {
   inLinks,
   SHOP_CONTAINER,
   duplicateItem,
+  hasPowerUps,
   imageSources,
   itemLabel,
   moveItem,
   newBlockId,
+  newServiceRow,
   newSocialRow,
   putBack,
   rowLabel,
@@ -32,18 +35,26 @@ import {
   type LoadedBlock,
   type ProductPhotoInput,
   type RuleInput,
+  type ServiceRow,
   type SocialRow,
 } from "./block-items";
+import { serviceKey, serviceName } from "@/features/blocks/presave";
+import { MAX_PRESAVE_SERVICES } from "@/features/blocks/presave-services";
 
 /** Stable ids of a block's controls, so focus can be restored after a re-render. */
 export const ctrlId = (blockId: string, control: "toggle" | "menu" | "back") => `blk-${blockId}-${control}`;
 
 export type LinkTab = "details" | "powerups" | "insights";
 export type PowerUp = "schedule" | "animate" | "prioritize" | "rules" | "lock";
-export type OpenBlock = { id: string; tab: LinkTab; sub?: PowerUp };
+export type { PreSaveTab };
+/** `sub` is a power-up's screen, or "presave": the pre-save details screen, whose own tab is `screen`. */
+export type OpenBlock = { id: string; tab: LinkTab; sub?: PowerUp | "presave"; screen?: PreSaveTab };
 
-/** Where a link's field is edited. */
-function placeOf(field: string | undefined): { tab: LinkTab; sub?: PowerUp } {
+/** Where a link's or pre-save's field is edited. */
+function placeOf(type: EditableBlockType, field: string | undefined): { tab: LinkTab; sub?: OpenBlock["sub"]; screen?: PreSaveTab } {
+  // A link has a thumbnail too, on its own first tab.
+  const screen = field && type === "presave" ? presaveScreen(field) : undefined;
+  if (screen) return { tab: "details", sub: "presave", screen };
   const sub: PowerUp | undefined = !field
     ? undefined
     : /^(show|hide)At/.test(field)
@@ -150,7 +161,7 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
   /** Opens a block's settings where `field` is, and focuses it. */
   function openAt(item: EditableItem, field?: string) {
     if (item.type === "collection") setOpen(null);
-    else setOpen({ id: item.id, ...placeOf(field) });
+    else setOpen({ id: item.id, ...placeOf(item.type, field) });
     setSelected(item.id);
     focus(...(field ? [blockFieldId(item.id, field)] : []), ctrlId(item.id, "back"), ctrlId(item.id, "toggle"));
   }
@@ -248,6 +259,10 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
     tab(tab: LinkTab) {
       setOpen((o) => o && { id: o.id, tab });
     },
+    /** Switches between the pre-save details screen's tabs, leaving focus on the tab. */
+    screen(screen: PreSaveTab) {
+      setOpen((o) => o && { ...o, screen });
+    },
     close() {
       if (open) focus(ctrlId(open.id, "toggle"), "archive-back", "add-block");
       setOpen(null);
@@ -281,7 +296,7 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
     },
     /** Sets one option of a link, turning it off on every other link, archived ones too: only one can have it, also after a restore. */
     updateOnly(id: string, field: "animation" | "priority", value: string) {
-      const others = items.filter((i) => i.type === "link" && i.id !== id && i.values[field] !== "none");
+      const others = items.filter((i) => hasPowerUps(i.type) && i.id !== id && i.values[field] !== "none");
       setItems((xs) =>
         xs.map((i) => (i.id === id ? { ...i, values: { ...i.values, [field]: value } } : value !== "none" && others.some((o) => o.id === i.id) ? { ...i, values: { ...i.values, [field]: "none" } } : i)),
       );
@@ -330,6 +345,50 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
         },
         show(index: number, on: boolean) {
           updateRows((current) => current.map((r, i) => (i === index ? { ...r, hidden: on ? undefined : true } : r)));
+        },
+      };
+    },
+
+    /** A pre-save's service rows, found by their click target. */
+    services(id: string) {
+      const rows = items.find((i) => i.id === id)?.services ?? [];
+      const updateRows = (fn: (current: ServiceRow[]) => ServiceRow[]) => {
+        setItems((xs) => xs.map((i) => (i.id === id ? { ...i, services: fn(i.services ?? []) } : i)));
+        clearServer(id);
+      };
+      return {
+        rows,
+        /** The new row's target, or null when there is no room. */
+        add(service: string): string | null {
+          if (rows.length >= MAX_PRESAVE_SERVICES) return null;
+          const row = newServiceRow(service);
+          updateRows((current) => [...current, row]);
+          say(`Added ${serviceName(row)}. Add its address to show it.`);
+          return serviceKey(row);
+        },
+        remove(key: string) {
+          const row = rows.find((r) => serviceKey(r) === key);
+          if (!row) return;
+          updateRows((current) => current.filter((r) => serviceKey(r) !== key));
+          say(`Removed ${serviceName(row)}. Save to keep this change.`);
+          focus(blockFieldId(id, "add-service"));
+        },
+        move(from: number, to: number) {
+          if (to < 0 || to >= rows.length || from === to) return;
+          updateRows((current) => moveItem(current, from, to));
+        },
+        /** A first address shows the row, and clearing the address hides it: a row without one can't be shown. */
+        change(key: string, patch: Partial<ServiceRow>) {
+          updateRows((current) =>
+            current.map((row) => {
+              if (serviceKey(row) !== key) return row;
+              const next = { ...row, ...patch };
+              if (patch.url !== undefined && !patch.url.trim()) next.hidden = true;
+              else if (patch.url !== undefined && !row.url.trim()) next.hidden = undefined;
+              if (!next.hidden) delete next.hidden;
+              return next;
+            }),
+          );
         },
       };
     },
@@ -401,7 +460,7 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
 
     /** Puts links, and products shown on Home, at the end of a collection ("" takes them out), or before one of its links. */
     moveTo(ids: readonly string[], collection: string, before?: string) {
-      const group = items.filter((i) => ids.includes(i.id) && (i.type === "link" || (i.type === "product" && inLinks(i)))).map((i) => ({ ...i, values: { ...i.values, collection } }));
+      const group = items.filter((i) => ids.includes(i.id) && (hasPowerUps(i.type) || (i.type === "product" && inLinks(i)))).map((i) => ({ ...i, values: { ...i.values, collection } }));
       if (group.length === 0) return;
       const rest = items.filter((i) => !group.some((g) => g.id === i.id));
       const at = before ? rest.findIndex((i) => i.id === before) : -1;

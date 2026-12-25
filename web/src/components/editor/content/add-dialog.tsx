@@ -5,16 +5,17 @@ import { useContext, useRef, useState } from "react";
 import { BLOCK_DEFINITIONS, EDITABLE_BLOCK_TYPES, type EditableBlockType } from "@/features/blocks/definitions";
 import { parseEmbed } from "@/features/blocks/embeds";
 import { parseLinkUrl } from "@/lib/validation/url";
-import { AudienceContext } from "../block-editors";
+import { AudienceContext, type BlockEditorProps } from "../block-editors";
 import type { FieldValues } from "../block-items";
+import { AddPreSaveStep } from "./presave";
 import { TYPE_ICONS } from "./types";
 import { EditorDialog, ROW } from "./ui";
 
 const GROUPS: { id: string; label: string; Icon: LucideIcon; types: readonly EditableBlockType[] }[] = [
-  { id: "suggested", label: "Suggested", Icon: Lightbulb, types: ["message", "social", "image", "video", "music", "subscribe"] },
+  { id: "suggested", label: "Suggested", Icon: Lightbulb, types: ["message", "social", "image", "video", "music", "presave", "subscribe"] },
   { id: "links", label: "Links", Icon: Link2, types: ["link", "collection", "social"] },
   { id: "commerce", label: "Commerce", Icon: ShoppingBag, types: ["product"] },
-  { id: "media", label: "Media", Icon: Play, types: ["image", "video", "music"] },
+  { id: "media", label: "Media", Icon: Play, types: ["image", "video", "music", "presave"] },
   { id: "contact", label: "Contact", Icon: Contact, types: ["message", "contact", "email", "phone", "subscribe"] },
   { id: "text", label: "Text and layout", Icon: Text, types: ["heading", "text", "divider", "spacer"] },
   { id: "all", label: "View all", Icon: LayoutGrid, types: EDITABLE_BLOCK_TYPES },
@@ -37,7 +38,9 @@ function pasted(text: string): (AddChoice & { label: string })[] {
 }
 
 /** Everything that can be added. The search box also takes an address, which becomes a link in one step. */
-export function AddDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (choice: AddChoice) => void }) {
+export function AddDialog({ media, onClose, onAdd }: { media: BlockEditorProps["media"]; onClose: () => void; onAdd: (choice: AddChoice) => void }) {
+  // Choosing Music Pre-save opens its own step first.
+  const [presave, setPresave] = useState(false);
   const added = useRef(false);
   const [text, setText] = useState("");
   const [group, setGroup] = useState("suggested");
@@ -50,11 +53,19 @@ export function AddDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (cho
       : (GROUPS.find((g) => g.id === group)?.types ?? [])
   ).filter((t) => (t !== "subscribe" || subscribeEnabled) && (t !== "message" || messagesAllowed));
   const choose = ({ type, values }: AddChoice) => {
+    if (type === "presave" && !values) return setPresave(true);
     added.current = true;
     onClose();
     // A product added here is on the page; one added on the Shop tab starts on the Shop page only.
     onAdd({ type, values: type === "product" ? { ...values, onPage: "true" } : values });
   };
+  if (presave) {
+    return (
+      <EditorDialog open onClose={onClose} title={BLOCK_DEFINITIONS.presave.label} back={() => setPresave(false)} divider onCloseAutoFocus={(e) => added.current && e.preventDefault()}>
+        <AddPreSaveStep media={media} onContinue={(values) => choose({ type: "presave", values })} />
+      </EditorDialog>
+    );
+  }
   return (
     // The new block's first field takes the focus, not the button that opened this.
     <EditorDialog open onClose={onClose} title="Add" width="max-w-245" divider onCloseAutoFocus={(e) => added.current && e.preventDefault()}>

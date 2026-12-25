@@ -12,7 +12,7 @@ import { RULE_PLATFORMS, ruleValues, type LinkRule } from "./link-options";
  */
 export function isPublicNow(block: Block, blocks: readonly Block[], now: number): boolean {
   if (!block.visible || block.archived || !isRenderableBlockType(block.type)) return false;
-  if (block.type !== "link") return true;
+  if (block.type !== "link" && block.type !== "presave") return true;
   const { showAt, hideAt, collection } = block.config;
   if (showAt && now < Date.parse(showAt)) return false;
   if (hideAt && now >= Date.parse(hideAt)) return false;

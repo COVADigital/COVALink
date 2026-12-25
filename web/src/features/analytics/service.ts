@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { audienceContacts, profiles } from "@/db/schema";
+import { isReleased } from "@/features/blocks/presave";
 import { isPublicNow } from "@/features/blocks/visibility";
 import { readDocument } from "@/features/profiles/document";
 import { getSetting } from "@/features/settings/service";
@@ -115,6 +116,8 @@ export async function getProfileAnalytics(
     const title =
       block?.type === "link"
         ? block.config.title
+        : block?.type === "presave"
+          ? (isReleased(block.config, Date.now()) && block.config.releasedTitle) || block.config.title
         : block?.type === "social"
           ? "Social links"
           : block?.type === "image"
@@ -129,8 +132,8 @@ export async function getProfileAnalytics(
       title,
       hidden: Boolean(block && !isPublicNow(block, blocks, Date.now())),
       url: block?.type === "link" || block?.type === "product" ? block.config.url : block?.type === "image" ? (block.config.href ?? null) : null,
-      thumbnail: block?.type === "link" ? (block.config.thumbnail ?? "") : block?.type === "image" ? block.config.src : block?.type === "product" ? block.config.photos[0].src : "",
-      icon: (block?.type === "link" && block.config.icon) || "",
+      thumbnail: block?.type === "link" || block?.type === "presave" ? (block.config.thumbnail ?? "") : block?.type === "image" ? block.config.src : block?.type === "product" ? block.config.photos[0].src : "",
+      icon: ((block?.type === "link" || block?.type === "presave") && block.config.icon) || "",
       clicks: r.clicks,
     };
   });

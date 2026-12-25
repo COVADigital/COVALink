@@ -20,7 +20,7 @@ import { BLOCK_DEFINITIONS } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import type { ShopSettings } from "@/features/profiles/document";
 import type { BlockEditorProps } from "../block-editors";
-import { collectionOf, inLinks, itemLabel, SHOP_CONTAINER, type EditableItem } from "../block-items";
+import { collectionOf, hasPowerUps, inLinks, itemLabel, SHOP_CONTAINER, type EditableItem } from "../block-items";
 import { ctrlId, type BlockListState } from "../use-block-list";
 import { AddDialog } from "./add-dialog";
 import { BlockDetail } from "./block-detail";
@@ -204,7 +204,7 @@ function ListView({
         />
       )}
 
-      {adding && <AddDialog onClose={() => setAdding(null)} onAdd={({ type, values }) => list.add(type, { ...adding, values })} />}
+      {adding && <AddDialog media={media} onClose={() => setAdding(null)} onAdd={({ type, values }) => list.add(type, { ...adding, values })} />}
       {sharing && <ShareLink item={sharing} profile={profile} onClose={() => setSharing(null)} onCloseAutoFocus={focusMenu(sharing)} />}
       {deleting && (
         <ConfirmDialog
@@ -249,7 +249,7 @@ function SortableBlocks({ top, ctx, label, testId }: { top: EditableItem[]; ctx:
     const only = (test: (id: string) => boolean) => ({ ...args, droppableContainers: args.droppableContainers.filter((c) => test(String(c.id))) });
     if (!args.pointerCoordinates) return closestCenter(only((c) => sameList(id, c)));
     const dragged = find(id);
-    if (!shop && dragged && (dragged.type === "link" || dragged.type === "product")) {
+    if (!shop && dragged && (hasPowerUps(dragged.type) || dragged.type === "product")) {
       const [over] = pointerWithin(only((c) => c.startsWith("drop-")));
       if (over) {
         const links = closestCenter(only((c) => !c.startsWith("drop-") && dropId(containerOf(c)) === over.id));
@@ -326,7 +326,7 @@ function SortableBlocks({ top, ctx, label, testId }: { top: EditableItem[]; ctx:
 /** What can be done to the ticked blocks. */
 function BulkActions({ list, ticked, disabled, onDone }: { list: BlockListState; ticked: ReadonlySet<string>; disabled: boolean; onDone: () => void }) {
   const group = list.items.filter((i) => ticked.has(i.id));
-  const links = group.filter((i) => i.type === "link" || i.type === "product");
+  const links = group.filter((i) => hasPowerUps(i.type) || i.type === "product");
   const ids = group.map((i) => i.id);
   const collections = list.inContainer("").filter((i) => i.type === "collection");
   const off = disabled || group.length === 0;

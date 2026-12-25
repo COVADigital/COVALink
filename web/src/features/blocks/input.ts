@@ -140,6 +140,19 @@ const draftConfigSchema = z
       z.array(z.strictObject({ platform: z.string().max(100), url: z.string().max(5000), hidden: z.literal(true).optional() })).max(50),
       z.array(z.record(z.enum(["on", "op", "values", "then", "title", "url"]), z.string().max(5000))).max(50),
       z.array(z.strictObject({ src: z.string().max(5000), alt: z.string().max(5000) })).max(MAX_PRODUCT_PHOTOS),
+      z
+        .array(
+          z.strictObject({
+            service: z.string().max(100),
+            key: z.string().max(100).optional(),
+            name: z.string().max(5000).optional(),
+            url: z.string().max(5000).optional(),
+            releasedUrl: z.string().max(5000).optional(),
+            label: z.string().max(100).optional(),
+            hidden: z.literal(true).optional(),
+          }),
+        )
+        .max(50),
     ]),
   )
   .refine((config) => Object.keys(config).length <= 40);

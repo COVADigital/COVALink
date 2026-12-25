@@ -19,12 +19,13 @@ export function BlockTile({ item, className = "size-9.5 rounded-xl" }: { item: E
   const { icon } = item.values;
   // A link's thumbnail, or a product's cover photo.
   const thumbnail = item.type === "product" ? item.photos?.[0]?.src : item.values.thumbnail;
-  const Icon = (item.type === "link" && LINK_ICON_COMPONENTS[icon as LinkIcon]) || TYPE_ICONS[item.type];
+  const linkLike = item.type === "link" || item.type === "presave";
+  const Icon = (linkLike && LINK_ICON_COMPONENTS[icon as LinkIcon]) || TYPE_ICONS[item.type];
   return (
     <span className={`grid shrink-0 place-items-center overflow-hidden bg-cl-inset text-cl-ink ${className}`} aria-hidden="true">
-      {(item.type === "link" || item.type === "product") && isMediaUrl(thumbnail) ? (
+      {(linkLike || item.type === "product") && isMediaUrl(thumbnail) ? (
         // eslint-disable-next-line @next/next/no-img-element -- same-origin uploaded media, already resized
-        <img src={stillUrl(thumbnail)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+        <img src={stillUrl(thumbnail)} alt="" loading="lazy" decoding="async" className={`size-full ${item.type === "presave" ? "object-contain" : "object-cover"}`} />
       ) : (
         <Icon className="size-4.5" />
       )}
@@ -38,7 +39,7 @@ const CHOICES = [
   { id: "none", label: "None", Icon: Ban },
 ] as const;
 
-/** A link's tile as a button: choose an uploaded image, an icon, or neither. */
+/** A link's or pre-save's tile as a button: choose an uploaded image, an icon, or neither. */
 export function ThumbnailButton({ item, list, media, disabled, large = false }: { item: EditableItem; list: BlockListState; media: BlockEditorProps["media"]; disabled: boolean; large?: boolean }) {
   const [open, setOpen] = useState(false);
   const [icons, setIcons] = useState(false);
@@ -132,7 +133,7 @@ export function ThumbnailButton({ item, list, media, disabled, large = false }: 
                 })}
               </div>
             ) : (
-              <p className="text-cl-ink-2">{current === "image" ? "Square images work best. Choose Image to replace it." : "Add an image or an icon to make the link stand out."}</p>
+              <p className="text-cl-ink-2">{current === "image" ? "Square images work best. Choose Image to replace it." : `Add an image or an icon to make the ${item.type === "presave" ? "pre-save" : "link"} stand out.`}</p>
             )}
           </PopoverPrimitive.Content>
         </PopoverPrimitive.Portal>

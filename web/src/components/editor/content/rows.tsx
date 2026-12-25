@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { BLOCK_DEFINITIONS, COLLECTION_LAYOUTS } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import { blockFieldId, type BlockEditorProps } from "../block-editors";
-import { countsClicks, itemLabel, type EditableItem } from "../block-items";
+import { countsClicks, hasPowerUps, itemLabel, type EditableItem } from "../block-items";
 import { ctrlId, type BlockListState } from "../use-block-list";
 import { MoveMenu } from "./move-menu";
 import { POWER_UPS } from "./power-ups";
@@ -137,7 +137,7 @@ export function BlockRow({ item, ctx, insert = false }: { item: EditableItem; ct
   const clicks = profile.clicks[item.id]?.total ?? 0;
   const host = item.type === "link" || item.type === "product" ? hostOf(item) : undefined;
   const counted = countsClicks(item) || clicks > 0;
-  const powerUps = item.type === "link" ? POWER_UPS.filter((p) => p.state(item)) : [];
+  const powerUps = hasPowerUps(item.type) ? POWER_UPS.filter((p) => p.state(item)) : [];
   const isTicked = ticked?.has(item.id) ?? false;
   const heading = item.type === "heading";
   const text = (
@@ -178,7 +178,7 @@ export function BlockRow({ item, ctx, insert = false }: { item: EditableItem; ct
       ) : (
         <>
           <DragHandle className={HANDLE} {...grab} />
-          {item.type === "link" ? <ThumbnailButton item={item} list={list} media={media} disabled={disabled} /> : <BlockTile item={item} />}
+          {hasPowerUps(item.type) ? <ThumbnailButton item={item} list={list} media={media} disabled={disabled} /> : <BlockTile item={item} />}
           {heading && renaming ? (
             <form
               className="flex min-w-0 flex-1 items-center gap-1 pl-1"
@@ -268,7 +268,7 @@ function BlockMenu({ item, ctx }: { item: EditableItem; ctx: RowContext }) {
           <Pencil aria-hidden="true" />
           {isCollection ? "Edit title" : "Edit"}
         </DropdownMenuItem>
-        {(item.type === "link" || item.type === "product" || isCollection) && (
+        {(hasPowerUps(item.type) || item.type === "product" || isCollection) && (
           <DropdownMenuItem className={menuRow} onSelect={moving(() => ctx.onShare(item))}>
             <Share aria-hidden="true" />
             Share

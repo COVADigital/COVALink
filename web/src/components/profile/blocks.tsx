@@ -7,7 +7,7 @@ import {
   type BlockType,
   type RenderableBlockType,
 } from "@/features/blocks/definitions";
-import { clickPath, SHARED_LINK, socialClickPath, SOURCE_PARAM } from "@/features/analytics/paths";
+import { clickPath, itemClickPath, SHARED_LINK, socialClickPath, SOURCE_PARAM } from "@/features/analytics/paths";
 import { mailtoHref, telHref } from "@/features/blocks/contact-points";
 import { parseEmbed, withPlayerId, type EmbedInfo } from "@/features/blocks/embeds";
 import { getSocialPlatform, socialDestination, socialLinkName } from "@/features/blocks/social-platforms";
@@ -18,6 +18,7 @@ import { Markdown, type MarkdownLinkProps } from "@/lib/markdown";
 import { isMediaUrl } from "@/lib/validation/media";
 import { consentText } from "@/features/audience/consent";
 import { isPublicNow, matchingRule, type Visitor } from "@/features/blocks/visibility";
+import { releaseDay, serviceKey, serviceName } from "@/features/blocks/presave";
 import { productOnPage } from "@/features/shop/products";
 import { Carousel } from "./carousel";
 import { EmbedPlayer } from "./embed-player";
@@ -29,6 +30,7 @@ import { Picture } from "./picture";
 import { ProductItem } from "./shop";
 import type { Press } from "./press";
 import { PressLink } from "./press-link";
+import { PreSave } from "./presave";
 import { ContactCard, TextCard } from "./sheet-blocks";
 import { SocialMark, socialBrandColor } from "./social-mark";
 import { SubscribeForm } from "./subscribe-form";
@@ -209,6 +211,60 @@ const LinkRenderer = ({ block, config: stored, ctx, card: inCards = false }: Blo
   return (
     <WithShare blockId={block.id} name={config.title} image={config.thumbnail} path={path} motion={config.animation} ctx={ctx}>
       {link}
+    </WithShare>
+  );
+};
+
+/**
+ * A Music Pre-save. Only what the browser needs is handed to it: on the public page its buttons are `/go` paths
+ * (none while locked), so no service address is in the page. The server's markup and `/go` use the same release
+ * instant.
+ */
+const PreSaveRenderer = ({ block, config, ctx, card = false }: BlockRendererProps<"presave"> & { card?: boolean }) => {
+  const match = ctx.visitor && matchingRule(config.rules, ctx.visitor);
+  const ruled = match?.rule.then === "change" ? match.rule.title : "";
+  const title = ruled || config.title;
+  const releasedTitle = ruled || config.releasedTitle || config.title;
+  const profileId = ctx.mode === "public" ? ctx.clickTrackingProfileId : undefined;
+  const services = config.services.flatMap((row) => {
+    if (row.hidden || !row.url) return [];
+    const key = serviceKey(row);
+    const addresses = profileId
+      ? { href: config.lock ? undefined : itemClickPath(profileId, block.id, key) }
+      : ctx.mode === "preview"
+        ? { href: row.url, releasedHref: row.releasedUrl }
+        : {};
+    return [{ key, service: row.service, name: serviceName(row), label: row.label, ...addresses }];
+  });
+  const releaseAt = Date.parse(config.releaseAt);
+  const name = ctx.now >= releaseAt ? releasedTitle : title;
+  return (
+    <WithShare blockId={block.id} name={name} image={config.thumbnail} motion={config.animation} ctx={ctx}>
+      <PreSave
+        blockId={block.id}
+        title={title}
+        releasedTitle={releasedTitle}
+        artist={config.artist}
+        releaseAt={releaseAt}
+        releaseDay={releaseDay(config.releaseAt, config.releaseZone)}
+        now={ctx.now}
+        mode={ctx.mode}
+        profileId={profileId}
+        thumbnail={config.thumbnail}
+        icon={config.icon}
+        layout={config.layout}
+        inCards={card}
+        services={services}
+        // A locked one's message comes with the unlock, not with the page.
+        thankYou={config.lock && ctx.mode === "public" ? undefined : config.thankYou}
+        lock={config.lock}
+        lockAge={config.lockAge}
+        lockNote={config.lockNote}
+        // Never in the editor, where it would cover what is being edited.
+        autoOpen={ctx.mode === "public" && config.priority === "expand" && !config.lock}
+        newTab={ctx.openLinksInNewTab}
+        share={sharedPlace(ctx, block.id, name)}
+      />
     </WithShare>
   );
 };
@@ -474,6 +530,7 @@ export const BLOCK_RENDERERS: RendererMap = {
   message: MessageRenderer,
   collection: CollectionRenderer,
   product: ProductRenderer,
+  presave: PreSaveRenderer,
 };
 
 function isIncomplete(block: ViewBlock): block is IncompleteBlock {
@@ -512,11 +569,11 @@ export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext,
     if (!isPublicNow(b, complete, ctx.now)) return false;
     if (b.type === "subscribe") return ctx.mode === "preview" || Boolean(ctx.subscribeLive);
     if (b.type === "message") return ctx.mode === "preview" || Boolean(ctx.message);
-    return b.type !== "link" || !ctx.visitor || matchingRule(b.config.rules, ctx.visitor)?.rule.then !== "hide";
+    return (b.type !== "link" && b.type !== "presave") || !ctx.visitor || matchingRule(b.config.rules, ctx.visitor)?.rule.then !== "hide";
   });
 }
 
-const collectionOf = (b: ViewBlock) => (isIncomplete(b) ? b.collection : b.type === "link" || b.type === "product" ? b.config.collection : undefined);
+const collectionOf = (b: ViewBlock) => (isIncomplete(b) ? b.collection : b.type === "link" || b.type === "product" || b.type === "presave" ? b.config.collection : undefined);
 
 /**
  * `part` splits off a leading social row: with a shop, the page draws it above the Home | Shop switch
