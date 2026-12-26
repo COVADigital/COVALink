@@ -47,7 +47,7 @@ The app is down between steps 2 and 7: seconds to minutes, depending on the data
 
 ### Handling backups
 
-Backups are **security-sensitive**. The database contains password hashes, active session tokens, email addresses and every profile, including the readable codes, passwords and addresses of locked links, and the media archive contains people's images.
+Backups are **security-sensitive**. The database contains password hashes, active session tokens, email addresses and every profile, including the readable codes and passwords of locked blocks and everything behind them, and the media archive contains people's images.
 
 - **Location:** store backups outside the `pgdata` and `media` volumes, and outside anything a web server serves.
 - **Permissions:** keep the 0700 directories and 0600 files the script creates.
@@ -180,6 +180,7 @@ Profile content is stored as versioned blocks, so it can be newer than the code 
 
 - Collections, and links that use a thumbnail, a featured layout, a collection or a power-up (schedule, animate, prioritize, rules or lock), disappear from public pages until the newer release is back. Other links keep working.
 - A link with a rule by location disappears in the same way, also in a release that knows the other rules.
+- So does a locked video, song, picture, text card or contact card: it is hidden, never shown unlocked.
 - So does any other block with a schedule, rules, an animation or a priority, and a song, video or collection saved with the previous release's card settings (such as a song's size or a hidden title). If a scheduled or rule-hidden **collection** is left out, the blocks in it show on their own, possibly early.
 - A block of social icons with a hidden icon, or with an icon given its own colour, disappears as a whole.
 - Social icon colours other than the default (brand, theme or a custom colour, and the outline) aren't drawn: icons keep the default black or white. The editor shows the theme as locked, keeps it unchanged and can still save the rest.

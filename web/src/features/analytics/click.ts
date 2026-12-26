@@ -123,6 +123,8 @@ export async function handleClick(
   const reachable = found?.block.type === "product" && productReachable(found.published, found.block, Date.now());
   const destination = found ? blockDestination(found.block, reachable, rule === null ? undefined : Number(rule)) : null;
   if (!found || !destination) return notFound();
+  // A locked picture's link opens only with the pass its unlock gave.
+  if (found.block.type === "image" && found.block.config.lock && !hasPass(new URL(request.url).searchParams.get("k"), found.live.id, found.block)) return notFound();
   return navigate(request, found.live, found.block.id, destination, deps);
 }
 

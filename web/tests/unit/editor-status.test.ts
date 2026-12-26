@@ -15,6 +15,12 @@ const base: EditorStatusInput = {
 const at = (over: Partial<EditorStatusInput>) => editorStatus({ ...base, ...over });
 
 describe("editor save/publish states", () => {
+  it("keeps Save on with nothing changed only while covers are still to come", () => {
+    expect(at({ coversPending: 2 }).canSave).toBe(true);
+    expect(at({ coversPending: 0 }).canSave).toBe(false);
+    expect(at({}).canSave).toBe(false);
+  });
+
   it("covers every resting state with words, not colour alone", () => {
     expect(at({}).label).toBe("Not published");
     expect(at({ isPublished: true }).label).toBe("Published · up to date");

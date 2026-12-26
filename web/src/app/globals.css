@@ -1695,6 +1695,10 @@
     overscroll-behavior: contain;
     line-height: 1.5;
   }
+  /* Drawn inside the scrolling area, which would cut an outline around it down to two lines. */
+  .pp-sheet .pp-panel-scroll:focus-visible {
+    outline-offset: -2px;
+  }
   .pp-panel-text {
     font-size: 0.9375rem;
   }

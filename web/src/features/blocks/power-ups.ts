@@ -25,30 +25,34 @@ const BOX: PowerUps = { ...BUTTON, animations: BOXED };
 
 /** `config` is a stored or normalized one: `card`, `onPage` and `decorative` are booleans. */
 export function powerUpsOf(type: BlockType, config: object): PowerUps {
-  const { card, onPage, href, decorative } = config as { card?: boolean; onPage?: boolean; href?: string; decorative?: boolean };
+  const { card, onPage, href, decorative, lock } = config as { card?: boolean; onPage?: boolean; href?: string; decorative?: boolean; lock?: string };
   switch (type) {
     case "link":
       return { ...BUTTON, rules: "address", priority: "redirect", lock: true };
     case "presave":
       return { ...BUTTON, priority: "expand", lock: true };
     case "contact":
-      return { ...BUTTON, priority: "expand" };
+      return { ...BUTTON, priority: "expand", lock: true };
     case "email":
     case "phone":
     case "message":
       return BUTTON;
     case "text":
-      return card ? { ...BUTTON, priority: "expand" } : NOTHING;
+      return card ? { ...BUTTON, priority: "expand", lock: true } : NOTHING;
     case "video":
     case "music":
+      return { ...BOX, lock: true };
     case "subscribe":
       return BOX;
     case "social":
       return { ...BOX, rules: "hide" };
     case "product":
       return onPage ? { ...BOX, priority: "expand" } : { ...BOX, animations: [] };
-    case "image":
-      return href && !decorative ? { ...BOX, rules: "hide" } : NOTHING;
+    case "image": {
+      // A linked picture counts its clicks, a locked one its unlocks; either has something to move and count.
+      const counted = (href && !decorative) || (lock && lock !== "none");
+      return { ...(counted ? BOX : NOTHING), rules: "hide", lock: true };
+    }
     case "heading":
     case "collection":
       return { ...NOTHING, rules: "title" };

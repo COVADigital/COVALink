@@ -3,6 +3,7 @@ import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, isEditableBlockType, type Edita
 import { issueField, type BlockInput } from "@/features/blocks/input";
 import { currentService, getService } from "@/features/blocks/presave-services";
 import { getSocialPlatform } from "@/features/blocks/social-platforms";
+import { parseEmbed } from "@/features/blocks/embeds";
 import { contactDisplayName } from "@/features/blocks/vcard";
 import { hasThumbnail, isCollectable, powerUpsOf, type PowerUps } from "@/features/blocks/power-ups";
 
@@ -152,16 +153,17 @@ export function duplicateItem(item: EditableItem): EditableItem {
 }
 
 /**
- * What a player made from a link takes over: its schedule, animation and rules, without the other addresses a rule
+ * What a player made from a link takes over: its schedule, lock, animation and rules, without the other addresses a rule
  * set (a player has one address). `left` is the collection the player moves out of; anything that keeps that
  * collection from some visitors hides the player, so it never shows where or when the link didn't.
  */
 export function playerOptions(link: EditableItem, left?: EditableItem): Pick<EditableItem, "visible" | "rules"> & { values: FieldValues } {
   const restricted = left && (!left.visible || left.values.showAt || left.values.hideAt || left.rules?.some((r) => r.then === "hide"));
   const rules = (link.rules ?? []).filter((r) => r.then === "hide" || r.title).map((r) => ({ ...r, url: "" }));
-  const { showAt = "", hideAt = "", animation = "" } = link.values;
+  const { showAt = "", hideAt = "", animation = "", lock, lockSecret = "", lockAge = "", lockNote = "" } = link.values;
+  const locked: FieldValues = lock && lock !== "none" ? { lock, lockSecret, lockAge, lockNote } : {};
   // A player has no surface to shimmer.
-  return { visible: link.visible && !restricted, values: { showAt, hideAt, animation: animation === "shimmer" ? "none" : animation }, ...(rules.length ? { rules } : {}) };
+  return { visible: link.visible && !restricted, values: { showAt, hideAt, animation: animation === "shimmer" ? "none" : animation, ...locked }, ...(rules.length ? { rules } : {}) };
 }
 
 /** Archives a block, remembering whether its owner had hidden it: saving turns `visible` off. */
@@ -184,7 +186,7 @@ export function itemConfig(item: EditableItem): Record<string, unknown> {
   const config = formConfig(item);
   // Only a link and a pre-save start with these fields. Elsewhere, one switched off again is left out, or it would read as a change.
   const defaults: object = BLOCK_DEFINITIONS[item.type].defaults();
-  for (const key of ["animation", "priority", "showAt", "hideAt"]) if (!(key in defaults) && (config[key] === "none" || config[key] === "")) delete config[key];
+  for (const key of ["animation", "priority", "showAt", "hideAt", "lock", "lockSecret", "lockAge", "lockNote"]) if (!(key in defaults) && (config[key] === "none" || config[key] === "")) delete config[key];
   return config;
 }
 
@@ -194,8 +196,8 @@ export const powerUpsFor = (item: EditableItem): PowerUps => powerUpsOf(item.typ
 function formConfig(item: EditableItem): Record<string, unknown> {
   const rules = item.rules?.length ? { rules: item.rules } : {};
   if (item.type === "image") {
-    const { src = "", alt = "", decorative, caption = "", href = "", aspect = "auto", showAt, hideAt, animation } = item.values;
-    const options = Object.fromEntries(Object.entries({ showAt, hideAt, animation }).filter(([, v]) => v));
+    const { src = "", alt = "", decorative, caption = "", href = "", aspect = "auto", showAt, hideAt, animation, lock, lockSecret, lockAge, lockNote } = item.values;
+    const options = Object.fromEntries(Object.entries({ showAt, hideAt, animation, lock, lockSecret, lockAge, lockNote }).filter(([, v]) => v));
     return { src, alt, decorative: decorative === "true", caption, href, aspect, ...options, ...rules };
   }
   if (item.type === "link") return { ...item.values, rules: item.rules ?? [] };
@@ -300,10 +302,11 @@ export function itemLabel(item: EditableItem): string {
       return `Spacer (${SPACER_SIZES[item.values.size] ?? "medium"})`;
     case "image":
       return pick(item.values.alt || item.values.caption, item.values.decorative === "true" ? "Decorative image" : "Untitled image");
+    // Without a title of its own, the name the public card gets, so two can be told apart.
     case "video":
-      return pick(item.values.title, "Untitled video");
+      return pick(item.values.title, parseEmbed(item.values.url ?? "", "video")?.defaultTitle ?? "Untitled video");
     case "music":
-      return pick(item.values.title, "Untitled music player");
+      return pick(item.values.title, parseEmbed(item.values.url ?? "", "music")?.defaultTitle ?? "Untitled music player");
     case "subscribe":
       return pick(item.values.title, "Subscribe form");
     case "message":

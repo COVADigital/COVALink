@@ -16,7 +16,8 @@ import { stillUrl } from "@/features/media/layout.mjs";
 import { Markdown, type MarkdownLinkProps } from "@/lib/markdown";
 import { isMediaUrl } from "@/lib/validation/media";
 import { consentText } from "@/features/audience/consent";
-import { matchingRule, personalize, shownTo, type Visitor } from "@/features/blocks/visibility";
+import { faceName, isLockedKind, lockedTitle, type LockedKind } from "@/features/blocks/title";
+import { lockOf, matchingRule, personalize, shownTo, type Visitor } from "@/features/blocks/visibility";
 import { powerUpsOf } from "@/features/blocks/power-ups";
 import { releaseDay, serviceKey, serviceName } from "@/features/blocks/presave";
 import { shownCover } from "@/features/media/cover-fields";
@@ -27,7 +28,8 @@ import { LINK_ICON_COMPONENTS } from "./link-icons";
 import { LockedLink } from "./locked-link";
 import { MessageButton, type MessagePlace } from "./message-button";
 import { ShareMenu, type Shared } from "./page-share";
-import { Picture } from "./picture";
+import { LockedItem } from "./locked-item";
+import { ImageFigure, Picture } from "./picture";
 import { ProductItem } from "./shop";
 import { withoutOptions } from "@/features/shop/products";
 import type { Press } from "./press";
@@ -372,30 +374,8 @@ const ContactRenderer = ({ block, config, ctx }: BlockRendererProps<"contact">) 
  */
 const ImageRenderer = ({ block, config, ctx }: BlockRendererProps<"image">) => {
   if (!isMediaUrl(config.src)) return null;
-  const image = (
-    <Picture
-      className="pp-image"
-      src={config.src}
-      alt={config.decorative ? "" : config.alt}
-      width={config.width}
-      height={config.height}
-      loading="lazy"
-      decoding="async"
-    />
-  );
   const href = config.href && !config.decorative ? linkBlockHref(block, config.href, ctx) : undefined;
-  return (
-    <figure className="pp-figure" data-aspect={config.aspect}>
-      {href ? (
-        <a className="pp-image-link" href={href} {...linkProps(ctx)}>
-          {image}
-        </a>
-      ) : (
-        image
-      )}
-      {config.caption && <figcaption className="pp-caption">{config.caption}</figcaption>}
-    </figure>
-  );
+  return <ImageFigure src={config.src} alt={config.decorative ? "" : config.alt} width={config.width} height={config.height} caption={config.caption} aspect={config.aspect} href={href} links={linkProps(ctx)} />;
 };
 
 /**
@@ -524,12 +504,41 @@ export const BLOCK_RENDERERS: RendererMap = {
 
 type Extras = { card?: boolean; links?: readonly Block[]; layout?: BlockConfig<"collection">["layout"]; songSize?: SongSize | "tile" };
 
+/**
+ * A locked video, song, picture, text card or contact card: its face only. Its own renderer is never called and
+ * nothing but the title, the lock, the age and the owner's note is handed to the browser, so the content can't be
+ * in the page.
+ */
+function Locked({ block, ctx, card = false, songSize }: { block: Extract<Block, { type: LockedKind }>; ctx: RenderContext } & Extras) {
+  if (block.type === "image" && !isMediaUrl(block.config.src)) return null;
+  const { lock, lockAge, lockNote } = block.config;
+  return (
+    <LockedItem
+      kind={block.type}
+      profileId={ctx.mode === "public" ? ctx.clickTrackingProfileId : undefined}
+      blockId={block.id}
+      title={lockedTitle(block)}
+      lock={lock!}
+      age={lockAge}
+      note={lockNote}
+      card={card}
+      songSize={songSize}
+      newTab={ctx.openLinksInNewTab}
+      links={linkProps(ctx)}
+      // A picture has no share menu, locked or not.
+      share={block.type === "image" ? undefined : sharedPlace(ctx, block.id, faceName(block))}
+      press={pressOf(ctx, block.id)}
+    />
+  );
+}
+
 /** Every block is drawn here: with the title this visitor gets, and moving if it is animated and can be. */
 function RenderBlock({ block: stored, ctx, ...rest }: { block: Block; ctx: RenderContext } & Extras) {
   if (!isRenderableBlockType(stored.type)) return null;
   const block = personalize(stored, ctx.visitor);
   const Renderer = BLOCK_RENDERERS[block.type as RenderableBlockType] as ComponentType<BlockRendererProps<RenderableBlockType>>;
-  const drawn = <Renderer block={block as never} config={block.config as never} ctx={ctx} {...rest} />;
+  // A link and a pre-save draw their own locked face; every other locked type never reaches its renderer.
+  const drawn = lockOf(block) && isLockedKind(block.type) ? <Locked block={block as Extract<Block, { type: LockedKind }>} ctx={ctx} {...rest} /> : <Renderer block={block as never} config={block.config as never} ctx={ctx} {...rest} />;
   const { animation } = block.config as { animation?: string };
   const motion = powerUpsOf(block.type, block.config).animations.find((a) => a === animation);
   return motion ? (

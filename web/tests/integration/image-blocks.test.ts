@@ -176,7 +176,7 @@ describe("save, publish and render", () => {
 
     const saved = await save(alice, profileId, 0, [IMG(1, a.url, { caption: "Summer", href: "shop.example.com" }), L(2)]);
     if (saved.needsAttention) throw new Error("the draft should validate");
-    expect(saved.blocks[0]).toMatchObject({ type: "image", version: 3, config: { width: 1200, height: 700, href: "https://shop.example.com/" } });
+    expect(saved.blocks[0]).toMatchObject({ type: "image", version: 4, config: { width: 1200, height: 700, href: "https://shop.example.com/" } });
     const stored = (await row(profileId)).draft.blocks[0];
     expect(stored).toEqual({
       id: ID(1),

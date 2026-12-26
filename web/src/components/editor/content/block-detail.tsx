@@ -50,7 +50,7 @@ export function BlockDetail({
   const label = itemLabel(item);
   const { message, fields } = list.errorsFor(item);
   const sub = POWER_UPS.find((p) => p.id === open.sub);
-  const props: PowerUpProps = { item, list, errors: fields, countryKnown: profile.countryKnown };
+  const props: PowerUpProps = { item, list, errors: fields, countryKnown: profile.countryKnown, cardSaves: profile.cardSaves };
   const typeLabel = BLOCK_DEFINITIONS[item.type].label;
   const product = item.type === "product";
   const collection = item.type === "collection";
@@ -171,7 +171,7 @@ function PowerUpScreen({ id, ...props }: PowerUpProps & { id: PowerUp }) {
   return <Screen {...props} />;
 }
 
-function OtherDetails({ item, list, media, errors, targets }: Omit<PowerUpProps, "countryKnown"> & { media: BlockEditorProps["media"]; targets?: BlockEditorProps["targets"] }) {
+function OtherDetails({ item, list, media, errors, targets }: Pick<PowerUpProps, "item" | "list" | "errors"> & { media: BlockEditorProps["media"]; targets?: BlockEditorProps["targets"] }) {
   const Editor = BLOCK_EDITORS[item.type as keyof typeof BLOCK_EDITORS];
   return (
     <Editor
@@ -241,7 +241,6 @@ function PlayerOffer({ item, list, disabled }: { item: EditableItem; list: Block
   const lost = [
     v.description?.trim() && "its description",
     v.icon && !v.thumbnail && "its icon",
-    v.lock !== "none" && "its lock (the address becomes public)",
     item.rules?.some((r) => r.then === "change" && r.url) && "its rules' other addresses",
     v.animation === "shimmer" && "its animation",
     v.priority !== "none" && "its priority",
