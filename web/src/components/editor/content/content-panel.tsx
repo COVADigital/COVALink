@@ -16,7 +16,7 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { Archive, ArchiveRestore, FolderPlus, Link2, ListChecks, Plus, Trash, Undo2, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { BLOCK_DEFINITIONS } from "@/features/blocks/definitions";
+import { BLOCK_DEFINITIONS, type EditableBlockType } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
 import type { ShopSettings } from "@/features/profiles/document";
 import type { BlockEditorProps } from "../block-editors";
@@ -41,6 +41,8 @@ export interface ContentPanelProps {
   header: HeaderFields;
   branding: boolean;
   onBranding: (on: boolean) => void;
+  /** Kinds of block the Add dialog suggests first. */
+  suggested: readonly EditableBlockType[];
   /** Opens with the Add dialog showing. */
   startAdding?: boolean;
   /** Links or Shop. Held by the editor, whose preview follows it. */
@@ -102,6 +104,7 @@ function ListView({
   branding,
   onBranding,
   onArchive,
+  suggested,
   adding,
   setAdding,
   tab,
@@ -206,7 +209,7 @@ function ListView({
         />
       )}
 
-      {adding && <AddDialog media={media} only={adding.collection ? IN_COLLECTIONS : undefined} onClose={() => setAdding(null)} onAdd={({ type, values }) => list.add(type, { ...adding, values })} />}
+      {adding && <AddDialog media={media} suggested={suggested} only={adding.collection ? IN_COLLECTIONS : undefined} onClose={() => setAdding(null)} onAdd={({ type, values }) => list.add(type, { ...adding, values })} />}
       {sharing && <ShareLink item={sharing} profile={profile} onClose={() => setSharing(null)} onCloseAutoFocus={focusMenu(sharing)} />}
       {deleting && (
         <ConfirmDialog

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { trafficHeadline } from "@/features/analytics/headline";
 import { createBlock, type Block } from "@/features/blocks/block";
 import { createDefaultDocument } from "@/features/profiles/document";
+import type { PageType } from "@/features/profiles/page-types";
 import { setupSteps } from "@/features/profiles/setup";
 import { presetTheme } from "@/features/themes/theme";
 
@@ -15,7 +16,7 @@ describe("the week's headline", () => {
 
 describe("the setup checklist", () => {
   const done = (doc: ReturnType<typeof createDefaultDocument>, published = false) =>
-    setupSteps(doc, published)
+    setupSteps(doc, published, { type: null, goal: null })
       .filter((s) => s.done)
       .map((s) => s.id);
   const link = (extra: object = {}) => ({ ...createBlock("link"), config: { title: "A", url: "https://example.com" }, ...extra }) as unknown as Block;
@@ -35,6 +36,17 @@ describe("the setup checklist", () => {
     doc.blocks.push(link());
     doc.theme = presetTheme("midnight");
     expect(done(doc, true)).toEqual(["name", "image", "socials", "links", "design", "publish"]);
+  });
+
+  it("asks what the page is for while other steps are left, but doesn't bring back a finished checklist", () => {
+    const doc = createDefaultDocument("Ada");
+    const purpose = (type: PageType | null) => setupSteps(doc, true, { type, goal: null }).find((s) => s.id === "purpose")?.done;
+    expect(purpose(null)).toBe(false);
+    expect(purpose("musician")).toBe(true);
+    doc.header = { ...doc.header, bio: "Hello", avatarUrl: "https://example.com/a.png" };
+    doc.blocks = [{ ...createBlock("social"), config: { items: [{ platform: "instagram", url: "ada" }] } } as unknown as Block, link(), link(), link()];
+    doc.theme = presetTheme("midnight");
+    expect(purpose(null)).toBeUndefined();
   });
 
   it("does not count blocks that are switched off", () => {

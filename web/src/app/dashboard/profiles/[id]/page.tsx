@@ -97,6 +97,7 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
           protectedBlocks: profile.protectedBlocks,
           incomplete: profile.incomplete,
           appearance: profile.appearance,
+          purpose: profile.purpose,
           media,
           origin: new URL(env().APP_URL).origin,
           clicks,

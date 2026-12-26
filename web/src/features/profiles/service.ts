@@ -26,6 +26,7 @@ import {
   type SavablePatch,
 } from "./draft-input";
 import type { Followers } from "./followers";
+import { PAGE_GOAL_IDS, PAGE_TYPE_IDS, readPurpose } from "./page-types";
 
 /**
  * All dashboard profile reads/writes go through this module. Every function
@@ -128,6 +129,8 @@ export async function getOwnedProfile(ownerId: string, profileId: string) {
     messaging: row.messaging,
     /** Raw media kit settings; read with `readMediaKit` (features/media-kit/kit.ts). */
     mediaKit: row.mediaKit,
+    /** What the page is for, as the owner answered; only they see it. */
+    purpose: readPurpose(row.pageType, row.pageGoal),
     draft,
     /**
      * Stored draft blocks this version can't rewrite losslessly (unreadable,
@@ -187,6 +190,20 @@ export async function updateProfileMeta(ownerId: string, profileId: string, inpu
     throw err;
   }
   return { id: profileId, previousHandle: current.handle, handle: data.handle };
+}
+
+const purposeInput = z.object({ type: z.enum(PAGE_TYPE_IDS).nullable(), goal: z.enum(PAGE_GOAL_IDS).nullable() }).strict();
+
+/** Saves (or clears) what the page is for. A setting of its own: the draft and its revision stay as they are. */
+export async function setPagePurpose(ownerId: string, profileId: string, input: unknown) {
+  const { type, goal } = parseOrThrow(purposeInput, input);
+  if (!z.uuid().safeParse(profileId).success) throw new AppError("Profile not found", "NOT_FOUND");
+  const [row] = await db
+    .update(profiles)
+    .set({ pageType: type, pageGoal: type && goal })
+    .where(and(eq(profiles.id, profileId), eq(profiles.ownerId, ownerId)))
+    .returning({ id: profiles.id });
+  if (!row) throw new AppError("Profile not found", "NOT_FOUND");
 }
 
 /** Locks the caller's profile row for the rest of the transaction. */

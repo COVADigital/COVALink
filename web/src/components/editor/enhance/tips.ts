@@ -1,12 +1,11 @@
-import type { Block } from "@/features/blocks/block";
 import { RULE_PLATFORMS, type LinkIcon } from "@/features/blocks/link-options";
 import { hostMatches, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
+import type { Suggestion } from "@/features/profiles/page-types";
 import { isSmallPhoto, linkPictureIssue, photoIssue, SMALL_CARD, type PictureCheck } from "@/features/media/photo-check";
 import { contrastProblem } from "@/features/themes/contrast";
 import { headerOf, withHeader } from "@/features/themes/header";
 import { matchThemeToBackground } from "@/features/themes/match";
 import { HEADLINE_FONT_IDS, type FontId, type ThemeInput } from "@/features/themes/schema";
-import type { PageKind } from "@/features/themes/suggest";
 import { isMediaUrl } from "@/lib/validation/media";
 import { parseLinkUrl } from "@/lib/validation/url";
 
@@ -70,6 +69,10 @@ export interface Changes {
   bio?: string;
   /** The new profile photo. */
   photo?: string;
+  /** A block to move to the top. */
+  move?: string;
+  /** Blocks to add, empty for the owner to fill in. */
+  add?: NonNullable<Suggestion["add"]>[];
 }
 
 /** The choices the owner makes in the panel. */
@@ -87,6 +90,8 @@ export interface Choices {
   photo?: string;
   /** The picture chosen in the Picture tip. */
   picture?: string;
+  /** Ids of the chosen suggestions under What to add next. */
+  next?: ReadonlySet<string>;
 }
 
 const none = (v: string) => !v || v === "none";
@@ -144,20 +149,6 @@ export function iconFor(url: string): LinkIcon {
   if (/\.pdf$/i.test(parsed.pathname)) return "file";
   if (host.startsWith("google.") && parsed.pathname.startsWith("/maps")) return "map-pin";
   return ICON_RULES.find(([re]) => re.test(host))?.[1] ?? "globe";
-}
-
-const KIND_ICONS: Partial<Record<LinkIcon, PageKind>> = { music: "music", mic: "music", video: "video", store: "shop", book: "writing", briefcase: "work" };
-const KIND_BLOCKS: Partial<Record<Block["type"], PageKind>> = { music: "music", presave: "music", video: "video", product: "shop" };
-
-/** What the page seems to be for, from its links and blocks: the clear winner with at least two signs, else general. */
-export function pageKind(links: readonly Pick<TipLink, "url">[], types: readonly Block["type"][]): PageKind {
-  const signs = new Map<PageKind, number>();
-  const count = (kind: PageKind | undefined) => kind && signs.set(kind, (signs.get(kind) ?? 0) + 1);
-  // Code hosting shares the book icon with blogs, but it is work.
-  for (const { url } of links) count(platformOf(parseLinkUrl(url)?.hostname.toLowerCase() ?? "") === "GitHub" ? "work" : KIND_ICONS[iconFor(url)]);
-  for (const type of types) count(KIND_BLOCKS[type]);
-  const [first, second] = [...signs].sort(([, a], [, b]) => b - a);
-  return first && first[1] >= 2 && first[1] !== second?.[1] ? first[0] : "general";
 }
 
 /** Photo colors the page doesn't already use as its plain background. */
@@ -224,8 +215,8 @@ export function findTips({ links, clicks, theme, photo, bio, photoColors, hidden
 export const recolored = (tips: readonly Tip[], choices: Pick<Choices, "on" | "look">): boolean =>
   choices.look !== undefined || (choices.on.has("colors") && tips.some((t) => t.id === "colors"));
 
-/** Everything the switched-on tips change, merged per link. */
-export function changesFor(tips: readonly Tip[], choices: Choices, input: Pick<TipInput, "theme" | "photoColors">): Changes {
+/** Everything the switched-on tips and chosen suggestions change, merged per link. */
+export function changesFor(tips: readonly Tip[], choices: Choices, input: Pick<TipInput, "theme" | "photoColors">, suggestions: readonly Suggestion[] = []): Changes {
   const on = tips.filter((t) => choices.on.has(t.id));
   const links: Record<string, LinkChange> = {};
   for (const tip of on) {
@@ -249,5 +240,8 @@ export function changesFor(tips: readonly Tip[], choices: Choices, input: Pick<T
   if (theme && has("textsize")) theme = { ...theme, font: { ...theme.font, scale: "md" } };
   if (theme && on.some((t) => t.id === "hero")) theme = withHeader(theme, { ...headerOf(theme), layout: "hero" });
   const bio = on.some((t) => t.id === "bio") && choices.bio.trim() ? choices.bio.trim() : undefined;
-  return { links, ...(theme && theme !== input.theme ? { theme } : {}), ...(bio ? { bio } : {}), ...(choices.photo ? { photo: choices.photo } : {}) };
+  const next = suggestions.filter((s) => choices.next?.has(s.id));
+  const move = next.find((s) => s.move)?.move;
+  const add = next.flatMap((s) => (s.add ? [s.add] : []));
+  return { links, ...(move ? { move } : {}), ...(add.length ? { add } : {}), ...(theme && theme !== input.theme ? { theme } : {}), ...(bio ? { bio } : {}), ...(choices.photo ? { photo: choices.photo } : {}) };
 }

@@ -12,7 +12,8 @@ import { TYPE_ICONS } from "./types";
 import { EditorDialog, ROW } from "./ui";
 
 const GROUPS: { id: string; label: string; Icon: LucideIcon; types: readonly EditableBlockType[] }[] = [
-  { id: "suggested", label: "Suggested", Icon: Lightbulb, types: ["message", "social", "image", "video", "music", "presave", "subscribe"] },
+  // Filled in from what the page is for.
+  { id: "suggested", label: "Suggested", Icon: Lightbulb, types: [] },
   { id: "links", label: "Links", Icon: Link2, types: ["link", "collection", "social"] },
   { id: "commerce", label: "Commerce", Icon: ShoppingBag, types: ["product"] },
   { id: "media", label: "Media", Icon: Play, types: ["image", "video", "music", "presave"] },
@@ -38,7 +39,7 @@ function pasted(text: string): (AddChoice & { label: string })[] {
 }
 
 /** Everything that can be added. The search box also takes an address, which becomes a link in one step. */
-export function AddDialog({ media, only, onClose, onAdd }: { media: BlockEditorProps["media"]; only?: readonly EditableBlockType[]; onClose: () => void; onAdd: (choice: AddChoice) => void }) {
+export function AddDialog({ media, suggested, only, onClose, onAdd }: { media: BlockEditorProps["media"]; suggested: readonly EditableBlockType[]; only?: readonly EditableBlockType[]; onClose: () => void; onAdd: (choice: AddChoice) => void }) {
   /** With `only` (a collection's +) there are no groups: just those kinds, and the address box. */
   // Choosing Music Pre-save opens its own step first.
   const [presave, setPresave] = useState(false);
@@ -51,7 +52,7 @@ export function AddDialog({ media, only, onClose, onAdd }: { media: BlockEditorP
   const types = (
     query
       ? EDITABLE_BLOCK_TYPES.filter((t) => `${BLOCK_DEFINITIONS[t].label} ${BLOCK_DEFINITIONS[t].description}`.toLowerCase().includes(query))
-      : (only ?? GROUPS.find((g) => g.id === group)?.types ?? [])
+      : (only ?? (group === "suggested" ? suggested : GROUPS.find((g) => g.id === group)?.types) ?? [])
   ).filter((t) => (!only || only.includes(t)) && (t !== "subscribe" || subscribeEnabled) && (t !== "message" || messagesAllowed));
   const choose = ({ type, values }: AddChoice) => {
     if (type === "presave" && !values) return setPresave(true);

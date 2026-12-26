@@ -1,0 +1,4 @@
+ALTER TABLE "profiles" ADD COLUMN "page_type" text;--> statement-breakpoint
+ALTER TABLE "profiles" ADD COLUMN "page_goal" text;--> statement-breakpoint
+ALTER TABLE "profiles" ADD CONSTRAINT "profiles_page_type_valid" CHECK ("profiles"."page_type" in ('musician', 'artist', 'creator', 'podcaster', 'author', 'beauty', 'restaurant', 'fitness', 'services', 'realestate', 'nonprofit', 'portfolio', 'shop', 'other'));--> statement-breakpoint
+ALTER TABLE "profiles" ADD CONSTRAINT "profiles_page_goal_valid" CHECK ("profiles"."page_goal" in ('bookings', 'sell', 'list', 'heard', 'hired', 'support', 'share'));

@@ -2,7 +2,7 @@
 
 import { ALargeSmall, Contrast, IdCard, Image as ImageIcon, ImagePlus, Palette, Scan, Sparkles, SquareUserRound, Star, TextCursorInput, Type, UserRoundPen, X, type LucideIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from "react";
 import { EditorDialog } from "@/components/editor/content/ui";
 import { PILL_INK, ring } from "@/components/editor/content/pill";
 import { ChoiceGroup } from "@/components/editor/design/choice-tiles";
@@ -16,9 +16,13 @@ import { brightnessOf, detailOf, highlightOf, isSmallPhoto, type PictureCheck } 
 import { mainColors } from "@/features/themes/hsv";
 import type { ThemeInput } from "@/features/themes/schema";
 import { suggestLooks, type Look } from "@/features/themes/suggest";
+import { arrange, guessPageType, PAGE_TYPES, suggestNext, type Purpose } from "@/features/profiles/page-types";
 import { canonicalTheme } from "@/features/themes/theme";
 import { isMediaUrl } from "@/lib/validation/media";
-import { changesFor, findTips, newColors, pageKind, recolored, type Changes, type Choices, type Tip, type TipId, type TipInput } from "./tips";
+import { toViewBlocks } from "../block-items";
+import { NextSteps } from "./next-steps";
+import { newItems } from "./page-blocks";
+import { changesFor, findTips, newColors, recolored, type Changes, type Choices, type Tip, type TipId, type TipInput } from "./tips";
 
 const BIO_LIMIT = 300;
 
@@ -139,6 +143,7 @@ function PickTip({ id, Icon, title, text, chosen, onPick, onClear }: { id: "phot
 
 /** The page with the changes applied, for the preview only. */
 function previewOf(page: ViewDocument, changes: Changes): ViewDocument {
+  const added = newItems(changes.add ?? []);
   const blocks = page.blocks.map((b): Block => {
     const change = changes.links[b.id];
     if (!change || b.type !== "link") return b;
@@ -146,11 +151,14 @@ function previewOf(page: ViewDocument, changes: Changes): ViewDocument {
   });
   return {
     ...page,
-    blocks,
+    // New blocks show once they have what visitors need, as on the page itself.
+    blocks: arrange(blocks, { move: changes.move, top: toViewBlocks(added.top), end: toViewBlocks(added.end) }),
     header: { ...page.header, ...(changes.bio ? { bio: changes.bio } : {}), ...(changes.photo ? { avatarUrl: changes.photo } : {}) },
     theme: changes.theme ? canonicalTheme(changes.theme) : page.theme,
   };
 }
+
+const NONE: ReadonlySet<string> = new Set();
 
 type Step = "intro" | "checking" | "tips";
 
@@ -161,8 +169,13 @@ type Step = "intro" | "checking" | "tips";
  */
 export function EnhanceTakeover({
   open,
+  direct,
   onClose,
+  onClosed,
   input,
+  next,
+  purpose,
+  onPurpose,
   page,
   media,
   services,
@@ -171,8 +184,17 @@ export function EnhanceTakeover({
   onApply,
 }: {
   open: boolean;
+  /** Skips the introduction. */
+  direct: boolean;
   onClose: () => void;
+  /** Runs once it has closed, before focus goes back to what opened it. */
+  onClosed: (e: Event) => void;
   input: Omit<TipInput, "photoColors" | "photoCheck" | "pictures">;
+  /** What the suggestions read of the page and the site. */
+  next: Omit<Parameters<typeof suggestNext>[0], "purpose">;
+  purpose: Purpose;
+  /** Saves the answer at once. When it couldn't be, the last saved one, which is back in place; else null. */
+  onPurpose: (next: Purpose) => Promise<Purpose | null>;
   page: ViewDocument;
   media: { library: MediaLibraryState; selectedInEditor: readonly string[] };
   services: PageServices;
@@ -185,19 +207,26 @@ export function EnhanceTakeover({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={onClosed}
           data-testid="enhance"
           className="editor-scope fixed inset-0 z-50 flex bg-cl-canvas text-cl-ink outline-none motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0"
         >
           {/* Mounted only while open, so each visit starts afresh. */}
-          {open && <Takeover input={input} page={page} media={media} services={services} verified={verified} now={now} onApply={onApply} onClose={onClose} />}
+          {open && <Takeover direct={direct} next={next} purpose={purpose} onPurpose={onPurpose} input={input} page={page} media={media} services={services} verified={verified} now={now} onApply={onApply} onClose={onClose} />}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
 }
 
-function Takeover({ input, page, media, services, verified, now, onApply, onClose }: Omit<Parameters<typeof EnhanceTakeover>[0], "open">) {
-  const [step, setStep] = useState<Step>("intro");
+function Takeover({ direct, input, next, purpose, onPurpose, page, media, services, verified, now, onApply, onClose }: Omit<Parameters<typeof EnhanceTakeover>[0], "open" | "onClosed">) {
+  const [step, setStep] = useState<Step>(direct ? "checking" : "intro");
+  const [unsaved, setUnsaved] = useState(false);
+  // The kind of page now, also for a photo that is still being read when it changes.
+  const typeRef = useRef(purpose.type);
+  // A new photo is being read: the colors and looks shown are still the old one's.
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const photoRead = useRef<{ photo: string | null; read: PhotoRead | null }>({ photo: null, read: null });
   const [colors, setColors] = useState<string[]>([]);
   const [tips, setTips] = useState<Tip[]>([]);
   const [looks, setLooks] = useState<Look[]>([]);
@@ -212,6 +241,37 @@ function Takeover({ input, page, media, services, verified, now, onApply, onClos
   // Below 75rem the tips and the preview take turns.
   const [view, setView] = useState<"tips" | "preview">("tips");
 
+  const types = page.blocks.filter((b) => b.visible && !b.archived).map((b) => b.type);
+  const guess = guessPageType(input.links, types);
+  const suggestions = useMemo(() => suggestNext({ ...next, purpose }), [next, purpose]);
+
+  /** Looks for the photo last read, suited to what the page is for (or seems to be). */
+  function showLooks(type: Purpose["type"]) {
+    if (!input.theme) return;
+    const { photo, read } = photoRead.current;
+    const seed = [photo, ...input.links.map((l) => l.url)].join("\n");
+    const kind = type ?? guess;
+    setLooks(suggestLooks({ current: input.theme, colors: read?.colors ?? [], brightness: read?.brightness ?? null, fit: kind && PAGE_TYPES[kind].look, seed }, LOOKS_MAX));
+    setShown(LOOKS_STEP);
+  }
+
+  /** Saves what the page is for. Another kind of page gets other looks, so a chosen one is let go. */
+  async function choosePurpose(answer: Purpose) {
+    const show = ({ type }: Purpose) => {
+      const same = type === typeRef.current;
+      typeRef.current = type;
+      // What was chosen from the old suggestions may mean something else among the new ones.
+      setChoices((c) => ({ ...c, next: undefined, ...(same ? {} : { look: undefined }) }));
+      if (!same) showLooks(type);
+    };
+    setUnsaved(false);
+    show(answer);
+    const back = await onPurpose(answer);
+    if (!back) return;
+    show(back);
+    setUnsaved(true);
+  }
+
   /** Works out the tips and looks for the page with `photo`, and what is switched on. */
   async function analyze(photo: string | null) {
     const run = ++reading.current;
@@ -221,12 +281,8 @@ function Takeover({ input, page, media, services, verified, now, onApply, onClos
     const photoColors = newColors(input.theme, read?.colors ?? []);
     const found = findTips({ ...input, photo, photoColors, photoCheck: read, pictures: pictures.current });
     setColors(photoColors);
-    if (input.theme) {
-      const types = page.blocks.filter((b) => b.visible && !b.archived).map((b) => b.type);
-      const seed = [photo, ...input.links.map((l) => l.url)].join("\n");
-      setLooks(suggestLooks({ current: input.theme, colors: read?.colors ?? [], brightness: read?.brightness ?? null, kind: pageKind(input.links, types), seed }, LOOKS_MAX));
-      setShown(LOOKS_STEP);
-    }
+    photoRead.current = { photo, read };
+    showLooks(typeRef.current);
     return { found, small: read !== null && isSmallPhoto(read) };
   }
 
@@ -244,8 +300,10 @@ function Takeover({ input, page, media, services, verified, now, onApply, onClos
   /** Another photo, or the page's own again: its colors and looks are worked out afresh, and the other choices stay. */
   async function choosePhoto(photo: string | undefined) {
     setChoices((c) => ({ ...c, photo, look: undefined, color: 0 }));
+    setReadingPhoto(true);
     const result = await analyze(photo ?? input.photo);
     if (!result) return;
+    setReadingPhoto(false);
     const { found, small } = result;
     // The Photo tip stays while it holds a choice, so it can be changed back.
     setTips(!photo || found.some((t) => t.id === "photo") ? found : [{ id: "photo", links: {} }, ...found]);
@@ -255,16 +313,22 @@ function Takeover({ input, page, media, services, verified, now, onApply, onClos
       // Hero waits for a photo large enough, then comes on by itself.
       if (small) on.delete("hero");
       else if (tips.some((t) => t.id === "hero" && t.off)) on.add("hero");
-      return { ...c, on };
+      // Picked while the photo was being read, from the old one's.
+      return { ...c, on, look: undefined, color: 0 };
     });
   }
+
+  // From the checklist it starts with the question, once.
+  const start = useEffectEvent(() => direct && void check());
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- it reads the page's pictures, outside React
+  useEffect(() => void start(), []);
 
   // Show more adds looks under the earlier ones; move on to the first new one, as its button may be gone.
   useEffect(() => {
     if (shown > LOOKS_STEP) looksRef.current?.querySelector<HTMLInputElement>(`input[value="${shown - LOOKS_STEP}"]`)?.focus();
   }, [shown]);
 
-  const changes = useMemo(() => changesFor(tips, choices, { theme: input.theme, photoColors: colors }), [tips, choices, input.theme, colors]);
+  const changes = useMemo(() => changesFor(tips, choices, { theme: input.theme, photoColors: colors }, suggestions), [tips, choices, input.theme, colors, suggestions]);
   const preview = useMemo(() => previewOf(page, changes), [page, changes]);
   const toggle = (id: TipId, on: boolean) =>
     setChoices((c) => {
@@ -274,7 +338,7 @@ function Takeover({ input, page, media, services, verified, now, onApply, onClos
       return { ...c, on: next };
     });
   const titlesTip = tips.find((t) => t.id === "titles");
-  const nothingOn = !(Object.keys(changes.links).length || changes.theme || changes.bio || changes.photo);
+  const nothingOn = !(Object.keys(changes.links).length || changes.theme || changes.bio || changes.photo || changes.move || changes.add);
 
   return (
     <div className="grid min-h-0 w-full ed-lg:grid-cols-2">
@@ -336,11 +400,28 @@ function Takeover({ input, page, media, services, verified, now, onApply, onClos
               {tips.length
                 ? "Switch off any you don't want, then apply the rest to your draft. Nothing goes live until you publish."
                 : looks.length
-                  ? "You can still try a new look. Nothing goes live until you publish."
-                  : "There's nothing to suggest right now. Come back after you change your page."}
+                  ? "You can still add something or try a new look. Nothing goes live until you publish."
+                  : suggestions.length
+                    ? "You can still add something. Nothing goes live until you publish."
+                    : "There's nothing to suggest right now. Come back after you change your page."}
             </p>
-            {(tips.length > 0 || looks.length > 0) && (
               <div className="-mx-1 mt-5 grid min-h-0 flex-1 content-start gap-2.5 overflow-y-auto px-1 pt-1 pb-4 [scrollbar-width:thin]">
+              <NextSteps
+                purpose={purpose}
+                guess={guess}
+                failed={unsaved}
+                onPurpose={(p) => void choosePurpose(p)}
+                suggestions={suggestions}
+                chosen={choices.next ?? NONE}
+                onChoose={(id, on) =>
+                  setChoices((c) => {
+                    const chosen = new Set(c.next);
+                    if (on) chosen.add(id);
+                    else chosen.delete(id);
+                    return { ...c, next: chosen };
+                  })
+                }
+              />
               {looks.length > 0 && input.theme && (
                 <div ref={looksRef} className="grid gap-3 rounded-3xl bg-cl-surface px-4.5 py-4.5 shadow-[0_1px_3px_rgb(0_0_0/0.06)] ed-md:px-5.5" data-testid="looks">
                   <ChoiceGroup
@@ -445,12 +526,11 @@ function Takeover({ input, page, media, services, verified, now, onApply, onClos
               </ul>
             )}
               </div>
-            )}
             <div className="mt-auto grid gap-2 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-              {tips.length > 0 || looks.length > 0 ? (
+              {tips.length + suggestions.length + looks.length > 0 ? (
                 <button
                   type="button"
-                  disabled={nothingOn}
+                  disabled={nothingOn || readingPhoto}
                   onClick={() => {
                     onApply(changes);
                     onClose();
@@ -458,7 +538,7 @@ function Takeover({ input, page, media, services, verified, now, onApply, onClos
                   className={`${PILL_INK} h-10 w-full text-[0.9375rem] font-semibold`}
                 >
                   <Sparkles aria-hidden="true" />
-                  {tips.length > 0 ? "Apply tips" : "Apply look"}
+                  {tips.length > 0 ? "Apply tips" : changes.move || changes.add || !looks.length ? "Apply changes" : "Apply look"}
                 </button>
               ) : (
                 <DialogPrimitive.Close className={`${PILL_INK} h-10 w-full text-[0.9375rem] font-semibold`}>Close</DialogPrimitive.Close>

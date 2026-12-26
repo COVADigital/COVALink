@@ -19,7 +19,7 @@ The dashboard opens on **Home**, which shows the profile you're working on:
 
 - **Your page:** a card with its image, its name and how many links it has. Choose the card to edit the page, or the share button for its address, its QR code and places to post it.
 - **In the last week:** where most of your views came from, views and clicks by day, and the links clicked most. **Last 7 days** opens Insights. If the administrator keeps analytics for less than a week, it covers the days that are kept.
-- **Your setup checklist:** what a new page still needs, from a bio to publishing. It follows your saved draft. **Skip** hides a step in this browser only, and the checklist goes away when nothing is left.
+- **Your setup checklist:** what a new page still needs, from a bio to publishing, and what the page is for, which only decides what is suggested to you. It follows your saved draft. **Skip** hides a step in this browser only, and the checklist goes away when nothing is left.
 
 The account menu, at the top, switches between your profiles. On a phone, the main pages are at the bottom of the screen and the rest are under **More**, a page that lists your messages, your shop, the tools, your account and, for administrators, administration. It can be opened on a larger screen too, at `/dashboard/more`.
 
@@ -83,9 +83,16 @@ The button with a screen icon beside the preview (next to **View as** on a small
 | Add a bio | Your bio is empty | Lets you write one in the tip |
 | Add link icons | A link has no thumbnail or icon | Picks an icon by the kind of site, such as a music note for Spotify |
 
-**Looks for you** offers four ready-made looks for your page, with **Show more** for others and **Keep my look** chosen to begin with. A look changes the background, colors, buttons and fonts, and keeps your layout, header, profile image and text size. They are ranked by a fixed score from the colors and brightness of your uploaded photo, what your links and blocks suggest the page is for (music, video, a shop, writing or work), and how easy each is to read. The line under a look says why it was picked. A look brings its own background, so it replaces the tips for colors and the text font while it is chosen. Choosing another photo works the looks out again. Your pictures are read in your own browser for this.
+**Looks for you** offers four ready-made looks for your page, with **Show more** for others and **Keep my look** chosen to begin with. A look changes the background, colors, buttons and fonts, and keeps your layout, header, profile image and text size. They are ranked by a fixed score from the colors and brightness of your uploaded photo, what the page is for (your answer, or else what your links and blocks suggest), and how easy each is to read. The line under a look says why it was picked. A look brings its own background, so it replaces the tips for colors and the text font while it is chosen. Choosing another photo works the looks out again. Your pictures are read in your own browser for this.
 
-**Apply tips** (or **Apply look**, when there are no tips) puts the look you chose and the switched-on tips into your draft, where you can still change or undo them. Save the draft to keep them, and publish to put them on your page. Closing Enhance without applying changes nothing.
+**Apply tips** (**Apply look** or **Apply changes** when there are no tips) puts the look you chose, the switched-on tips and the chosen suggestions into your draft, where you can still change or undo them. Save the draft to keep them, and publish to put them on your page. Closing Enhance without applying changes nothing.
+
+**What to add next**, at the top of the tips, suggests up to three things for your kind of page. Choose what the page is for (music, a shop, a restaurant and so on), then what matters most to you, such as getting bookings. If your links make it fairly clear, Enhance asks instead, for example "This looks like a music page. Is that right?", and keeps nothing unless you choose **Yes**. Without an answer the suggestions are general ones.
+
+- Each suggestion adds a block or moves one to the top. A new block is empty apart from a title, and **Apply tips** opens it for you to fill in; COVALink doesn't write prices, reviews or qualifications for you. **Undo**, shown for a few seconds afterwards, takes the added and moved blocks back.
+- What your page already has isn't suggested. Enhance looks at the kinds of block, your social icons, the sites your links go to and the words in their titles, in English only. It doesn't read your bio, so a suggestion can miss something you have.
+- Your answer is saved at once, without **Save draft**. Only you see it, and it isn't part of your public page. Choose **Not set** to clear it.
+- It also decides which blocks come first under **Suggested** in the **Add** window, and which looks suit your page.
 
 ### Blocks
 

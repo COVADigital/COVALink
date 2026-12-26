@@ -308,7 +308,11 @@ test("a photo too small for Hero says its size, and a larger one can be chosen h
   const id = editorUrl.split("/").pop()!;
   await withDb((sql) => sql`update profiles set draft = draft #- '{theme,header}' where id = ${id}`);
   let side = 512;
-  await page.route("**/media/**", async (route) => route.fulfill({ contentType: "image/webp", body: await img.webp(side, side, side === 512 ? "#8a2f4b" : "#2255aa") }));
+  const hold: { until?: Promise<void> } = {};
+  await page.route("**/media/**", async (route) => {
+    await hold.until;
+    await route.fulfill({ contentType: "image/webp", body: await img.webp(side, side, side === 512 ? "#8a2f4b" : "#2255aa") });
+  });
   await openEditor(page);
   await page.getByRole("button", { name: "Enhance" }).click();
   await takeover(page).getByRole("button", { name: "Preview tips" }).click();
@@ -324,10 +328,17 @@ test("a photo too small for Hero says its size, and a larger one can be chosen h
   await page.getByTestId("look-1").locator("..").click();
 
   side = 1200;
+  let release = () => {};
+  hold.until = new Promise((r) => (release = r));
   await tip.getByRole("button", { name: "Choose a photo" }).click();
   await page.getByTestId("media-file-enhance").setInputFiles({ name: "large.png", mimeType: "image/png", buffer: await img.png(1500, 1200, "#2255aa") });
   await expect(page.getByTestId("media-enhance").getByRole("button", { name: /^Use large\.png, 1350 × 1080 px/ })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Done" }).click();
+  // Until the new photo has been read, its colors aren't known, so nothing can be applied.
+  const apply = takeover(page).getByRole("button", { name: "Apply tips" });
+  await expect(apply).toBeDisabled();
+  release();
+  await expect(apply).toBeEnabled();
   await expect(tip).toContainText("replaces the one on your page");
   await expect(avatar).not.toHaveAttribute("src", before!);
   // The looks are worked out again from the new photo.

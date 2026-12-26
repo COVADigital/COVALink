@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageKind } from "@/components/editor/enhance/tips";
+import { PAGE_TYPES } from "@/features/profiles/page-types";
 import { BLURRY, brightnessOf, DARK, detailOf, highlightOf, photoIssue } from "@/features/media/photo-check";
 import { contrastProblem, contrastRatio, themeContrastIssues } from "@/features/themes/contrast";
 import { getPreset } from "@/features/themes/presets";
@@ -15,7 +15,7 @@ const current: ThemeInput = {
   header: { layout: "hero" },
   social: { color: "brand", outline: true },
 };
-const input = (over: Partial<LookInput> = {}): LookInput => ({ current, colors: ["#8a2f4b", "#1b1016", "#d8a48f"], brightness: 0.25, kind: "music", seed: "a", ...over });
+const input = (over: Partial<LookInput> = {}): LookInput => ({ current, colors: ["#8a2f4b", "#1b1016", "#d8a48f"], brightness: 0.25, fit: PAGE_TYPES.musician.look, seed: "a", ...over });
 const lightness = (t: ThemeInput) => parseInt(t.background.color.slice(3, 5), 16) / 255;
 
 describe("Looks for you", () => {
@@ -25,10 +25,10 @@ describe("Looks for you", () => {
   });
 
   it("offers only publishable looks unlike each other, and keeps layout, avatar, header, text size and social colors", () => {
-    for (const kind of ["music", "general"] as const) {
+    for (const fit of [PAGE_TYPES.musician.look, null]) {
       for (let i = 0; i < 12; i++) {
         const colors = i % 3 === 0 ? [] : [`#${((i * 1234567) % 0xffffff).toString(16).padStart(6, "0")}`, "#7f7f7f"];
-        const looks = suggestLooks(input({ kind, colors, brightness: colors.length ? i / 12 : null, seed: `page ${i}` }), 12);
+        const looks = suggestLooks(input({ fit, colors, brightness: colors.length ? i / 12 : null, seed: `page ${i}` }), 12);
         expect(looks.length).toBeGreaterThanOrEqual(8);
         looks.forEach(({ theme, reason }, a) => {
           expect(themeInputSchema.safeParse(theme).success).toBe(true);
@@ -57,15 +57,15 @@ describe("Looks for you", () => {
   });
 
   it("ranks a dark look first for a dark photo and a light one for a light photo", () => {
-    const [dark] = suggestLooks(input({ colors: ["#161a24", "#2b3040"], brightness: 0.12, kind: "general" }), 4);
-    const [light] = suggestLooks(input({ colors: ["#f0e6d8", "#d9c9b0"], brightness: 0.88, kind: "general" }), 4);
+    const [dark] = suggestLooks(input({ colors: ["#161a24", "#2b3040"], brightness: 0.12, fit: null }), 4);
+    const [light] = suggestLooks(input({ colors: ["#f0e6d8", "#d9c9b0"], brightness: 0.88, fit: null }), 4);
     expect(lightness(dark.theme)).toBeLessThan(0.35);
     expect(lightness(light.theme)).toBeGreaterThan(0.65);
   });
 
   it("gives only reasons that are true", () => {
     for (const brightness of [0.1, 0.5, 0.9]) {
-      for (const { theme, reason } of suggestLooks(input({ brightness, kind: "shop" }), 12)) {
+      for (const { theme, reason } of suggestLooks(input({ brightness, fit: PAGE_TYPES.shop.look }), 12)) {
         if (reason === "Dark, like your photo") expect(brightness < 0.45 && lightness(theme) < 0.5).toBe(true);
         if (reason === "Light, like your photo") expect(brightness > 0.55 && lightness(theme) > 0.5).toBe(true);
         expect(reason).not.toMatch(/music|video|writer|work/);
@@ -73,25 +73,12 @@ describe("Looks for you", () => {
     }
     // Only looks made from the photo go with it: grey photos match no pastel, green ones no pink or navy.
     for (const colors of [["#0a0a0a", "#808080", "#f0f0f0"], ["#10b040", "#0c1408"]]) {
-      for (const { theme, reason } of suggestLooks(input({ colors, brightness: 0.5, kind: "general" }), 12)) {
+      for (const { theme, reason } of suggestLooks(input({ colors, brightness: 0.5, fit: null }), 12)) {
         if (theme.preset !== "custom") expect(reason).not.toBe("Goes with your photo");
       }
     }
     // Nothing is said about a photo or a kind of page there isn't.
-    for (const { reason } of suggestLooks(input({ colors: [], brightness: null, kind: "general" }), 12)) expect(reason).not.toMatch(/photo|Suits/);
-  });
-});
-
-describe("what a page is for", () => {
-  const links = (...urls: string[]) => urls.map((url) => ({ url }));
-  it("needs a clear winner with two signs, from links and blocks", () => {
-    expect(pageKind(links("https://open.spotify.com/artist/1", "https://soundcloud.com/a"), [])).toBe("music");
-    expect(pageKind(links("https://open.spotify.com/artist/1"), ["presave"])).toBe("music");
-    expect(pageKind([], ["product", "product", "video"])).toBe("shop");
-    expect(pageKind(links("https://github.com/ana", "https://www.linkedin.com/in/ana"), [])).toBe("work");
-    expect(pageKind(links("https://open.spotify.com/artist/1"), [])).toBe("general");
-    expect(pageKind(links("https://open.spotify.com/artist/1", "https://youtu.be/x"), ["music", "video"])).toBe("general");
-    expect(pageKind(links("not an address", "https://example.com"), ["link", "text"])).toBe("general");
+    for (const { reason } of suggestLooks(input({ colors: [], brightness: null, fit: null }), 12)) expect(reason).not.toMatch(/photo|Suits/);
   });
 });
 
