@@ -87,7 +87,7 @@ test("the page card opens the editor and shares the page", async ({ page }) => {
 
 test("the setup checklist leads to each step, follows the draft, and remembers a skip", async ({ page }) => {
   await page.goto("/dashboard");
-  await expect(page.getByText("0 of 6 complete")).toBeVisible();
+  await expect(page.getByText("0 of 7 complete")).toBeVisible();
   await page.getByRole("button", { name: "Finish setup" }).click();
   await expect(checklist(page).getByRole("button", { name: "Add your name and bio" })).toHaveAttribute("aria-expanded", "true");
   await checklist(page).getByRole("button", { name: "Customize your design" }).click();
@@ -103,15 +103,15 @@ test("the setup checklist leads to each step, follows the draft, and remembers a
   await expect(page.getByTestId("editor-status").filter({ visible: true })).toHaveText("Draft saved.");
 
   await page.goto("/dashboard");
-  await expect(page.getByText("1 of 6 complete")).toBeVisible();
+  await expect(page.getByText("1 of 7 complete")).toBeVisible();
   await page.getByRole("button", { name: "Finish setup" }).click();
   await expect(checklist(page).getByRole("button", { name: "Add your profile image" })).toHaveAttribute("aria-expanded", "true");
   await checklist(page).getByRole("button", { name: "Skip" }).click();
-  await expect(checklist(page)).toContainText("2/6");
+  await expect(checklist(page)).toContainText("2/7");
   await expect(checklist(page).getByText("Add your profile image").locator("..")).toContainText("Skipped");
-  await expect(checklist(page).getByRole("button", { name: "Add your socials" })).toBeFocused();
+  await expect(checklist(page).getByRole("button", { name: "Say what your page is for" })).toBeFocused();
   await page.reload();
-  await expect(page.getByText("2 of 6 addressed")).toBeVisible();
+  await expect(page.getByText("2 of 7 addressed")).toBeVisible();
 
   await page.getByRole("button", { name: "Finish setup" }).click();
   await checklist(page).getByRole("button", { name: "Add 3 links" }).click();

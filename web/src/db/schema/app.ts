@@ -58,11 +58,19 @@ export const profiles = pgTable(
     mediaKit: jsonb("media_kit"),
     // Messaging settings (`messagingSchema` in features/messaging/settings.ts); null until first saved. Not part of the page.
     messaging: jsonb("messaging"),
+    // What the owner says the page is for (features/profiles/page-types.ts); null until answered. Not part of the page.
+    pageType: text("page_type"),
+    pageGoal: text("page_goal"),
     createdAt,
     updatedAt,
   },
   (t) => [
     index("profiles_owner_id_idx").on(t.ownerId),
+    check(
+      "profiles_page_type_valid",
+      sql`${t.pageType} in ('musician', 'artist', 'creator', 'podcaster', 'author', 'beauty', 'restaurant', 'fitness', 'services', 'realestate', 'nonprofit', 'portfolio', 'shop', 'other')`,
+    ),
+    check("profiles_page_goal_valid", sql`${t.pageGoal} in ('bookings', 'sell', 'list', 'heard', 'hired', 'support', 'share')`),
     check("profiles_handle_format", sql`${t.handle} ~ '^[a-z0-9][a-z0-9_-]{1,29}$'`),
     check(
       "profiles_published_consistency",

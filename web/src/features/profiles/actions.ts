@@ -72,6 +72,13 @@ export async function updateProfileMetaAction(profileId: string, input: unknown)
   });
 }
 
+export async function setPagePurposeAction(profileId: string, input: unknown) {
+  return run("setPagePurpose", async (userId) => {
+    await service.setPagePurpose(userId, profileId, input);
+    return null;
+  });
+}
+
 export async function saveDraftAction(profileId: string, input: unknown) {
   return run("saveDraft", async (userId) => {
     const r = await service.saveDraft(userId, profileId, input);

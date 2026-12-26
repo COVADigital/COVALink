@@ -5,7 +5,7 @@ import { ChartLine, CircleAlert, CircleCheck, Dot, Eye, LayoutList, LoaderCircle
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Tabs as TabsPrimitive } from "radix-ui";
-import { createContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, useTransition, type ContextType, type CSSProperties, type ReactNode } from "react";
+import { createContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ContextType, type CSSProperties, type ReactNode } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { z } from "zod";
 import { FormField } from "@/components/auth/form-field";
@@ -21,6 +21,7 @@ import { editorStatus, NETWORK_ERROR, type EditorOp, type EditorOutcome, type Ed
 import type { HeaderFields } from "@/components/editor/content/profile-summary";
 import { DraftBar, DraftBarContext } from "@/components/editor/draft-bar";
 import { EnhanceTakeover } from "@/components/editor/enhance/enhance-takeover";
+import { newItems, readPage } from "@/components/editor/enhance/page-blocks";
 import type { Changes } from "@/components/editor/enhance/tips";
 import { HeaderPanel } from "@/components/editor/header/header-panel";
 import { useMediaLibrary } from "@/components/editor/media-picker";
@@ -51,11 +52,13 @@ import {
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import type { BlockInput } from "@/features/blocks/input";
+import type { EditableBlockType } from "@/features/blocks/definitions";
+import { MAX_BLOCKS, type BlockInput } from "@/features/blocks/input";
 import type { Visitor } from "@/features/blocks/visibility";
-import { publishAction, revertDraftAction, saveDraftAction, unpublishAction } from "@/features/profiles/actions";
+import { publishAction, revertDraftAction, saveDraftAction, setPagePurposeAction, unpublishAction } from "@/features/profiles/actions";
 import { DEFAULT_SHOP, type ProfileDocument, type ShopSettings } from "@/features/profiles/document";
 import type { Followers } from "@/features/profiles/followers";
+import { suggestedBlocks, type Purpose } from "@/features/profiles/page-types";
 import type { MediaLibrary } from "@/features/media/types";
 import { shopInputSchema, type DraftPatchInput, type IncompleteDraft } from "@/features/profiles/draft-input";
 import type { PresetId, ThemeConfig, ThemeInput } from "@/features/themes/schema";
@@ -80,6 +83,8 @@ export interface EditorProfile {
   incomplete: IncompleteDraft | null;
   /** Whether the stored draft theme can be edited, is locked or is unreadable. */
   appearance: AppearanceInfo;
+  /** What the page is for, as the owner answered. */
+  purpose: Purpose;
   /** The owner's uploaded images, or null if they couldn't be loaded. */
   media: MediaLibrary | null;
   /** The site's address, for links the owner can share. */
@@ -328,7 +333,13 @@ export function ProfileEditor({
   // Who the preview is for ("View as"); null leaves link rules out.
   const [visitor, setVisitor] = useState<Visitor | null>(null);
   const [viewAsOpen, setViewAsOpen] = useState(false);
-  const [enhanceOpen, setEnhanceOpen] = useState(false);
+  // The Enhance takeover; "direct" skips its introduction.
+  const [enhance, setEnhance] = useState<"intro" | "direct" | null>(null);
+  const [purpose, setPurpose] = useState(profile.purpose);
+  const savedPurpose = useRef(profile.purpose);
+  const purposeTurn = useRef(0);
+  // Enhance added or moved blocks, so focus goes to them instead of back to its button.
+  const toBlocks = useRef(false);
   // Set when Enhance put tips into the draft; the next operation clears it.
   const [tipsApplied, setTipsApplied] = useState(false);
   const paneRef = useRef<HTMLDivElement>(null);
@@ -472,6 +483,7 @@ export function ProfileEditor({
       blocks.close();
     }
     if (open === "add") setAddRequests((n) => n + 1);
+    if (open === "purpose" && !locked) setEnhance("direct");
     // The Shop tab; with a product's id its settings open, and "shop-add" starts a new product.
     if (open === "shop" || open === "shop-add") {
       setContentTab("shop");
@@ -725,6 +737,25 @@ export function ProfileEditor({
   );
   // Anything animated that the tips don't look at: every block but a link that is shown.
   const hiddenAnimated = blocks.items.some((i) => !(i.type === "link" && i.visible && !i.archived) && (i.values.animation || "none") !== "none");
+  const next = useMemo(
+    () => ({
+      ...readPage(blocks.items),
+      can: (type: EditableBlockType) => (type !== "subscribe" || audience.subscribeEnabled) && (type !== "message" || audience.messagesAllowed),
+      room: MAX_BLOCKS - blocks.items.length,
+    }),
+    [blocks.items, audience.subscribeEnabled, audience.messagesAllowed],
+  );
+  /** Saves what the page is for at once: it isn't part of the draft. Returns the last saved answer when it couldn't be. */
+  async function savePurpose(answer: Purpose): Promise<Purpose | null> {
+    const turn = ++purposeTurn.current;
+    setPurpose(answer);
+    const saved = await setPagePurposeAction(profile.id, answer).then((r) => r.ok, () => false);
+    if (saved) savedPurpose.current = answer;
+    // Only the latest answer decides what is shown.
+    if (saved || turn !== purposeTurn.current) return null;
+    setPurpose(savedPurpose.current);
+    return savedPurpose.current;
+  }
   /** Puts the tips chosen in Enhance into the draft, as edits the owner can still change, undo or discard. */
   function applyTips(changes: Changes) {
     for (const [id, change] of Object.entries(changes.links)) {
@@ -737,6 +768,12 @@ export function ProfileEditor({
     if (changes.theme) appearance.replaceWith(changes.theme);
     if (changes.photo) setValue("avatarUrl", changes.photo, { shouldDirty: true, shouldValidate: true });
     if (changes.bio) setValue("bio", changes.bio, { shouldDirty: true, shouldValidate: true });
+    if (changes.move || changes.add) {
+      toBlocks.current = true;
+      setContentTab("links");
+      show("content");
+      blocks.applyNext(changes.move, newItems(changes.add ?? []));
+    }
     setTipsApplied(true);
   }
   const draftBar = (
@@ -883,7 +920,7 @@ export function ProfileEditor({
             aria-haspopup="dialog"
             aria-label="Enhance"
             disabled={controlsOff}
-            onClick={() => setEnhanceOpen(true)}
+            onClick={() => setEnhance("intro")}
             className="group/section relative flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 px-2.5 text-sm font-medium whitespace-nowrap text-cl-ink-2 outline-none hover:text-cl-ink focus-visible:ring-2 focus-visible:ring-cl-accent focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-50 ed-md:px-3 ed-lg:min-h-17 ed-lg:w-18 ed-lg:flex-col ed-lg:gap-1 ed-lg:rounded-cl-lg ed-lg:px-0 ed-lg:text-xs ed-lg:font-normal"
           >
             <span className="grid place-items-center ed-lg:size-11.5">
@@ -977,6 +1014,7 @@ export function ProfileEditor({
                   header={header}
                   branding={showBranding}
                   onBranding={(v) => setValue("showBranding", v, { shouldDirty: true })}
+                  suggested={suggestedBlocks(purpose, next.can)}
                   startAdding={addRequests > 0}
                   tab={contentTab}
                   onTab={setContentTab}
@@ -1135,8 +1173,18 @@ export function ProfileEditor({
       </main>
 
       <EnhanceTakeover
-        open={enhanceOpen}
-        onClose={() => setEnhanceOpen(false)}
+        open={enhance !== null}
+        direct={enhance === "direct"}
+        onClose={() => setEnhance(null)}
+        onClosed={(e) => {
+          if (!toBlocks.current) return;
+          toBlocks.current = false;
+          e.preventDefault();
+          blocks.settleFocus();
+        }}
+        next={next}
+        purpose={purpose}
+        onPurpose={savePurpose}
         input={{ links: tipLinks, hiddenAnimated, clicks: profile.clicks, theme: appearance.theme, photo: avatarUploaded ? avatar : null, bio: live.bio ?? "" }}
         page={page}
         media={{ library: media, selectedInEditor }}

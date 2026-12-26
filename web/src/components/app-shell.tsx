@@ -58,7 +58,7 @@ export async function AppShell({
   ]);
   const unread = totalUnread(byProfile);
   const links = workspaceLinks(can(user.role, "admin.access"), active?.id ?? null, unread);
-  const steps = profile && current !== "admin" ? setupSteps(profile.draft, profile.isPublished) : [];
+  const steps = profile && current !== "admin" ? setupSteps(profile.draft, profile.isPublished, profile.purpose) : [];
   const account = (
     <AccountMenu
       user={{ name: user.name, email: user.email, emailVerified: user.emailVerified, role: user.role, roleLabel: ROLE_LABELS[user.role] }}

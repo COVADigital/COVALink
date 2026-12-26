@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Block } from "@/features/blocks/block";
+import { arrange } from "@/features/profiles/page-types";
 import { presaveScreen, type PreSaveTab } from "@/features/blocks/presave";
 import { BLOCK_DEFINITIONS, MAX_PRODUCT_PHOTOS, MAX_SOCIAL_ITEMS, type EditableBlockType } from "@/features/blocks/definitions";
 import { MAX_BLOCKS } from "@/features/blocks/input";
@@ -281,6 +282,36 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
       const name = BLOCK_DEFINITIONS[type].label.toLowerCase();
       say(`Added a ${type === "collection" ? name : `${name} block`}${at < 0 ? " at the end" : ""}${place(item)}.`);
       openAt(item, FIRST_FIELD[type]);
+    },
+
+    /** Makes the changes chosen under What to add next: one block moved to the top, and new ones to fill in. One Undo takes them all back. */
+    applyNext(move: string | undefined, added: { top: readonly EditableItem[]; end: readonly EditableItem[] }) {
+      const fresh = [...added.top, ...added.end];
+      const from = items.findIndex((i) => i.id === move);
+      const moved = items[from];
+      if ((!moved && fresh.length === 0) || items.length + fresh.length > MAX_BLOCKS) return;
+      const after = items[from + 1]?.id;
+      const text = [moved && `Moved “${itemLabel(moved)}” to the top`, fresh.length && `${moved ? "added" : "Added"} ${fresh.length === 1 ? "a block" : `${fresh.length} blocks`}`].filter(Boolean).join(" and ");
+      setItems((xs) => arrange(xs, { move, ...added }));
+      setUndo({
+        key: newBlockId(),
+        text,
+        restore: (xs) => {
+          const rest = xs.filter((i) => !fresh.some((f) => f.id === i.id));
+          const back = rest.find((i) => i.id === move);
+          if (!back) return rest;
+          const others = rest.filter((i) => i !== back);
+          const at = others.findIndex((i) => i.id === after);
+          return at < 0 ? [...others, back] : [...others.slice(0, at), back, ...others.slice(at)];
+        },
+      });
+      say(`${text}.`);
+      if (fresh[0]) openAt(fresh[0], FIRST_FIELD[fresh[0].type]);
+      else {
+        setOpen(null);
+        setSelected(moved.id);
+        focus(ctrlId(moved.id, "toggle"));
+      }
     },
 
     /** Adds social icons above the other blocks, starting with one platform; the dialog that asked stays open. */

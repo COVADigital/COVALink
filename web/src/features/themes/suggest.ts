@@ -13,8 +13,13 @@ import { socialInkWarning } from "./social";
  * icon colors are kept; every look passes the input schema and contrast policy.
  */
 
-/** What a page's links and blocks say it is for; `general` when that isn't clear. */
-export type PageKind = "music" | "video" | "shop" | "writing" | "work" | "general";
+/** What suits one kind of page (`PAGE_TYPES` in features/profiles/page-types.ts). */
+export interface LookFit {
+  reason: string;
+  fonts: readonly FontId[];
+  radii: readonly string[];
+  variants: readonly string[];
+}
 
 export interface LookInput {
   current: ThemeInput;
@@ -22,7 +27,8 @@ export interface LookInput {
   colors: readonly string[];
   /** Average lightness of the photo, 0 to 1; null without one. */
   brightness: number | null;
-  kind: PageKind;
+  /** Null when it isn't clear what the page is for. */
+  fit: LookFit | null;
   /** Anything that identifies the page; decides the random looks. */
   seed: string;
 }
@@ -43,14 +49,6 @@ const DISTINCT = 0.25;
 const RANDOM_LOOKS = 70;
 /** Random looks give way to designed ones that fit about as well. */
 const RANDOM_HANDICAP = 0.2;
-
-const KINDS: Record<Exclude<PageKind, "general">, { reason: string; fonts: readonly FontId[]; radii: readonly string[]; variants: readonly string[] }> = {
-  music: { reason: "Suits a music page", fonts: ["space-grotesk", "bricolage-grotesque", "fraunces", "playfair-display"], radii: ["lg", "full"], variants: ["fill", "glass"] },
-  video: { reason: "Suits a video page", fonts: ["space-grotesk", "bricolage-grotesque", "nunito", "manrope"], radii: ["lg", "full"], variants: ["fill"] },
-  shop: { reason: "Suits a shop", fonts: ["inter", "dm-sans", "manrope", "nunito"], radii: ["sm", "md"], variants: ["fill"] },
-  writing: { reason: "Suits a writer's page", fonts: ["lora", "dm-serif", "fraunces", "playfair-display"], radii: ["none", "sm"], variants: ["outline"] },
-  work: { reason: "Suits a work page", fonts: ["inter", "manrope", "dm-sans"], radii: ["none", "sm", "md"], variants: ["fill", "outline"] },
-};
 
 /** A repeatable random source for `seed` (FNV-1a into mulberry32). */
 function seeded(seed: string): () => number {
@@ -154,7 +152,7 @@ function candidates({ current, colors, seed }: LookInput): Candidate[] {
 }
 
 /** Each signal from 0 to 1; a signal the page can't give is left out. */
-function termsOf(theme: ThemeInput, { current, colors, brightness, kind }: LookInput): Partial<Record<Term, number>> {
+function termsOf(theme: ThemeInput, { current, colors, brightness, fit: suits }: LookInput): Partial<Record<Term, number>> {
   const { background: bg, button, text } = theme;
   const fit = (c: string) => 1 - Math.min(...colors.map((p) => hueDistance(c, p)));
   const ends = [bg.color, far(bg)];
@@ -162,7 +160,6 @@ function termsOf(theme: ThemeInput, { current, colors, brightness, kind }: LookI
   const contrast = Math.min(...ends.flatMap((end) => [contrastRatio(text.color, end), contrastRatio(text.muted, end), contrastRatio(button.textColor, buttonSurface(theme, end))]));
   // A filled button should look like one; nothing is gained past 3:1. An outline's border is held to that anyway.
   const standout = button.variant === "outline" ? 1 : clamp((buttonStandout(theme) - 1) / 2);
-  const suits = kind === "general" ? null : KINDS[kind];
   return {
     ...(colors.length ? { color: 0.6 * ((fit(bg.color) + fit(far(bg))) / 2) + 0.4 * Math.max(fit(button.color), fit(theme.accent)) } : {}),
     ...(brightness === null ? {} : { brightness: 1 - Math.abs(pageLightness(theme) - brightness) }),
@@ -175,7 +172,7 @@ function termsOf(theme: ThemeInput, { current, colors, brightness, kind }: LookI
 }
 
 /** What a term says about a look, or null when it wouldn't be true of it. */
-function reasonFor(term: Term, { theme, fromPhoto }: Candidate, { brightness, kind }: LookInput): string | null {
+function reasonFor(term: Term, { theme, fromPhoto }: Candidate, { brightness, fit }: LookInput): string | null {
   switch (term) {
     case "color":
       return fromPhoto ? "Goes with your photo" : null;
@@ -185,7 +182,7 @@ function reasonFor(term: Term, { theme, fromPhoto }: Candidate, { brightness, ki
       return brightness! > 0.55 && page > 0.55 ? "Light, like your photo" : null;
     }
     case "kind":
-      return kind === "general" ? null : KINDS[kind].reason;
+      return fit?.reason ?? null;
     case "readable":
       return "Easy to read";
     default:
