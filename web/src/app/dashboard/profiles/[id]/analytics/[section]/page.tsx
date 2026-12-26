@@ -116,7 +116,7 @@ function Sources({ data }: { data: SourceTraffic }) {
 }
 
 function Links({ data }: { data: ProfileAnalytics }) {
-  if (data.topLinks.length === 0) return <p className={empty} data-testid="links-empty">No clicks in this period. Clicks on your links, images and social icons are listed here.</p>;
+  if (data.topLinks.length === 0) return <p className={empty} data-testid="links-empty">No clicks in this period. Clicks on your links, images and social icons, and plays of your songs and videos, are listed here.</p>;
   return <LinkRanking links={data.topLinks} />;
 }
 

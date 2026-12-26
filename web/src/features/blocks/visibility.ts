@@ -1,9 +1,12 @@
 import type { Block } from "./block";
 import { isRenderableBlockType } from "./definitions";
-import { RULE_PLATFORMS, ruleValues, type LinkRule } from "./link-options";
+import { RULE_PLATFORMS, ruleValues, type LinkLock, type LinkRule } from "./link-options";
 
 type Options = { showAt?: string; hideAt?: string; collection?: string; rules?: readonly LinkRule[] };
 const optionsOf = (block: Block): Options => block.config;
+
+/** The kind of lock on a block, if it has one. */
+export const lockOf = (block: Block) => (block.config as { lock?: LinkLock }).lock;
 
 /** The collection a block names, when it is still there. */
 function parentOf(block: Block, blocks: readonly Block[]) {

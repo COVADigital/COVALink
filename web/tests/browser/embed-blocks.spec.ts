@@ -138,7 +138,7 @@ test("adds video and music blocks with focus and inline errors; the preview cont
   await expect(field(page, "-url")).toHaveValue(`https://www.youtube.com/watch?v=${YT_ID}`);
   await page.reload();
   await page.locator("[data-hydrated]").waitFor();
-  await expect(cards(page).getByTestId("block-label")).toHaveText(["My video", "Untitled music player", "Untitled music player"]);
+  await expect(cards(page).getByTestId("block-label")).toHaveText(["My video", "Spotify player", "SoundCloud player"]);
 
   // The dashboard keeps frame-src 'none': a soft navigation can't change that.
   await page.getByRole("button", { name: "Publish", exact: true }).click();

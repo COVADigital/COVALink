@@ -86,7 +86,7 @@ Short links use this domain too, as `/s/<ending>`. For shorter ones, add a secon
 - port 3000 can't be reached except through that proxy: no published port, no firewall exception, and no other untrusted container on a shared network (Coolify's "Connect to Predefined Network" option puts the stack on a network that Coolify's other resources use);
 - you've run the check below.
 
-**Locked links work either way.** Wrong codes and passwords are limited per visitor only while it's `true`; the limit per link (150 in 15 minutes) always applies. Reaching that limit closes the lock for everyone until the 15 minutes end.
+**Locks work either way.** Wrong codes and passwords are limited per visitor only while it's `true`; the limit per locked block (150 in 15 minutes) always applies. Reaching that limit closes the lock for everyone until the 15 minutes end.
 
 Behind any other proxy, with direct access, or if you aren't sure, keep `false`. With `true` in those cases, clients could spoof their address and evade per-client rate limits.
 

@@ -37,6 +37,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // Otherwise `next dev` writes instruction files for AI agents into the app folder.
+  agentRules: false,
   async redirects() {
     return [
       // Subscriber links emailed before the pages moved under /auth. Browsers keep the #token fragment across a redirect.

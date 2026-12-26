@@ -165,7 +165,8 @@ describe("what the shop counts", () => {
     const click = await get(`/go/${profiles.shopon}/${ID(1)}`);
     expect(click.res.status).toBe(302);
     expect(click.res.headers.get("location")).toBe("https://www.store1.example.com/mug");
-    expect(await count("shopon", "click")).toBe(before + 1);
+    // A slow write doesn't hold the redirect back, so the click can land after it.
+    await expect.poll(() => count("shopon", "click")).toBe(before + 1);
   });
 
   it("answers 404 for a product of a shop that is off", async () => {
@@ -182,7 +183,7 @@ describe("what the shop counts", () => {
     const click = await get(`/go/${profiles.shophome}/${ID(11)}`);
     expect(click.res.status).toBe(302);
     expect(click.res.headers.get("location")).toBe("https://www.store11.example.com/mug");
-    expect(await count("shophome", "click")).toBe(before + 1);
+    await expect.poll(() => count("shophome", "click")).toBe(before + 1);
     expect((await get(`/go/${profiles.shophome}/${ID(12)}`)).res.status).toBe(404);
   });
 
@@ -200,6 +201,6 @@ describe("what the shop counts", () => {
     await beacon({ p: profiles.shopon, k: "press", b: ID(2), t: "share" });
     await beacon({ p: profiles.shopon, k: "press", b: ID(3), t: "share" });
     await beacon({ p: profiles.shopon, k: "press", t: "message" });
-    expect(await count("shopon", "click")).toBe(before + 2);
+    await expect.poll(() => count("shopon", "click")).toBe(before + 2);
   });
 });

@@ -8,7 +8,7 @@ import { EditorDialog, IconCircle } from "@/components/editor/content/ui";
 const TERMS = [
   ["Views", "How often your published page was opened in a browser with JavaScript. Reopening it within 30 minutes counts once, when visitors can be told apart."],
   ["Unique views", "An estimate of how many people opened your page: the different visitors of each day, added up. Someone who comes back on another day counts again."],
-  ["Clicks", "Clicks on your links, images and social icons. Every click counts, also from the same person."],
+  ["Clicks", "Clicks on your links, images and social icons, and presses of your other blocks, like plays of songs and videos. Every one counts, also from the same person."],
   ["Unique clicks", "The same estimate for clicks: how many different visitors clicked something each day, added up."],
   ["Click rate", "Clicks for every 100 views. It can be over 100% when visitors click more than one link."],
   ["New contacts", "People who signed up on your page or from your business card and confirmed their email address."],

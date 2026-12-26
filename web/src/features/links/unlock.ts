@@ -8,6 +8,7 @@ import { limitKey } from "@/features/audience/subscribe";
 import type { BlockConfig } from "@/features/blocks/definitions";
 import { serviceKey } from "@/features/blocks/presave";
 import { itemClickPath } from "@/features/analytics/paths";
+import { unlockedContent } from "./content";
 import { issuePass, PASS_SECONDS } from "./pass";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
@@ -15,8 +16,9 @@ import { ipv6Site, trustedClientAddress } from "@/lib/security/client-address";
 import { isSameOrigin } from "@/lib/security/origin";
 
 /**
- * `POST /api/unlock`: a visitor's answer to a locked link or pre-save. A pre-save answers with its service
- * buttons' `/go` paths and a short-lived pass for them, never the addresses. A link's address is
+ * `POST /api/unlock`: a visitor's answer to a locked block. A pre-save answers with its service
+ * buttons' `/go` paths and a short-lived pass for them, never the addresses; a video, song, picture, text card or
+ * contact card with the fields it is drawn from (`unlockedContent`). A link's address is
  * returned only for the right answer, and it always comes from the current
  * published document, like `/go`, which answers 404 for a locked link.
  * Same-origin JSON with a small body. Wrong codes and passwords are limited
@@ -70,30 +72,64 @@ export async function handleUnlock(request: Request, deps: Partial<ClickDeps & {
   const found = await publishedBlock(p, b);
   if (!found) return json(404);
   const { live, block } = found;
-  if (block.type === "presave" && block.config.lock) {
-    const result = await check(block.config, answer, `${live.id}:${block.id}`, request, deps.trustProxy);
-    if (result !== "open") return json(result === "busy" ? 429 : 403);
-    // No click yet: each service button is its own counted click, through `/go` with this pass.
-    const pass = issuePass(live.id, block);
-    const services = block.config.services.filter((s) => !s.hidden).map((s) => ({ key: serviceKey(s), href: `${itemClickPath(live.id, block.id, serviceKey(s))}?k=${pass}` }));
-    return json(200, { services, expiresIn: PASS_SECONDS, thankYou: block.config.thankYou });
+  const attempt = (config: LockConfig) => check(config, answer, `${live.id}:${block.id}`, request, deps.trustProxy);
+  const refused = (result: "wrong" | "busy") => json(result === "busy" ? 429 : 403);
+  switch (block.type) {
+    case "presave": {
+      if (!block.config.lock) return json(404);
+      const result = await attempt(block.config);
+      if (result !== "open") return refused(result);
+      // No click yet: each service button is its own counted click, through `/go` with this pass.
+      const pass = issuePass(live.id, block);
+      const services = block.config.services.filter((s) => !s.hidden).map((s) => ({ key: serviceKey(s), href: `${itemClickPath(live.id, block.id, serviceKey(s))}?k=${pass}` }));
+      return json(200, { services, expiresIn: PASS_SECONDS, thankYou: block.config.thankYou });
+    }
+    case "link": {
+      const url = block.config.lock ? linkDestination(block.config, r) : null;
+      if (!url) return json(404);
+      const result = await attempt(block.config);
+      if (result !== "open") return refused(result);
+      await recordClick(request, live, block.id, deps);
+      return json(200, { url: url.toString() });
+    }
+    case "video":
+    case "music":
+    case "image":
+    case "text":
+    case "contact": {
+      if (!block.config.lock) return json(404);
+      const result = await attempt(block.config);
+      if (result !== "open") return refused(result);
+      // Unlocking is the visit to a text card and to a picture without a link. A player, a contact card and a linked
+      // picture count their own press.
+      if (block.type === "text" || (block.type === "image" && !(block.config.href && !block.config.decorative))) await recordClick(request, live, block.id, deps);
+      return json(200, { ...unlockedContent(block, live.id, issuePass(live.id, block)), expiresIn: PASS_SECONDS });
+    }
+    default:
+      return json(404);
   }
-  if (block.type !== "link" || !block.config.lock) return json(404);
-  const url = linkDestination(block.config, r);
-  if (!url) return json(404);
-
-  const result = await check(block.config, answer, `${live.id}:${block.id}`, request, deps.trustProxy);
-  if (result !== "open") return json(result === "busy" ? 429 : 403);
-  await recordClick(request, live, block.id, deps);
-  return json(200, { url: url.toString() });
 }
 
-async function check(config: Pick<BlockConfig<"link">, "lock" | "lockSecret" | "lockAge">, answer: string, linkId: string, request: Request, trustProxy?: boolean) {
-  if (config.lock === "sensitive") return "open";
-  if (config.lock === "birthdate") {
-    const age = ageOn(answer, new Date());
-    return age !== null && config.lockAge && age >= Number(config.lockAge) ? "open" : "wrong";
+type LockConfig = Pick<BlockConfig<"link">, "lock" | "lockSecret" | "lockAge">;
+
+async function check(config: LockConfig, answer: string, linkId: string, request: Request, trustProxy?: boolean) {
+  switch (config.lock) {
+    case "sensitive":
+      return "open";
+    case "birthdate": {
+      const age = ageOn(answer, new Date());
+      return age !== null && config.lockAge && age >= Number(config.lockAge) ? "open" : "wrong";
+    }
+    case "code":
+    case "password":
+      return checkSecret(config.lockSecret, answer, linkId, request, trustProxy);
+    default:
+      return "wrong";
   }
+}
+
+/** A code or password, with the limits on wrong guesses. */
+async function checkSecret(lockSecret: string | undefined, answer: string, linkId: string, request: Request, trustProxy?: boolean) {
   const { windowSeconds: w, perClient, perSite, perLink } = UNLOCK_LIMITS;
   const address = trustedClientAddress(request.headers, trustProxy ?? env().TRUST_PROXY);
   const site = address && ipv6Site(address);
@@ -123,7 +159,7 @@ async function check(config: Pick<BlockConfig<"link">, "lock" | "lockSecret" | "
       logger.error({ err: err instanceof Error ? err.name : "unknown" }, "Purging unlock limit rows failed"),
     );
   }
-  const secret = config.lockSecret?.trim();
+  const secret = lockSecret?.trim();
   if (!secret || !timingSafeEqual(digest(secret), digest(answer.trim()))) return "wrong";
   await giveBack();
   return "open";
