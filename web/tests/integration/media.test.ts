@@ -22,7 +22,7 @@ vi.mock("next/cache", async (importOriginal) => ({
 }));
 
 import { ProfileView } from "@/components/profile/profile-view";
-import { MAX_INPUT_BYTES, type MediaKind } from "@/features/media/constants";
+import { MAX_INPUT_BYTES, type MediaKind, type UploadKind } from "@/features/media/constants";
 import { ConcurrencyGate } from "@/features/media/gate";
 import { mediaUrl } from "@/features/media/layout.mjs";
 import { processImage, type ProcessedImage } from "@/features/media/pipeline";
@@ -252,7 +252,7 @@ describe("POST /api/media: order of checks", () => {
     const gate = new ConcurrencyGate({ maxActive: 1, maxQueued: 0, queueTimeoutMs: 1000 });
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
-    const process = vi.fn(async (p: string, k: MediaKind) => {
+    const process = vi.fn(async (p: string, k: UploadKind) => {
       await held;
       return processImage(p, k);
     });

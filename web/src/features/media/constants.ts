@@ -28,6 +28,20 @@ export const MAX_ANIMATION_MS = 5_000;
 export const MAX_ANIMATION_BYTES = 5 * 1024 * 1024;
 /** Output box per kind; images are fitted inside without enlargement. */
 export const OUTPUT_BOX: Record<MediaKind, number> = { avatar: 512, background: 2048 };
+/**
+ * What an upload is for. A profile photo is stored with the larger images (either
+ * kind may be one), at a size that stays sharp when a header draws it across the page.
+ */
+export type UploadKind = MediaKind | "photo";
+export const isUploadKind = (v: unknown): v is UploadKind => v === "photo" || isMediaKind(v);
+export const storedKind = (kind: UploadKind): MediaKind => (kind === "photo" ? "background" : kind);
+/** Shorter side, in pixels, from which a photo looks sharp across the top of a page. */
+export const SHARP_PHOTO = 1080;
+/** Side of the square a `width` × `height` upload is fitted into; a photo keeps `SHARP_PHOTO` on its shorter side. */
+export function outputBox(kind: UploadKind, width: number, height: number): number {
+  if (kind !== "photo") return OUTPUT_BOX[kind];
+  return Math.min(OUTPUT_BOX.background, Math.ceil((SHARP_PHOTO * Math.max(width, height)) / Math.min(width, height)));
+}
 export const OUTPUT_QUALITY = 82;
 export const OUTPUT_MIME = "image/webp";
 /** Largest stored file the server will read back (the DB constraint allows the same). */

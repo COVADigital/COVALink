@@ -57,7 +57,7 @@ The button with a screen icon beside the preview (next to **View as** on a small
 | Shape | Your image cut to one of five shapes |
 
 - Hero, Cutout and Shape are made from your profile image, so they ask for one first. Until there is one, and until a Banner has its image, visitors see the Classic layout.
-- These three draw the image large. An image you upload while one of them is chosen is kept at a larger size than usual. If yours is too small, the panel says so.
+- These three draw the image large. An uploaded profile image is kept at up to 1080 pixels on its shorter side, enough for them. An animation that would be over 5 MB at that size is kept smaller. If yours is too small, the panel says so. An image added in an earlier version may have been shrunk; if your original is larger, upload it again.
 - **Match the page to this photo** suggests a background in a color from your photo, with text and buttons that stay readable. Nothing changes until you accept, and **Undo** takes it back.
 - **Title style** shows the title as text, or an uploaded logo in its place. Screen readers and search engines still get the title.
 - **Subscribe button** puts a Subscribe button at the top right of your page, beside the share button. It's off until you turn it on. It opens the same sign-up as a [Subscribe block](#audience) and needs the same things, which the panel lists if one is missing.
@@ -65,19 +65,27 @@ The button with a screen icon beside the preview (next to **View as** on a small
 
 ### Enhance
 
-**Enhance**, below **Design** in the editor's rail (at the end of the section tabs on a phone), looks at your page and suggests improvements, each with a switch. The preview beside the tips shows the switched-on tips together, and changes as you switch them. The tips are worked out from your own page by fixed rules: nothing is sent to another service, and no AI is used.
+**Enhance**, below **Design** in the editor's rail (at the end of the section tabs on a phone), looks at your page and suggests improvements and four looks to choose from. Each tip has a switch, or a button to choose a picture. The preview beside them shows your choices together, and changes as you switch them. The tips are worked out from your own page by fixed rules: nothing is sent to another service, and no AI is used.
 
 | Tip | Shown when | What it does |
 |---|---|---|
-| Use a Hero profile image | You have an uploaded photo and the Classic layout | Switches the header to Hero |
+| Use a better photo | Your uploaded photo is blurry, very dark, or under 1080 × 1080 pixels with the Hero or Classic layout | Lets you choose or upload another one; the tip says what is wrong and how large yours is |
+| Use a Hero profile image | You have an uploaded photo and the Classic layout | Switches the header to Hero. It starts switched off while your photo is too small to look sharp there |
 | Match your colors to your photo | You have an uploaded photo | Offers up to three colors from it as the background, with text and buttons recolored to stay readable |
+| Make everything easy to read | Text, a button or the accent color doesn't stand out enough from what is behind it | Recolors text and buttons to suit your background |
+| Use a clearer text font | Your text uses a font made for headlines | Changes the text font to Lora and leaves the title font alone |
+| Use larger text | Your text size is small | Sets it to medium |
+| Add a picture to your top link | No link has a picture | Lets you choose or upload one |
+| Use a better link picture | A link's picture is blurry, or under 600 pixels wide in a featured card | Lets you choose or upload another one |
 | Animate your top link | Nothing on the page is animated | Gives the first link a short pulse |
 | Feature your most-clicked link | A link has a thumbnail and none is featured | Shows the most-clicked of those links as a large picture card |
 | Give links clear titles | A link's title is just its web address | Names it after the site, such as "Instagram"; **Review changes** lets you keep or skip each one |
 | Add a bio | Your bio is empty | Lets you write one in the tip |
 | Add link icons | A link has no thumbnail or icon | Picks an icon by the kind of site, such as a music note for Spotify |
 
-**Apply tips** puts the switched-on tips into your draft, where you can still change or undo them. Save the draft to keep them, and publish to put them on your page. Closing Enhance without applying changes nothing.
+**Looks for you** offers four ready-made looks for your page, with **Show more** for others and **Keep my look** chosen to begin with. A look changes the background, colors, buttons and fonts, and keeps your layout, header, profile image and text size. They are ranked by a fixed score from the colors and brightness of your uploaded photo, what your links and blocks suggest the page is for (music, video, a shop, writing or work), and how easy each is to read. The line under a look says why it was picked. A look brings its own background, so it replaces the tips for colors and the text font while it is chosen. Choosing another photo works the looks out again. Your pictures are read in your own browser for this.
+
+**Apply tips** (or **Apply look**, when there are no tips) puts the look you chose and the switched-on tips into your draft, where you can still change or undo them. Save the draft to keep them, and publish to put them on your page. Closing Enhance without applying changes nothing.
 
 ### Blocks
 

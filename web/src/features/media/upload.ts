@@ -3,7 +3,7 @@ import { resolveSessionUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { isMediaKind, MAX_INPUT_BYTES } from "./constants";
+import { isUploadKind, MAX_INPUT_BYTES, storedKind } from "./constants";
 import { ConcurrencyGate, DeadlineError, GateSaturatedError, withDeadline } from "./gate";
 import { IntakeError, readBodyToFile } from "./intake";
 import { ImageRejectedError, processImage, type ImageRejection } from "./pipeline";
@@ -12,7 +12,7 @@ import { consumeUploadAttempt, mediaUsage, QUOTA_MESSAGE, storeAsset } from "./s
 import { mediaStorage, type MediaStorage } from "./storage";
 
 /**
- * `POST /api/media?kind=avatar|background`. The body is one raw file.
+ * `POST /api/media?kind=avatar|background|photo`. The body is one raw file.
  * Cheap checks run first and in this order, before a single body byte is
  * read: origin, session, kind, then the durable per-user upload attempt is
  * consumed (so rejected uploads count), then the declared length and the
@@ -68,7 +68,7 @@ export async function handleMediaUpload(request: Request, overrides: Partial<Upl
   const user = await resolveSessionUser(request.headers);
   if (!user) return fail(401, "UNAUTHENTICATED", "Your session has expired. Please sign in again.");
   const kind = new URL(request.url).searchParams.get("kind");
-  if (!isMediaKind(kind)) return fail(400, "BAD_REQUEST", "Choose whether this is an avatar or a background image.");
+  if (!isUploadKind(kind)) return fail(400, "BAD_REQUEST", "Choose whether this is an avatar or a background image.");
 
   const attempt = await consumeUploadAttempt(user.id);
   if (!attempt.ok) {
@@ -100,7 +100,7 @@ export async function handleMediaUpload(request: Request, overrides: Partial<Upl
       deps.gate.run(() => deps.process(inputPath, kind)),
       deps.processDeadlineMs,
     );
-    const stored = await storeAsset(user.id, kind, image, originalName, deps.storage);
+    const stored = await storeAsset(user.id, storedKind(kind), image, originalName, deps.storage);
     return reply(201, stored);
   } catch (err) {
     if (err instanceof IntakeError) {
