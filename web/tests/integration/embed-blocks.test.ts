@@ -215,7 +215,7 @@ describe("legacy v1 blocks", () => {
 
     const owned = await svc.getOwnedProfile(alice, profileId);
     expect(owned.protectedBlocks).toBe(0);
-    expect(owned.draft.blocks[0]).toMatchObject({ version: 4, config: { url: YT } });
+    expect(owned.draft.blocks[0]).toMatchObject({ version: 5, config: { url: YT } });
     await save(alice, profileId, 1); // A header save keeps it exactly.
     expect((await row(profileId)).draft.blocks[0]).toEqual(v1(1, "video", { url: "https://youtu.be/dQw4w9WgXcQ" }));
     await save(alice, profileId, 2, toBlockInput(toEditorItems(owned.draft.blocks)));

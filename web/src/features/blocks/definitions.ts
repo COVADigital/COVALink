@@ -9,6 +9,8 @@ import {
   LINK_OPTION_KEYS,
   linkOptionFields,
   linkOptionRules,
+  lockFields,
+  lockRules,
   popupPriorityField,
   presaveOptionFields,
   rulesField,
@@ -90,6 +92,15 @@ const withOptions =
   (version: number, otherwise: (config: Record<string, unknown>) => number = () => version - 1) =>
   (config: Record<string, unknown>) =>
     ["showAt", "hideAt", "rules", "animation", "priority"].some((k) => config[k] !== undefined) ? version : otherwise(config);
+
+/**
+ * The version to store for a type that can be locked: the new `version` only while it is, so an earlier release,
+ * which would drop the lock or refuse the block anyway, leaves a locked one out.
+ */
+const locking =
+  (version: number, otherwise: (config: Record<string, unknown>) => number) =>
+  (config: Record<string, unknown>) =>
+    config.lock !== undefined ? version : otherwise(config);
 
 const CONTROL_MESSAGE = "Remove line breaks, tabs and other control characters";
 
@@ -249,8 +260,9 @@ const headingBlock = define({
 
 const textBlock = define({
   type: "text",
-  version: 2,
-  storedVersion: withOptions(2),
+  // v3 adds a lock, on a card only.
+  version: 3,
+  storedVersion: locking(3, withOptions(2)),
   label: "Text",
   description: "A paragraph with **bold**, *italic* and [links](https://…).",
   category: "content",
@@ -264,8 +276,12 @@ const textBlock = define({
     ...shownWhen("title"),
     ...animated,
     ...openable,
+    ...lockFields,
   }).superRefine((c, ctx) => {
     openWindow("text")(c, ctx);
+    lockRules(c, ctx, "text");
+    // A plain text is all on the page, so turning the card off can never publish a locked one.
+    if (!c.card && c.lock) ctx.addIssue({ code: "custom", path: ["lock"], message: "Show the text as a card to lock it" });
     // Only a card has a title to change.
     if (!c.card && c.rules?.some((r) => r.then === "change")) ctx.addIssue({ code: "custom", path: ["rules"], message: "Show the text as a card to change its title with a rule" });
   }),
@@ -313,14 +329,16 @@ const imageFields = {
   aspect: z.enum(IMAGE_ASPECTS),
   ...shownWhen("hide"),
   ...animated,
+  ...lockFields,
 };
 
 /**
  * Alt text is required unless the image is decorative; a decorative image has
  * exactly empty alt text and no link, so a link always has a name.
  */
-function imageRules(c: { alt: string; decorative: boolean; href?: string; showAt?: string; hideAt?: string }, ctx: z.RefinementCtx) {
+function imageRules(c: { alt: string; decorative: boolean; href?: string; showAt?: string; hideAt?: string; lock?: "code" | "password" | "birthdate" | "sensitive"; lockSecret?: string; lockAge?: "13" | "16" | "18" | "21" }, ctx: z.RefinementCtx) {
   openWindow("image")(c, ctx);
+  lockRules(c, ctx, "picture");
   if (c.decorative) {
     if (c.alt !== "") ctx.addIssue({ code: "custom", path: ["alt"], message: "Leave the description empty for a decorative image" });
     if (c.href) ctx.addIssue({ code: "custom", path: ["href"], message: "A decorative image can't be a link. Add a description instead." });
@@ -345,8 +363,9 @@ export const imageInputSchema = z.object({ src: imageSrc, ...imageFields }).stri
  */
 const imageBlock = define({
   type: "image",
-  version: 3,
-  storedVersion: withOptions(3),
+  // v4 adds a lock.
+  version: 4,
+  storedVersion: locking(4, withOptions(3)),
   minReadableVersion: 2,
   label: "Image",
   description: "One of your uploaded images, with an optional caption and link.",
@@ -472,16 +491,20 @@ const showTitle = z.boolean().transform((v) => (v ? undefined : false)).optional
  */
 const videoBlock = define({
   type: "video",
-  version: 4,
+  // v5 adds a lock.
+  version: 5,
   label: "Video",
   description: "A video from YouTube, Vimeo, Streamable, Loom, Twitch, Kick or Rumble that loads when a visitor asks for it, or a Dailymotion link card.",
   category: "media",
   schema: z
-    .object({ url: embedUrl("video"), title: optionalPlainText(100), ...embedCoverFields, showTitle, ...shownWhen("title"), ...animated })
+    .object({ url: embedUrl("video"), title: optionalPlainText(100), ...embedCoverFields, showTitle, ...shownWhen("title"), ...animated, ...lockFields })
     .strict()
-    .superRefine(openWindow("video")),
+    .superRefine((c, ctx) => {
+      openWindow("video")(c, ctx);
+      lockRules(c, ctx, "video");
+    }),
   defaults: () => ({ url: "", title: "", cover: "" }),
-  storedVersion: withOptions(4, (config) => (config.showTitle === false ? 3 : 2)),
+  storedVersion: locking(5, withOptions(4, (config) => (config.showTitle === false ? 3 : 2))),
   migrate: sameConfig,
 });
 
@@ -493,7 +516,8 @@ const videoBlock = define({
  */
 const musicBlock = define({
   type: "music",
-  version: 4,
+  // v5 adds a lock.
+  version: 5,
   label: "Music",
   description: "A player from Spotify, SoundCloud, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp or TIDAL that loads when a visitor asks for it.",
   category: "media",
@@ -511,11 +535,15 @@ const musicBlock = define({
       showTitle,
       ...shownWhen("title"),
       ...animated,
+      ...lockFields,
     })
     .strict()
-    .superRefine(openWindow("song")),
+    .superRefine((c, ctx) => {
+      openWindow("song")(c, ctx);
+      lockRules(c, ctx, "song");
+    }),
   defaults: () => ({ url: "", title: "", cover: "", line: "", isNew: false, layout: "" as const, collection: "" }),
-  storedVersion: withOptions(4, (config) => (config.line || config.isNew || config.layout || config.collection || config.showTitle === false ? 3 : 2)),
+  storedVersion: locking(5, withOptions(4, (config) => (config.line || config.isNew || config.layout || config.collection || config.showTitle === false ? 3 : 2))),
   migrate: sameConfig,
 });
 
@@ -565,8 +593,9 @@ const phoneBlock = define({
 /** v2: strict; the phone rule of `phone` blocks; only the note may contain line breaks. v3 adds a schedule, rules, an animation and a priority. */
 const contactBlock = define({
   type: "contact",
-  version: 3,
-  storedVersion: withOptions(3),
+  // v4 adds a lock.
+  version: 4,
+  storedVersion: locking(4, withOptions(3)),
   label: "Contact card",
   description: "Lets visitors download your contact details (vCard).",
   category: "contact",
@@ -590,9 +619,13 @@ const contactBlock = define({
       ...shownWhen("title"),
       ...animated,
       ...openable,
+      ...lockFields,
     })
     .strict()
-    .superRefine(openWindow("contact card"))
+    .superRefine((c, ctx) => {
+      openWindow("contact card")(c, ctx);
+      lockRules(c, ctx, "contact card");
+    })
     .refine((c) => c.firstName || c.lastName || c.organization, {
       message: "Add a name or organization",
       path: ["firstName"],

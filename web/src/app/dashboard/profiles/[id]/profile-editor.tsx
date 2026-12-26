@@ -94,6 +94,8 @@ export interface EditorProfile {
   clickDays: number;
   /** Whether the server is told visitors' countries, so link rules can use them. */
   countryKnown: boolean;
+  /** Whether the business card has its Save contact switch on. */
+  cardSaves: boolean;
   /** The stored site facts the preview's footer row shares with the live page. */
   footerSite: PreviewSite;
 }
@@ -253,6 +255,8 @@ export function ProfileEditor({
   // Why the content failed validation. Unlike the outcome, other operations (Unpublish) don't clear it:
   // only changed, reset or successfully saved content does, so Save and Publish stay blocked until then.
   const [invalidText, setInvalidText] = useState<string | null>(null);
+  // Video and music covers the last save didn't get to; saving again fetches them, so Save stays on.
+  const [coversPending, setCoversPending] = useState(0);
   const [op, setOp] = useState<EditorOp | null>(null);
   const [busy, startTransition] = useTransition();
   // An unfinished draft, as it was saved: it opens in place of the last valid draft, with its problems shown.
@@ -420,15 +424,15 @@ export function ProfileEditor({
   // A "needs attention" outcome describes the content it checked; once that content changes, the top
   // bar goes back to describing the draft (inline field errors keep their own detail).
   const contentKey = JSON.stringify(live);
-  const basis = useRef({ contentKey, items: blocks.items, theme: appearance.theme });
+  const basis = useRef({ contentKey, items: blocks.items, theme: appearance.theme, halves: blocks.halfDates });
   useEffect(() => {
-    const changed = basis.current.contentKey !== contentKey || basis.current.items !== blocks.items || basis.current.theme !== appearance.theme;
-    basis.current = { contentKey, items: blocks.items, theme: appearance.theme };
+    const changed = basis.current.contentKey !== contentKey || basis.current.items !== blocks.items || basis.current.theme !== appearance.theme || basis.current.halves !== blocks.halfDates;
+    basis.current = { contentKey, items: blocks.items, theme: appearance.theme, halves: blocks.halfDates };
     if (changed && (invalidText !== null || (outcome?.kind === "error" && outcome.reason === "invalid"))) {
       setInvalidText(null);
       setOutcome((o) => (o?.kind === "error" && o.reason === "invalid" ? null : o));
     }
-  }, [contentKey, blocks.items, appearance.theme, outcome, invalidText]);
+  }, [contentKey, blocks.items, blocks.halfDates, appearance.theme, outcome, invalidText]);
 
   // Linked selection: mark the selected block in the preview and keep it in view there.
   // The shared renderer is untouched; its `.pp-block[data-block-id]` wrapper is the hook.
@@ -549,6 +553,19 @@ export function ProfileEditor({
     setInvalidText(text);
   }
 
+  /** A half-filled schedule date would be dropped without a word, so neither save nor publish goes ahead with one. */
+  function halfDated(kind: EditorOp): boolean {
+    if (!blocks.revealHalfDates()) return false;
+    show("content");
+    markInvalid(kind, BLOCKS_INVALID);
+    return true;
+  }
+
+  /** What a save or publish says about covers still missing. */
+  const coversText = (n: number, full = 0) =>
+    (n ? ` ${n} ${n === 1 ? "cover is" : "covers are"} still to come. Save again to fetch ${n === 1 ? "it" : "them"}, up to 20 an hour.` : "") +
+    (full ? ` Image storage is full, so ${full} ${full === 1 ? "cover was" : "covers were"} not added.` : "");
+
   /** Client-side block and appearance checks before any request; the server re-validates everything. */
   function ready(kind: EditorOp): boolean {
     if (blocks.revealProblems()) {
@@ -584,6 +601,7 @@ export function ProfileEditor({
       revealAppearanceField(unfinished);
       return setOutcome({ kind: "error", op: "save", reason: "invalid", text: APPEARANCE_INVALID });
     }
+    if (halfDated("save")) return;
     const sent = blocks.items;
     act("save", async () => {
       const patch = toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput(), ...settingsPatch });
@@ -608,10 +626,12 @@ export function ProfileEditor({
       setInvalidText(null);
       media.refresh();
       setState((st) => ({ ...st, revision: result.data.revision, hasUnpublishedChanges: true }));
+      const pending = result.data.coversPending ?? 0;
+      setCoversPending(pending);
       setOutcome({
         kind: "success",
         op: "save",
-        text: issues || !state.isPublished ? "Draft saved." : "Draft saved. Publish to update your public page.",
+        text: (issues || !state.isPublished ? "Draft saved." : "Draft saved. Publish to update your public page.") + coversText(pending, result.data.coversFull),
       });
     });
   };
@@ -622,7 +642,7 @@ export function ProfileEditor({
   );
 
   const publishWith = (values?: Values) => {
-    if (values && !ready("publish")) return;
+    if (halfDated("publish") || (values && !ready("publish"))) return;
     const sent = blocks.items;
     const patch = values ? toPatch(values, { blocks: blocks.toInput(), theme: appearance.toInput(), ...settingsPatch }) : undefined;
     act("publish", async () => {
@@ -633,7 +653,10 @@ export function ProfileEditor({
       media.refresh();
       setNeedsAttention(false);
       setState({ revision: result.data.revision, isPublished: true, everPublished: true, hasUnpublishedChanges: false });
-      setOutcome({ kind: "success", op: "publish", text: "Published. Your public page is up to date." });
+      // A publish that sent nothing looked nothing up.
+      const pending = patch ? (result.data.coversPending ?? 0) : coversPending;
+      setCoversPending(pending);
+      setOutcome({ kind: "success", op: "publish", text: "Published. Your public page is up to date." + coversText(pending, result.data.coversFull) });
     });
   };
 
@@ -652,6 +675,7 @@ export function ProfileEditor({
       const result = await revertDraftAction(profile.id, { expectedRevision: state.revision });
       if (!result.ok) return fail("discard", result);
       reset(toValues(headerOf(result.data.draft)));
+      setCoversPending(0);
       loadSaved(result.data.draft.blocks, result.data.draft.theme, result.data.appearance);
       setInvalidText(null);
       setNeedsAttention(false);
@@ -689,6 +713,7 @@ export function ProfileEditor({
     hasUnpublishedChanges: state.hasUnpublishedChanges,
     locked,
     themeUnreadable,
+    coversPending,
   });
   const canDiscard = state.everPublished && (state.hasUnpublishedChanges || dirty);
   const controlsOff = busy || locked;

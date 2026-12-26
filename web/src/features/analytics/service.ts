@@ -4,8 +4,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { audienceContacts, profiles } from "@/db/schema";
 import type { BlockType } from "@/features/blocks/definitions";
-import { blockTitle } from "@/features/blocks/title";
-import { isPublicNow } from "@/features/blocks/visibility";
+import { blockTitle, faceName, isLockedKind } from "@/features/blocks/title";
+import { isPublicNow, lockOf } from "@/features/blocks/visibility";
 import { readDocument } from "@/features/profiles/document";
 import { getSetting } from "@/features/settings/service";
 import { productReachable } from "@/features/shop/products";
@@ -30,6 +30,8 @@ export interface LinkStat {
   blockId: string;
   /** The block's name in the current published snapshot (`blockTitle`); null when the block no longer exists. */
   title: string | null;
+  /** What a locked block is called in public, when that isn't `title`. */
+  face?: string;
   type: BlockType | null;
   hidden: boolean;
   /** Where the block leads and its picture, when it is a link or a linked image. */
@@ -118,6 +120,8 @@ export async function getProfileAnalytics(
       blockId: r.block_id,
       // Social clicks are aggregated per block, so the block is the row.
       title: block ? blockTitle(block, Date.now()) : null,
+      // A locked block's name may hold content (an image's description, a player's default title): public numbers use this.
+      face: block && lockOf(block) && isLockedKind(block.type) ? faceName(block as Parameters<typeof faceName>[0]) : undefined,
       type: block?.type ?? null,
       hidden: Boolean(doc && block && !(block.type === "product" ? productReachable(doc, block, Date.now()) : isPublicNow(block, blocks, Date.now()))),
       url: block?.type === "link" || block?.type === "product" ? block.config.url : block?.type === "image" ? (block.config.href ?? null) : null,

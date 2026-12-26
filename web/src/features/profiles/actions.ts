@@ -83,7 +83,7 @@ export async function publishAction(profileId: string, input: unknown) {
   return run("publish", async (userId) => {
     const r = await service.publishProfile(userId, profileId, input);
     evict("profile.publish", r);
-    return { revision: r.revision, publishedAt: r.publishedAt.toISOString(), blocks: r.blocks, theme: r.theme, appearance: r.appearance };
+    return { revision: r.revision, publishedAt: r.publishedAt.toISOString(), blocks: r.blocks, theme: r.theme, appearance: r.appearance, coversPending: r.coversPending, coversFull: r.coversFull };
   });
 }
 

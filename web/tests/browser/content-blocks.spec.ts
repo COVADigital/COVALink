@@ -348,17 +348,17 @@ test("keeps stored blocks it can't edit, and locks drafts it can't rewrite lossl
   await openEditor(page, legacyUrl);
 
   // A valid v1 video reads as an ordinary editable block, and its preview contacts no provider.
-  expect(await labels(page)).toEqual(["Untitled video", "Legacy link"]);
+  expect(await labels(page)).toEqual(["YouTube video", "Legacy link"]);
   expect(await previewTypes(page)).toEqual(["video", "link"]);
   await expect(page.getByTestId("profile-preview").filter({ visible: true }).locator("iframe")).toHaveCount(0);
 
-  await chooseFromRow(page, card(page, "Untitled video"), "Move", "Move down");
+  await chooseFromRow(page, card(page, "YouTube video"), "Move", "Move down");
   await saveDraft(page);
   await page.reload();
   await page.locator("[data-hydrated]").waitFor();
-  expect(await labels(page)).toEqual(["Legacy link", "Untitled video"]);
+  expect(await labels(page)).toEqual(["Legacy link", "YouTube video"]);
 
-  await chooseFromRow(page, card(page, "Untitled video"), "Archive");
+  await chooseFromRow(page, card(page, "YouTube video"), "Archive");
   expect(await labels(page)).toEqual(["Legacy link"]);
   await saveDraft(page);
 

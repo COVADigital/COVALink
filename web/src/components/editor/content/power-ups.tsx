@@ -1,7 +1,7 @@
 "use client";
 
 import { Ban, CalendarClock, ChevronDown, ChevronRight, GitFork, Lock, Megaphone, Pencil, Plus, Search, Sparkles, Trash, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Switch } from "@/components/ui/switch";
 import {
   linkRuleSchema,
@@ -27,6 +27,8 @@ export interface PowerUpProps {
   errors: Record<string, string | undefined>;
   /** Whether the server is told visitors' countries. */
   countryKnown: boolean;
+  /** Whether the business card offers contact details, which a locked contact card doesn't stop. */
+  cardSaves?: boolean;
 }
 
 const note = "text-sm text-cl-ink-2";
@@ -102,6 +104,10 @@ export function PowerUpList({ item, list }: Pick<PowerUpProps, "item" | "list">)
 const CONTROL = "h-10 min-w-0 rounded-xl border border-cl-line-strong bg-cl-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-cl-accent max-ed-lg:h-11";
 
 export function Schedule({ item, list, errors }: PowerUpProps) {
+  const inputs = useRef<Partial<Record<string, HTMLInputElement | null>>>({});
+  // A date without its time (or the other way round) has no value, so the browser is the only one that knows.
+  const half = (field: "showAt" | "hideAt", input: HTMLInputElement) => list.halfDate(item.id, field, input.validity.badInput);
+  const halfFilled = (["showAt", "hideAt"] as const).some((field) => list.isHalfDate(item.id, field));
   const { showAt = "", hideAt = "" } = item.values;
   const [zone, setZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const zoneId = blockFieldId(item.id, "zone");
@@ -120,8 +126,18 @@ export function Schedule({ item, list, errors }: PowerUpProps) {
               type="datetime-local"
               max="9999-12-31T23:59"
               value={toZoned(field === "showAt" ? showAt : hideAt, zone)}
-              onChange={(e) => list.update(item.id, field, fromZoned(e.target.value, zone))}
-              onBlur={() => list.touch(item.id, field)}
+              ref={(el) => {
+                inputs.current[field] = el;
+              }}
+              onChange={(e) => {
+                list.update(item.id, field, fromZoned(e.target.value, zone));
+                half(field, e.target);
+              }}
+              onKeyUp={(e) => half(field, e.currentTarget)}
+              onBlur={(e) => {
+                half(field, e.target);
+                list.touch(item.id, field);
+              }}
               aria-invalid={errors[field] ? true : undefined}
               aria-describedby={errors[field] ? `${id}-error` : undefined}
               className={`${CONTROL} aria-invalid:border-cl-danger`}
@@ -149,10 +165,15 @@ export function Schedule({ item, list, errors }: PowerUpProps) {
       <button
         type="button"
         className={`${PILL_QUIET} justify-self-start`}
-        disabled={!showAt && !hideAt}
+        disabled={!showAt && !hideAt && !halfFilled}
         onClick={() => {
-          list.update(item.id, "showAt", "");
-          list.update(item.id, "hideAt", "");
+          for (const field of ["showAt", "hideAt"] as const) {
+            list.update(item.id, field, "");
+            // What was typed of a half-filled one goes too.
+            const input = inputs.current[field];
+            if (input) input.value = "";
+            list.halfDate(item.id, field, false);
+          }
         }}
       >
         Clear schedule
@@ -231,10 +252,17 @@ const LOCKS: { id: LinkLock; text: string }[] = [
   { id: "code", text: SHARE_IT },
   { id: "password", text: SHARE_IT },
   { id: "birthdate", text: "Not checked against anything, and not stored." },
-  { id: "sensitive", text: "Visitors confirm that the link may contain content that isn't appropriate for everyone." },
+  { id: "sensitive", text: "Visitors confirm that it may contain content that isn't suitable for everyone." },
 ];
 
-export function LockLink({ item, list, errors }: PowerUpProps) {
+/** What a lock on this kind of block leaves open. */
+const LOCK_LIMITS: Partial<Record<EditableItem["type"], string>> = {
+  image: "Hidden until unlocked, but its direct address still opens it.",
+  video: "Hidden until unlocked, but still public on the provider.",
+  music: "Hidden until unlocked, but still public on the provider.",
+};
+
+export function LockLink({ item, list, errors, cardSaves }: PowerUpProps) {
   const { lock = "none", lockSecret = "", lockAge = "", lockNote = "" } = item.values;
   const choose = (next: string) => {
     list.update(item.id, "lock", next);
@@ -248,7 +276,8 @@ export function LockLink({ item, list, errors }: PowerUpProps) {
   const [shown, setShown] = useState<string>(lock);
   return (
     <fieldset className="grid gap-3">
-      <legend className={`${note} mb-3.5`}>Not on your page until unlocked.</legend>
+      <legend className={`${note} mb-3.5`}>{LOCK_LIMITS[item.type] ?? "Not on your page until unlocked."}</legend>
+      {item.type === "contact" && lock !== "none" && cardSaves && <p className={note}>Your business card still offers contact details.</p>}
       {LOCKS.map(({ id, text }) => {
         const on = lock === id;
         const expanded = shown === id;
@@ -273,7 +302,7 @@ export function LockLink({ item, list, errors }: PowerUpProps) {
             {expanded && (
               <fieldset id={bodyId} disabled={!on} className="grid min-w-0 gap-3.5 px-3.5 pb-3.5">
                 <legend className="sr-only">{LOCK_NAMES[id]}</legend>
-                <p className="text-xs text-cl-ink-2">{text.replace("the link may", `the ${nounOf(item)} may`)}</p>
+                <p className="text-xs text-cl-ink-2">{text}</p>
                 {(id === "code" || id === "password") && (
                   <Field
                     id={blockFieldId(item.id, "lockSecret")}

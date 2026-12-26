@@ -8,6 +8,7 @@ import { ProfileSwitcher } from "@/components/profile-switcher";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getBlockClicks } from "@/features/analytics/service";
+import { getCard } from "@/features/cards/service";
 import { subscribeStatus } from "@/features/audience/status";
 import { introOf, readMessaging } from "@/features/messaging/settings";
 import { messagingStatus } from "@/features/messaging/status";
@@ -68,6 +69,7 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
     logger.error({ err, profileId: profile.id }, "Loading click counts failed");
     return { days: env().ANALYTICS_RETENTION_DAYS, clicks: {}, targets: {}, topBar: {}, signups: {} };
   });
+  const card = await getCard(profile.id, profile.draft.header.displayName);
   // As in the dashboard header: the profile being edited is shown as active and remembered.
   const { active, all, sync } = await getActiveProfile(user.id, profile.id);
   const admin = can(user.role, "admin.access");
@@ -105,6 +107,7 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
           signups,
           clickDays,
           countryKnown: Boolean(env().COUNTRY_HEADER),
+          cardSaves: card.saveContact && Boolean(card.contact),
           footerSite: { siteName, contactEmail: contactEmail || undefined, pages, handle: profile.handle, createdAt: profile.createdAt.getTime() },
         }}
         switcher={

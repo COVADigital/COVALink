@@ -483,10 +483,16 @@ function imageSources(patch: { blocks?: unknown[] } | undefined): string[] {
  */
 async function lookUpCovers(ownerId: string, profileId: string, blocks: unknown[] | undefined) {
   // Nothing to look up (no video or music address): skip reading the profile at all.
-  if (!blocks?.length || !hasAddressesToLookUp(blocks) || !z.uuid().safeParse(profileId).success) return new Map<string, string | null>();
+  if (!blocks?.length || !hasAddressesToLookUp(blocks) || !z.uuid().safeParse(profileId).success) return new Map<string, string | null>() as FoundCovers;
   const [row] = await db.select({ draft: profiles.draft, published: profiles.published }).from(profiles).where(and(eq(profiles.id, profileId), eq(profiles.ownerId, ownerId)));
-  return row ? prepareCovers(ownerId, [row.draft, row.published], blocks) : new Map<string, string | null>();
+  return row ? prepareCovers(ownerId, [row.draft, row.published], blocks) : (new Map<string, string | null>() as FoundCovers);
 }
+
+/** How many covers a save left to fetch, and how many a full image storage kept out, named only when there are any. */
+const pendingCovers = (found: FoundCovers): { coversPending?: number; coversFull?: number } => ({
+  ...(found.missing ? { coversPending: found.missing } : {}),
+  ...(found.full ? { coversFull: found.full } : {}),
+});
 
 /** The patch with its blocks' server-owned cover fields rewritten from what is stored and what was just looked up. */
 function withCovers<P extends { blocks?: unknown[] }>(patch: P, row: { draft: unknown; published: unknown }, found: FoundCovers): P {
@@ -514,7 +520,7 @@ export async function saveDraft(ownerId: string, profileId: string, input: unkno
   try {
     const saved = await saveDraftIn(ownerId, profileId, expectedRevision, sent, found, (before, after) => (swept = { before, after }));
     await sweepCovers(ownerId, swept?.before ?? [], swept?.after ?? [], found);
-    return saved;
+    return { ...saved, ...pendingCovers(found) };
   } catch (err) {
     await sweepCovers(ownerId, [], [], found);
     throw err;
@@ -574,7 +580,7 @@ export async function publishProfile(ownerId: string, profileId: string, input: 
   try {
     const published = await publishIn(ownerId, profileId, expectedRevision, sent, found, (before, after) => (swept = { before, after }));
     await sweepCovers(ownerId, swept?.before ?? [], swept?.after ?? [], found);
-    return published;
+    return { ...published, ...pendingCovers(found) };
   } catch (err) {
     await sweepCovers(ownerId, [], [], found);
     throw err;

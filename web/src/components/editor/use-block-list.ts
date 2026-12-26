@@ -102,6 +102,10 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
   const [undo, setUndo] = useState<{ key: string; text: string; restore: (items: EditableItem[]) => EditableItem[] } | null>(null);
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
   const [submitted, setSubmitted] = useState(kept !== undefined);
+  // Schedule fields holding half a date and time, as `id:field`. Kept here because their screen unmounts.
+  const [halfDates, setHalfDates] = useState<ReadonlySet<string>>(() => new Set());
+  const isHalfDate = (id: string, field: string) => halfDates.has(`${id}:${field}`);
+  const halfField = (id: string) => ["showAt", "hideAt"].find((field) => isHalfDate(id, field));
   const [server, setServer] = useState<{ list: string[]; byId: Record<string, ItemErrors> }>(() =>
     kept?.errors ? serverErrors(kept.errors, items) : { list: [], byId: {} },
   );
@@ -184,6 +188,7 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
     setSavedItems(next);
     setSubmitted(false);
     setTouched(new Set());
+    setHalfDates(new Set());
     setServer({ list: [], byId: {} });
     setUndo(null);
     setOpen((o) => (o && next.some((i) => i.id === o.id) ? o : null));
@@ -211,6 +216,7 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
     /** Drops unsaved edits, going back to the items as last saved. */
     revert() {
       setItems(savedItems);
+      setHalfDates(new Set());
       setUndo(null);
       setOpen((o) => (o && savedItems.some((i) => i.id === o.id) ? o : null));
     },
@@ -224,7 +230,8 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
         fields[f] = s?.fields?.[f]?.[0] ?? (submitted || touched.has(`${item.id}:${f}`) ? clientFields[f]?.[0] : undefined);
       }
       const clientInvalid = !!v && !v.ok;
-      return { message: s?.message ?? (submitted && v && !v.ok ? v.message : undefined), fields, attention: !!s || (submitted && clientInvalid) };
+      for (const f of ["showAt", "hideAt"]) if (isHalfDate(item.id, f) && (submitted || touched.has(`${item.id}:${f}`))) fields[f] = "Add a date and a time.";
+      return { message: s?.message ?? (submitted && v && !v.ok ? v.message : undefined), fields, attention: !!s || (submitted && (clientInvalid || Boolean(halfField(item.id)))) };
     },
 
     /** Before saving: if any block is invalid, reveal the problems and focus the first one. */
@@ -234,6 +241,28 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
       setSubmitted(true);
       const v = validations.get(bad[0].id);
       openAt(bad[0], v && !v.ok ? Object.keys(v.fields)[0] : undefined);
+      return true;
+    },
+
+    halfDates,
+    isHalfDate,
+    halfDate(id: string, field: string, on: boolean) {
+      setHalfDates((current) => {
+        const key = `${id}:${field}`;
+        if (current.has(key) === on) return current;
+        const next = new Set(current);
+        if (on) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    },
+    /** Before saving or publishing: opens the first half-filled schedule date, if there is one. */
+    revealHalfDates(): boolean {
+      const item = items.find((i) => halfField(i.id));
+      if (!item) return false;
+      const field = halfField(item.id)!;
+      setTouched((s) => new Set([...s, `${item.id}:${field}`]));
+      openAt(item, field);
       return true;
     },
 

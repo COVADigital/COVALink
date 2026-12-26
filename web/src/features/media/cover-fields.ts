@@ -34,7 +34,7 @@ export function lookedUp(docs: unknown[]): Map<string, string | null> {
 }
 
 /** What one save's look-ups found: the covers by address, and the players' ids (Bandcamp, Rumble) by address. */
-export type FoundCovers = Map<string, string | null> & { players?: Map<string, string>; noPlayer?: Set<string> };
+export type FoundCovers = Map<string, string | null> & { players?: Map<string, string>; noPlayer?: Set<string>; missing?: number; full?: number };
 
 /** Address -> the player id kept with a stored block looked up for it, and the addresses whose id look-up finally failed (`playerFailed`). */
 function keptPlayers(docs: unknown[]): Map<string, string> & { failed: Set<string> } {

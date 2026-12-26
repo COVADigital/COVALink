@@ -6,6 +6,7 @@ import { consumeAttempt } from "@/features/account/throttle";
 import { parseEmbed, type EmbedKind } from "@/features/blocks/embeds";
 import { addressesToLookUp, lookedUp, settled, type FoundCovers } from "./cover-fields";
 import { env } from "@/lib/env";
+import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { ImageRejectedError, processImage } from "./pipeline";
 import { fetchProviderCover } from "./oembed";
@@ -32,7 +33,8 @@ export const lookupGate = new ConcurrencyGate({ maxActive: 4, maxQueued: 16, que
 /** Addresses looked up in one save. */
 const MAX_PER_SAVE = 4;
 
-type Outcome = { cover: string | null; playerId?: string } | undefined;
+/** "full": the owner's image storage has no room for it. */
+type Outcome = { cover: string | null; playerId?: string } | "full" | undefined;
 
 /**
  * Fetches, re-encodes and stores one cover. A string is its `/media/` address; null, the provider had none or the picture
@@ -61,6 +63,7 @@ async function storeCover(ownerId: string, address: string, kind: EmbedKind, idO
     return { cover: (await storeAsset(ownerId, "background", image, `${embed.label} cover`, storage)).asset.url, playerId: extras.playerId };
   } catch (err) {
     if (err instanceof ImageRejectedError) return { cover: null, playerId: extras.playerId };
+    if (err instanceof AppError && err.code === "LIMIT") return "full";
     if (!(err instanceof GateSaturatedError || err instanceof DeadlineError)) logger.warn({ provider: embed.provider, errCode: (err as { code?: string })?.code }, "Cover could not be stored");
     return undefined;
   } finally {
@@ -78,16 +81,27 @@ export async function prepareCovers(ownerId: string, stored: unknown[], blocks: 
   try {
     // Together, so a save waits for the slowest provider, not for each in turn.
     const have = lookedUp(stored);
-    const wanted = addressesToLookUp(blocks, settled(stored)).slice(0, MAX_PER_SAVE);
+    const all = addressesToLookUp(blocks, settled(stored));
+    const wanted = all.slice(0, MAX_PER_SAVE);
+    // Counted until answered, so the owner hears what is left: past the limit of one save, or not done this time.
+    found.missing = all.length;
     const outcomes = await Promise.all(wanted.map(({ address, kind }) => storeCover(ownerId, address, kind, Boolean(have.get(address)))));
     wanted.forEach(({ address, kind }, i) => {
       const outcome = outcomes[i];
       if (!outcome) return;
+      found.missing!--;
+      // Saving again wouldn't fetch it, so it is told apart from what is left to come.
+      if (outcome === "full") return void (found.full = (found.full ?? 0) + 1);
       found.set(address, outcome.cover);
       if (outcome.playerId) (found.players ??= new Map()).set(address, outcome.playerId);
       // A final answer with no id for a provider that needs one: remembered, so later saves don't ask again.
       else if (parseEmbed(address, kind)?.needsPlayerId) (found.noPlayer ??= new Set()).add(address);
     });
+    // With no room left, saving again wouldn't fetch the rest either.
+    if (found.full) {
+      found.full += found.missing;
+      found.missing = 0;
+    }
   } catch (err) {
     logger.warn({ errCode: (err as { code?: string })?.code }, "Cover look-up failed");
   }

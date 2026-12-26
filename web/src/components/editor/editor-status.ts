@@ -34,6 +34,8 @@ export interface EditorStatusInput {
   locked: boolean;
   /** The saved theme can't be read: publishing is off. */
   themeUnreadable: boolean;
+  /** Covers the last save left to fetch: saving again is worth doing with nothing changed. */
+  coversPending?: number;
 }
 
 export type StatusTone = "neutral" | "ok" | "warn" | "bad";
@@ -80,7 +82,7 @@ export function editorStatus(s: EditorStatusInput): EditorStatus {
   const conflict = s.outcome?.kind === "error" && s.outcome.reason === "conflict";
   const publishLabel = upToDate ? "Published" : s.isPublished ? "Publish changes" : "Publish";
   const invalid = s.invalid || (s.outcome?.kind === "error" && s.outcome.reason === "invalid");
-  const canSave = !s.pending && !s.locked && !conflict && s.dirty;
+  const canSave = !s.pending && !s.locked && !conflict && (s.dirty || Boolean(s.coversPending));
   // A saved draft that needs attention can only be published together with the edits that fix it.
   const canPublish = !s.pending && !s.locked && !conflict && !invalid && !upToDate && !s.themeUnreadable && !(s.needsAttention && !s.dirty);
   const base = { canSave, canPublish, publishLabel } as const;

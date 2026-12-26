@@ -23,6 +23,7 @@ import { decodeGate } from "@/features/media/upload";
 import { processImage } from "@/features/media/pipeline";
 import { storeAsset } from "@/features/media/service";
 import * as svc from "@/features/profiles/service";
+import { setSetting } from "@/features/settings/service";
 import { bootstrapSuperAdmin } from "@/features/setup/service";
 import { signUp } from "../support/auth-http";
 import { resetDatabase, testSql } from "../support/db";
@@ -89,6 +90,29 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("covers copied when a video or music block is saved", () => {
+  it("says how many are left when one save can't look all up, and a second save fetches them", async () => {
+    providers();
+    const videos = ["a", "b", "c", "d", "e"].map((c, i) => V(i + 1, `https://www.youtube.com/watch?v=${c.repeat(11)}`));
+    const first = await save(videos, 0);
+    expect(first.coversPending).toBe(1);
+    expect((await draftBlocks()).filter((b) => b.config.coverAuto)).toHaveLength(4);
+    const second = await save(videos, first.revision);
+    expect(second.coversPending).toBeUndefined();
+    expect((await draftBlocks()).filter((b) => b.config.coverAuto)).toHaveLength(5);
+  });
+
+  it("says a full image storage kept covers out, and doesn't count them as still to come", async () => {
+    providers();
+    await bobsAsset();
+    // Bob's picture becomes Alice's and takes more than the whole of a one-megabyte quota.
+    await setSetting("media.quotaMb", 1, await idOf("owner@example.com"));
+    await testSql()`update media_assets set owner_id = ${alice}, size_bytes = 16777216`;
+    const saved = await save(["a", "b", "c", "d", "e"].map((c, i) => V(i + 1, `https://www.youtube.com/watch?v=${c.repeat(11)}`)), 0);
+    expect(saved.coversFull).toBe(5);
+    expect(saved.coversPending).toBeUndefined();
+    expect((await draftBlocks()).filter((b) => b.config.coverAuto)).toHaveLength(0);
+  });
+
   it("stores one cover as the owner's own media for a new address, and does not look it up again", async () => {
     const { calls, lookups } = providers();
     const first = await save([V(1)], 0);

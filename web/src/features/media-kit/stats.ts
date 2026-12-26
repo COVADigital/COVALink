@@ -1,8 +1,9 @@
 import "server-only";
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { getProfileAnalytics } from "@/features/analytics/service";
 import type { Device } from "@/features/analytics/classify";
 import type { BlockType } from "@/features/blocks/definitions";
+import { publicTags } from "@/features/profiles/cache";
 
 const KIT_TYPES: readonly (BlockType | null)[] = ["link", "presave", "social", "image", "product", "video", "music"];
 
@@ -21,7 +22,8 @@ export interface KitStats {
 
 /** For the owner's dashboard: fresh. Throws NOT_FOUND for another owner's profile. */
 export async function kitStats(ownerId: string, profileId: string, days: number): Promise<KitStats> {
-  const a = await getProfileAnalytics(ownerId, profileId, { range: String(days) }, new Date(), 10);
+  // Enough rows for every block on a page: the kinds a kit lists are picked first, then the three most used.
+  const a = await getProfileAnalytics(ownerId, profileId, { range: String(days) }, new Date(), 200);
   const known = a.devices.filter((d): d is { key: Exclude<Device, "unknown">; views: number } => d.key !== "unknown");
   const seen = known.reduce((n, d) => n + d.views, 0);
   return {
@@ -32,7 +34,8 @@ export async function kitStats(ownerId: string, profileId: string, days: number)
     topLinks: a.topLinks
       .filter((l) => l.title && !l.hidden && KIT_TYPES.includes(l.type))
       // Opening a player's share menu isn't a play.
-      .map((l) => (l.type === "video" || l.type === "music" ? { title: l.title!, count: l.clicks - l.shares, unit: "play" as const } : { title: l.title!, count: l.clicks, unit: "click" as const }))
+      // A locked block is named by its face, never by anything it keeps back.
+      .map((l) => (l.type === "video" || l.type === "music" ? { title: l.face ?? l.title!, count: l.clicks - l.shares, unit: "play" as const } : { title: l.face ?? l.title!, count: l.clicks, unit: "click" as const }))
       .filter((l) => l.count > 0)
       .sort((x, y) => y.count - x.count)
       .slice(0, 3),
@@ -47,5 +50,7 @@ export async function kitStats(ownerId: string, profileId: string, days: number)
 export async function publicKitStats(ownerId: string, profileId: string, days: number): Promise<KitStats> {
   "use cache";
   cacheLife("hours");
+  // Recounted on publish, so a newly locked block's name doesn't linger.
+  cacheTag(publicTags.profile(profileId));
   return kitStats(ownerId, profileId, days);
 }

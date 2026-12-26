@@ -73,17 +73,18 @@ describe("which options each block has", () => {
     ["presave", {}, "title", all, "expand", true, true],
     ["heading", {}, "title", [], null, false, false],
     ["text", {}, "hide", [], null, false, false],
-    ["text", { card: true }, "title", all, "expand", false, true],
+    ["text", { card: true }, "title", all, "expand", true, true],
     ["divider", {}, "hide", [], null, false, false],
     ["spacer", {}, "hide", [], null, false, false],
-    ["image", {}, "hide", [], null, false, false],
-    ["image", { href: "https://example.com/" }, "hide", boxed, null, false, true],
+    ["image", {}, "hide", [], null, true, false],
+    ["image", { href: "https://example.com/" }, "hide", boxed, null, true, true],
+    ["image", { lock: "sensitive" }, "hide", boxed, null, true, true],
     ["social", {}, "hide", boxed, null, false, true],
-    ["video", {}, "title", boxed, null, false, true],
-    ["music", {}, "title", boxed, null, false, true],
+    ["video", {}, "title", boxed, null, true, true],
+    ["music", {}, "title", boxed, null, true, true],
     ["email", {}, "title", all, null, false, true],
     ["phone", {}, "title", all, null, false, true],
-    ["contact", {}, "title", all, "expand", false, true],
+    ["contact", {}, "title", all, "expand", true, true],
     ["subscribe", {}, "title", boxed, null, false, true],
     ["message", {}, "title", all, null, false, true],
     ["collection", {}, "title", [], null, false, false],
@@ -135,7 +136,8 @@ describe("stored versions", () => {
       const [sent] = toBlockInput(toEditorItems([JSON.parse(JSON.stringify(stored))]));
       expect(sent.config, JSON.stringify(extra)).toMatchObject(extra);
       // A release from before knows one version less, so it leaves the block out and keeps the draft as it is.
-      expect(NEWER[type]).toBe(BLOCK_DEFINITIONS[type].version);
+      // A type that can be locked has one newer version still, stored only while it is locked.
+      expect(NEWER[type]).toBe(BLOCK_DEFINITIONS[type].version - (["text", "image", "video", "music", "contact"].includes(type) ? 1 : 0));
       expect(parseBlock({ ...stored, version: BLOCK_DEFINITIONS[type].version + 1 }).success).toBe(false);
     }
   });

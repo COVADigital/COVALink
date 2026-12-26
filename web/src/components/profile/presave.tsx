@@ -7,7 +7,7 @@ import type { LinkIcon, LinkLock } from "@/features/blocks/link-options";
 import { isMediaUrl } from "@/lib/validation/media";
 import { Countdown } from "./countdown";
 import { LINK_ICON_COMPONENTS } from "./link-icons";
-import { LockedLink } from "./locked-link";
+import { LockedLink, PASS_MARGIN } from "./locked-link";
 import type { Shared } from "./page-share";
 import { Picture } from "./picture";
 import { ServiceLogo } from "./service-logo";
@@ -54,8 +54,6 @@ export interface PreSaveProps {
 
 /** A device that slept or changed its clock is caught up with at least this often. */
 const RECHECK = 60_000;
-/** An unlock's pass is given up this long before the server would, for the time its answer took. */
-const PASS_MARGIN = 30_000;
 
 /**
  * Whether the release is out. The first draw uses the page's own time, so the server's markup and the browser's
@@ -141,6 +139,7 @@ export function PreSave(props: PreSaveProps) {
     <>
       {lock ? (
         <LockedLink
+          noun="pre-save"
           profileId={props.profileId}
           blockId={blockId}
           title={title}

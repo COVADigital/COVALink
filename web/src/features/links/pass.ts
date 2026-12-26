@@ -1,15 +1,15 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { BlockConfig } from "@/features/blocks/definitions";
 import { env } from "@/lib/env";
 
 /**
- * The proof that a visitor unlocked a pre-save, so `/go` can open its services one by one. It is signed with the
+ * The proof that a visitor unlocked a block, so `/go` can open a pre-save's services or a picture's link, and the
+ * contact card can be downloaded. It is signed with the
  * server's secret, expires, and stops working when the block's lock changes. Nothing is stored.
  */
 export const PASS_SECONDS = 3600;
 
-type Locked = { id: string; config: Pick<BlockConfig<"presave">, "lock" | "lockSecret" | "lockAge"> };
+type Locked = { id: string; config: { lock?: string; lockSecret?: string; lockAge?: string } };
 
 function sign(profileId: string, { id, config }: Locked, expires: number) {
   // A key of its own, so a pass can't be confused with anything else signed with the server's secret.

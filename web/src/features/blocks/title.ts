@@ -3,6 +3,20 @@ import { contactDisplayName } from "./vcard";
 import { parseEmbed } from "./embeds";
 import { isReleased } from "./presave";
 
+/** Types whose content is absent from the public page while locked (a link and a pre-save keep their own face). */
+export type LockedKind = "video" | "music" | "image" | "text" | "contact";
+export const isLockedKind = (type: Block["type"]): type is LockedKind => ["video", "music", "image", "text", "contact"].includes(type);
+
+/** What a locked block without a title of its own is called. Never taken from its content. */
+export const LOCKED_NAMES: Record<LockedKind, string> = { video: "Locked video", music: "Locked song", image: "Locked picture", text: "Locked text", contact: "Contact card" };
+
+/** The owner's title for a locked block, if it has one. A picture has none: its description and caption are content. */
+export const lockedTitle = (block: Extract<Block, { type: LockedKind }>) =>
+  block.type === "image" ? undefined : block.type === "contact" ? block.config.label : block.config.title;
+
+/** What a locked block is called wherever the public can see it. */
+export const faceName = (block: Extract<Block, { type: LockedKind }>) => lockedTitle(block) ?? LOCKED_NAMES[block.type];
+
 /** What the owner's numbers call a block: its own title or button label, else its kind. */
 export function blockTitle(block: Block, now: number): string {
   switch (block.type) {

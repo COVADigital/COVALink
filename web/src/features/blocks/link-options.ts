@@ -134,6 +134,26 @@ export const animationField = option(LINK_ANIMATIONS);
 export const popupPriorityField = option(["expand"]);
 export const scheduleFields = { showAt: moment, hideAt: moment };
 
+/** What a lock needs, on every type that can have one. */
+export const lockFields = {
+  lock: option(LINK_LOCKS),
+  /** The code or password to type. Shared with visitors by the owner, so it is a gate, not an account credential. */
+  lockSecret: z.string().max(64, "Use at most 64 characters").transform(blank).optional(),
+  lockAge: option(LOCK_AGES, "Choose an age"),
+  lockNote: z.string().trim().max(200, "Use at most 200 characters").transform(blank).optional(),
+};
+
+type LockOptions = { [K in keyof typeof lockFields]?: z.output<(typeof lockFields)[K]> };
+
+/** Everything a lock needs, and no pop-up that opens by itself while it is locked. */
+export function lockRules(c: LockOptions & { priority?: string }, ctx: z.RefinementCtx, noun: string) {
+  const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+  if (c.lock === "code" && !/^\d{6,8}$/.test(c.lockSecret ?? "")) issue("lockSecret", "Enter a code of 6 to 8 digits");
+  if (c.lock === "password" && (c.lockSecret ?? "").trim().length < 8) issue("lockSecret", "Enter at least 8 characters");
+  if (c.lock === "birthdate" && !c.lockAge) issue("lockAge", "Choose an age");
+  if (c.lock && c.priority) issue("priority", noun === "link" ? "A locked link can't receive all visitors. Remove the lock or the priority." : `A locked ${noun} can't open by itself. Remove the lock or the priority.`);
+}
+
 export const linkOptionFields = {
   thumbnail: z
     .string()
@@ -148,11 +168,7 @@ export const linkOptionFields = {
   animation: animationField,
   ...scheduleFields,
   priority: option(["redirect"]),
-  lock: option(LINK_LOCKS),
-  /** The code or password to type. Shared with visitors by the owner, so it is a gate, not an account credential. */
-  lockSecret: z.string().max(64, "Use at most 64 characters").transform(blank).optional(),
-  lockAge: option(LOCK_AGES, "Choose an age"),
-  lockNote: z.string().trim().max(200, "Use at most 200 characters").transform(blank).optional(),
+  ...lockFields,
   /** The collection block this link belongs to. */
   collection: z.union([z.literal(""), z.uuid()]).transform(blank).optional(),
   rules: rulesField("address"),
@@ -176,10 +192,6 @@ export function linkOptionRules(
   ctx: z.RefinementCtx,
   noun: "link" | "pre-save" = "link",
 ) {
-  const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
   scheduleRules(c, ctx, noun);
-  if (c.lock === "code" && !/^\d{6,8}$/.test(c.lockSecret ?? "")) issue("lockSecret", "Enter a code of 6 to 8 digits");
-  if (c.lock === "password" && (c.lockSecret ?? "").trim().length < 8) issue("lockSecret", "Enter at least 8 characters");
-  if (c.lock === "birthdate" && !c.lockAge) issue("lockAge", "Choose an age");
-  if (c.lock && c.priority) issue("priority", noun === "link" ? "A locked link can't receive all visitors. Remove the lock or the priority." : "A locked pre-save can't open by itself. Remove the lock or the priority.");
+  lockRules(c, ctx, noun);
 }

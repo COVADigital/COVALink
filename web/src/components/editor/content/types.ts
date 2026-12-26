@@ -41,6 +41,8 @@ export interface PanelProfile {
   clickDays: number;
   /** Whether the server is told visitors' countries, so rules can use them. */
   countryKnown: boolean;
+  /** Whether the business card has its Save contact switch on. */
+  cardSaves?: boolean;
 }
 
 export const TYPE_ICONS: Record<EditableBlockType, LucideIcon> = {

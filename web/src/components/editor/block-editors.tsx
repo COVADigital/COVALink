@@ -216,9 +216,11 @@ function HeadingEditor(props: BlockEditorProps) {
 function TextEditor(props: BlockEditorProps) {
   // A rule that changes the card's title needs the card: turning it off would leave a rule that can't be saved.
   const titled = props.item.values.card === "true" && props.item.rules?.some((r) => r.then === "change");
+  // A plain text is all on the page, so a locked one stays a card.
+  const locked = props.item.values.card === "true" && Boolean(props.item.values.lock) && props.item.values.lock !== "none";
   return (
     <>
-      <ProductSwitch {...props} field="card" label="Show as card" disabled={titled} hint={titled ? "Remove the title rule first." : undefined} />
+      <ProductSwitch {...props} field="card" label="Show as card" disabled={locked || titled} hint={locked ? "Remove the lock first." : titled ? "Remove the title rule first." : undefined} />
       {props.item.values.card === "true" && <Text {...props} field="title" label="Title (optional)" />}
       <TextArea
         {...props}

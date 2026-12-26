@@ -4,6 +4,8 @@ import { useId, useRef, useState, type FormEvent, type ReactNode, type Ref } fro
 import type { LinkLock } from "@/features/blocks/link-options";
 
 export const UNLOCK_PATH = "/api/unlock";
+/** An unlock's pass is given up this long before the server would, for the time its answer took. */
+export const PASS_MARGIN = 30_000;
 
 const ASK: Record<LinkLock, { heading: string; action: string; note: (noun: string, age?: string) => string }> = {
   code: { heading: "Enter the code", action: "Unlock", note: (noun) => `This ${noun} opens with a code from the page's owner.` },
@@ -16,7 +18,7 @@ const ASK: Record<LinkLock, { heading: string; action: string; note: (noun: stri
  * A locked link: a button that asks before opening. The page never contains
  * the address; the server returns it once the answer is right
  * (features/links/unlock.ts). In the editor preview the form does nothing.
- * A locked pre-save uses the same dialog and hands the answer to `onUnlock`.
+ * A locked pre-save and other locked blocks use the same dialog and take the answer with `onUnlock`.
  */
 export function LockedLink({
   profileId,
@@ -30,14 +32,17 @@ export function LockedLink({
   newTab,
   opened,
   onUnlock,
+  noun = "link",
   ref,
   children,
 }: {
+  /** What the dialog calls the block. */
+  noun?: string;
   /** The button, so a pre-save can ask again once its pass has run out. */
   ref?: Ref<HTMLButtonElement>;
   /** Asked before the dialog: true when this visitor has already unlocked it and it has been opened. */
   opened?: () => boolean;
-  /** For a block with more than one address (a pre-save): takes the server's answer instead of following a link. */
+  /** For a block with more than one address (a pre-save) or none: takes the server's answer instead of following a link. */
   onUnlock?: (answer: unknown) => void;
   /** Public page only. */
   profileId?: string;
@@ -59,7 +64,6 @@ export function LockedLink({
   const [sending, setSending] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const ask = ASK[lock];
-  const noun = onUnlock ? "pre-save" : "link";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
