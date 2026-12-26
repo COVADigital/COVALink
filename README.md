@@ -35,7 +35,7 @@ npm run dev                               # http://localhost:3000
 
 Open `/setup` to create the first administrator. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) has the details and the test suites.
 
-**To deploy COVALink** on a Docker host or on Coolify, follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+**To deploy COVALink** on a Docker host or on Coolify, follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). You need a domain of your own, set as `APP_URL`: see [Your domain](docs/DEPLOYMENT.md#your-domain).
 
 ## Documentation
 

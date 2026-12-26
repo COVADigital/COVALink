@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 export interface Choice<T extends string | number> {
   value: T;
-  label: string;
+  label: ReactNode;
   /** A picture drawn above (tiles) or instead of (icons) the label. */
   preview?: ReactNode;
   /** Typeface or other style for the label. */
@@ -39,6 +39,7 @@ export function ChoiceGroup<T extends string | number>({
   inline = false,
   hint,
   hideLegend = false,
+  wrap = false,
 }: {
   legend: string;
   name: string;
@@ -56,6 +57,8 @@ export function ChoiceGroup<T extends string | number>({
   hint?: string;
   /** Name the group for assistive technology only (the panel title already says it). */
   hideLegend?: boolean;
+  /** Tiles only: let a longer label take more lines instead of cutting it short. */
+  wrap?: boolean;
 }) {
   const grid = variant === "tiles" || variant === "pills" || variant === "cards";
   const label = (c: Choice<T>) => {
@@ -75,13 +78,13 @@ export function ChoiceGroup<T extends string | number>({
       return (
         <label
           key={c.value}
-          className="group/tile flex min-h-11 cursor-pointer flex-col gap-1.5 text-center text-xs font-medium text-cl-ink ed-lg:min-h-10"
+          className="group/tile relative flex min-h-11 cursor-pointer flex-col gap-1.5 text-center text-xs font-medium text-cl-ink ed-lg:min-h-10"
         >
           {radio}
           <span className="block rounded-[0.9rem] p-0.5 ring-1 ring-transparent group-has-checked/tile:ring-2 group-has-checked/tile:ring-foreground group-has-focus-visible/tile:ring-3 group-has-focus-visible/tile:ring-ring/50">
             {c.preview}
           </span>
-          <span className="min-w-0 truncate" style={c.labelStyle}>
+          <span className={`min-w-0 ${wrap ? "" : "truncate"}`} style={c.labelStyle}>
             {c.label}
           </span>
         </label>

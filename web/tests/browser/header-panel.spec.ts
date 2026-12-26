@@ -65,8 +65,8 @@ test("a layout made from the profile image waits for one, then offers a backgrou
   await page.getByRole("button", { name: "Upload or choose an image or GIF" }).click();
   await upload(page, "header-image", "portrait.png", await img.png(1400, 1400, "#8a2f4b"));
   await expect(page.getByTestId("media-header-image").getByTestId("media-status")).toContainText("Uploaded and selected");
-  // Stored at the larger size, as the photo fills the top of the page.
-  await expect(page.getByRole("button", { name: /^Use portrait\.png, 1400 × 1400 px/ })).toHaveAttribute("aria-pressed", "true");
+  // Stored large enough to fill the top of the page.
+  await expect(page.getByRole("button", { name: /^Use portrait\.png, 1080 × 1080 px/ })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Done" }).click();
   await expect(preview(page)).toHaveAttribute("data-layout", "hero");
   await expect(page.getByRole("note")).toHaveCount(0);

@@ -58,6 +58,19 @@ Nothing secret is in the image, the Compose file or the repository, and the imag
 
 **Required on a plain host:** `SERVICE_PASSWORD_64_POSTGRES`, `APP_URL`, `SERVICE_BASE64_64_AUTHSECRET` and `SERVICE_BASE64_64_SETUPTOKEN`. Generate the three secrets with `openssl rand -hex 32`; hex is URL-safe, which matters because the database password is embedded in the database URL. **On Coolify,** `APP_URL` is the only required value you supply: Coolify generates the three secrets once and keeps them across redeployments.
 
+### Your domain
+
+COVALink has no domain built in. Every installation runs on its own, and nothing works properly until you set it:
+
+1. Point the domain's DNS at your server (an `A`/`AAAA` record, or a `CNAME`).
+2. Make the reverse proxy serve it over https with a certificate and send it to `app:3000`, keeping the `Host` header. Coolify does this once you add the domain to the **`app`** service.
+3. Set `APP_URL` to exactly that address, such as `https://links.example.com`, with no path or trailing slash, and redeploy.
+4. If you send email, use a `SMTP_FROM` address on a domain you control ([EMAIL_DELIVERY.md](EMAIL_DELIVERY.md)).
+
+If `APP_URL` isn't the address people open, sign-in is refused, and links in emails, share links and search engines point to the wrong place. After changing the domain, everyone signs in again, and addresses and QR codes you already shared stop working unless the old domain redirects to the new one.
+
+Short links use this domain too, as `/s/<ending>`. For shorter ones, add a second domain: [SHORT_LINK_DOMAIN](#short_link_domain).
+
 **Start-up validation:** a misconfigured production `app` exits with **code 78** before it serves any request. It logs one JSON line naming the settings that are wrong, never their values. [CONFIGURATION.md](CONFIGURATION.md#start-up-validation) lists the checks.
 
 ### TRUST_PROXY

@@ -10,7 +10,7 @@ These are the variables `compose.prod.yaml` reads.
 
 | Variable | Required | Secret | Default | Notes |
 |---|---|---|---|---|
-| `APP_URL` | **yes** | no | none | The public **https origin** only, for example `https://links.example.com`. Used for authentication callbacks, origin checks, links in email and canonical URLs. |
+| `APP_URL` | **yes** | no | none | The public **https origin** of your own domain only, for example `https://links.example.com` ([Your domain](DEPLOYMENT.md#your-domain)). Used for authentication callbacks, origin checks, links in email and canonical URLs. |
 | `SERVICE_PASSWORD_64_POSTGRES` | plain host: **yes** | **yes** | Coolify generates it | Passed to PostgreSQL as `POSTGRES_PASSWORD`. Use a URL-safe value, because it's embedded in the database URL. It takes effect only when `pgdata` is first created; changing it later also needs `ALTER ROLE`. |
 | `SERVICE_BASE64_64_AUTHSECRET` | plain host: **yes** | **yes** | Coolify generates it | Passed to the app as `BETTER_AUTH_SECRET`. At least 32 characters. Changing it signs everyone out. |
 | `SERVICE_BASE64_64_SETUPTOKEN` | plain host: **yes** | **yes** | Coolify generates it | Passed to the app as `SETUP_TOKEN`, for the one-time `/setup`. Setup can't be reused while the database exists. |

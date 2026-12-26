@@ -69,7 +69,7 @@ export const envSchema = z.object({
       "must be one header name of at most 64 characters that has no other meaning (not cookie, host or x-forwarded-for, for example)",
     ),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-  // A second, short domain that serves the owners' short links at its root (`coval.ink/summer`). Blank: short links
+  // A second, short domain that serves the owners' short links at its root (`short.example/summer`). Blank: short links
   // are served on APP_URL under /s/ only. A bare host name, pointed at this server.
   SHORT_LINK_DOMAIN: z
     .string()

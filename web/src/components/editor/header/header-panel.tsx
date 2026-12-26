@@ -18,15 +18,13 @@ import { headerOf, largeImage, withHeader, type ThemeHeader } from "@/features/t
 import { mainColor } from "@/features/themes/hsv";
 import { matchThemeToBackground } from "@/features/themes/match";
 import { DISPLAY_FONT_IDS, HEADER_LAYOUTS, HEADER_SHAPES, TEXT_FONT_IDS, type FontId, type ThemeInput } from "@/features/themes/schema";
+import { SHARP_PHOTO } from "@/features/media/constants";
 import { canonicalTheme } from "@/features/themes/theme";
 import { isMediaUrl, parseImageSrc } from "@/lib/validation/media";
 import { LayoutArt, ShapeArt } from "./layout-art";
 
 const LAYOUT_LABELS = { classic: "Classic", hero: "Hero", banner: "Banner", cutout: "Cutout", shape: "Shape" } as const;
 const SHAPE_LABELS = { loop: "Loop", flower: "Flower", oval: "Oval", rounded: "Rounded", burst: "Burst" } as const;
-
-/** A photo smaller than this can look blurry across the top of a page. */
-const SHARP = 1080;
 
 const CONTROL =
   "w-full min-w-0 rounded-2xl border border-cl-line-strong bg-cl-surface px-4 text-sm outline-none focus-visible:border-cl-accent focus-visible:ring-2 focus-visible:ring-cl-accent/40 aria-invalid:border-cl-danger max-ed-lg:text-base";
@@ -253,10 +251,10 @@ export function HeaderPanel({
       {header && !avatar && largeImage(header.layout) && (
         <Tip title="Add a profile image">{LAYOUT_LABELS[header.layout]} is made from your profile image. Until you add one, visitors see the Classic layout.</Tip>
       )}
-      {header?.layout === "hero" && asset && Math.min(asset.width, asset.height) < SHARP && (
+      {header?.layout === "hero" && asset && Math.min(asset.width, asset.height) < SHARP_PHOTO && (
         <Tip title="For best quality, use a larger image">
-          Hero looks best with a photo of at least {SHARP} × {SHARP} pixels. Yours is stored at {asset.width} × {asset.height}, so it may look blurry. Upload it
-          again here, or choose a larger one.
+          Hero looks best with a photo of at least {SHARP_PHOTO} × {SHARP_PHOTO} pixels. Yours is stored at {asset.width} × {asset.height}, so it may look blurry. Choose a
+          larger one, or upload the original again if it was larger.
         </Tip>
       )}
       {header?.layout === "cutout" && avatar && (
@@ -394,7 +392,7 @@ export function HeaderPanel({
         <ImageDialog
           title="Profile image"
           id="header-image"
-          kind={fields.imageKind}
+          kind="photo"
           value={fields.avatarUrl}
           error={fields.errors.avatarUrl}
           onChange={(v) => fields.onChange("avatarUrl", v)}

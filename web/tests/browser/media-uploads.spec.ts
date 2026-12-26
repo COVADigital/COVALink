@@ -117,7 +117,7 @@ test("uploads an avatar through the file picker, selects it, publishes it and sh
   await uploadInto(page, "header-image", { name: "portrait.png", mimeType: "image/png", buffer: await img.png(900, 700, "#cc3366") });
   await expect(picker(page, "header-image").getByTestId("media-status")).toContainText("Uploaded and selected");
   await expect(items(page, "header-image")).toHaveCount(1);
-  const selected = items(page, "header-image").first().getByRole("button", { name: /^Use portrait\.png, 512 × 398 px/ });
+  const selected = items(page, "header-image").first().getByRole("button", { name: /^Use portrait\.png, 900 × 700 px/ });
   await expect(selected).toHaveAttribute("aria-pressed", "true");
   const url = (await items(page, "header-image").first().getAttribute("data-url"))!;
   expect(url).toMatch(/^\/media\/[0-9a-f-]{36}\.webp$/);
@@ -210,7 +210,9 @@ test("server-side contrast enforcement over an image matches the editor's warnin
 test("deletion: in-use images explain why they can't be deleted; unused ones are deleted after confirmation", async ({ page }) => {
   await openEditor(page);
   await openImages(page);
-  const first = items(page, "header-image").first();
+  // Any image can be the profile photo, so the background uploaded above is listed too.
+  await expect(items(page, "header-image")).toHaveCount(2);
+  const first = items(page, "header-image").filter({ has: page.getByRole("button", { name: /^Use portrait\.png/ }) });
   const firstUrl = (await first.getAttribute("data-url"))!;
 
   // Used by the saved draft and the published page.
@@ -224,7 +226,7 @@ test("deletion: in-use images explain why they can't be deleted; unused ones are
 
   // A new upload is selected here but not saved yet: also protected.
   await uploadInto(page, "header-image", { name: "second.webp", mimeType: "image/webp", buffer: await img.webp(300, 300, "#22aa66") });
-  await expect(items(page, "header-image")).toHaveCount(2);
+  await expect(items(page, "header-image")).toHaveCount(3);
   const second = items(page, "header-image").first();
   await second.getByTestId("media-delete").click();
   await expect(dialog.getByTestId("media-in-use")).toContainText("this editor (selected, not saved yet)");
@@ -237,7 +239,7 @@ test("deletion: in-use images explain why they can't be deleted; unused ones are
   await expect(dialog.getByRole("heading")).toHaveText("Delete this image?");
   await dialog.getByRole("button", { name: "Delete image" }).click();
   await expect(picker(page, "header-image").getByTestId("media-status")).toHaveText("Image deleted.");
-  await expect(items(page, "header-image")).toHaveCount(1);
+  await expect(items(page, "header-image")).toHaveCount(2);
   await expect(page.getByTestId("unsaved-indicator")).toHaveCount(0);
 });
 

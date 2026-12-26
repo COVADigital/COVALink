@@ -10,8 +10,9 @@ import {
   MAX_INPUT_DIMENSION,
   MAX_INPUT_PIXELS,
   OUTPUT_BOX,
+  outputBox,
   OUTPUT_QUALITY,
-  type MediaKind,
+  type UploadKind,
 } from "./constants";
 import { sniffImage, type SniffResult } from "./sniff";
 
@@ -96,7 +97,7 @@ export function decoder(bytes: Buffer, animated = false) {
   return sharp(bytes, { ...inputOptions, animated }).timeout({ seconds: PROCESS_TIMEOUT_SECONDS });
 }
 
-export async function processImage(inputPath: string, kind: MediaKind, makeDecoder: typeof decoder = decoder): Promise<ProcessedImage> {
+export async function processImage(inputPath: string, kind: UploadKind, makeDecoder: typeof decoder = decoder): Promise<ProcessedImage> {
   const bytes = await readFile(inputPath);
   if (bytes.length === 0) throw new ImageRejectedError("empty");
   if (bytes.length > MAX_INPUT_BYTES) throw new ImageRejectedError("too_large");
@@ -112,13 +113,19 @@ export async function processImage(inputPath: string, kind: MediaKind, makeDecod
   if (!width || !height) throw new ImageRejectedError("malformed");
   if (width > MAX_INPUT_DIMENSION || height > MAX_INPUT_DIMENSION) throw new ImageRejectedError("dimensions");
   if (width * height * pages > (pages > 1 ? MAX_ANIMATION_PIXELS : MAX_INPUT_PIXELS)) throw new ImageRejectedError("pixels");
-  if (pages > 1) return processAnimation(bytes, kind, meta.delay, makeDecoder);
-  return encode(makeDecoder(bytes).autoOrient(), kind);
+  const box = outputBox(kind, width, height);
+  if (pages > 1) {
+    return processAnimation(bytes, box, meta.delay, makeDecoder).catch((err) => {
+      // A profile photo that moves and is too heavy at the larger size is kept at the small one.
+      if (kind !== "photo" || !(err instanceof ImageRejectedError) || err.reason !== "output_too_large") throw err;
+      return processAnimation(bytes, OUTPUT_BOX.avatar, meta.delay, makeDecoder);
+    });
+  }
+  return encode(makeDecoder(bytes).autoOrient(), box);
 }
 
-/** Fits the decoded image inside the kind's box and encodes it; `loop` applies to animations only. */
-async function encode(image: Sharp, kind: MediaKind, loop?: number): Promise<ProcessedImage> {
-  const box = OUTPUT_BOX[kind];
+/** Fits the decoded image inside a square of `box` pixels and encodes it; `loop` applies to animations only. */
+async function encode(image: Sharp, box: number, loop?: number): Promise<ProcessedImage> {
   const { data, info } = await image
     .resize({ width: box, height: box, fit: "inside", withoutEnlargement: true })
     .webp({ quality: OUTPUT_QUALITY, loop })
@@ -140,16 +147,16 @@ const playingTime = (delays: number[] | undefined) => (delays ?? []).reduce((sum
  * low (never too high, so an input that is already too long stops here).
  * Frames keep the file's orientation, as sharp can't rotate an animation.
  */
-async function processAnimation(bytes: Buffer, kind: MediaKind, inputDelays: number[] | undefined, makeDecoder: typeof decoder): Promise<ProcessedImage> {
+async function processAnimation(bytes: Buffer, box: number, inputDelays: number[] | undefined, makeDecoder: typeof decoder): Promise<ProcessedImage> {
   if (playingTime(inputDelays) > MAX_ANIMATION_MS) throw new ImageRejectedError("too_long");
-  const moving = await encode(makeDecoder(bytes, true), kind, 1);
+  const moving = await encode(makeDecoder(bytes, true), box, 1);
   if (moving.data.length > MAX_ANIMATION_BYTES) throw new ImageRejectedError("output_too_large");
   const finished = await makeDecoder(moving.data).metadata().catch(decodeFailure);
   // Frames that are all the same are merged into one: that is a still image, but the file may still say it's an animation.
-  if ((finished.pages ?? 1) === 1) return encode(makeDecoder(bytes), kind);
+  if ((finished.pages ?? 1) === 1) return encode(makeDecoder(bytes), box);
   if (playingTime(finished.delay) > MAX_ANIMATION_MS) throw new ImageRejectedError("too_long");
   if (finished.loop !== 1) throw new ImageRejectedError("malformed");
-  const still = await encode(makeDecoder(bytes), kind);
+  const still = await encode(makeDecoder(bytes), box);
   if (still.width !== moving.width || still.height !== moving.height) throw new ImageRejectedError("malformed");
   return { ...moving, still: still.data };
 }

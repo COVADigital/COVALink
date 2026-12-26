@@ -1,8 +1,12 @@
+import type { Block } from "@/features/blocks/block";
 import { RULE_PLATFORMS, type LinkIcon } from "@/features/blocks/link-options";
 import { hostMatches, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
+import { isSmallPhoto, linkPictureIssue, photoIssue, SMALL_CARD, type PictureCheck } from "@/features/media/photo-check";
+import { contrastProblem } from "@/features/themes/contrast";
 import { headerOf, withHeader } from "@/features/themes/header";
 import { matchThemeToBackground } from "@/features/themes/match";
-import type { ThemeInput } from "@/features/themes/schema";
+import { HEADLINE_FONT_IDS, type FontId, type ThemeInput } from "@/features/themes/schema";
+import type { PageKind } from "@/features/themes/suggest";
 import { isMediaUrl } from "@/lib/validation/media";
 import { parseLinkUrl } from "@/lib/validation/url";
 
@@ -13,7 +17,7 @@ import { parseLinkUrl } from "@/lib/validation/url";
  * Pure, so the preview and the editor apply the same changes.
  */
 
-export type TipId = "hero" | "colors" | "animation" | "featured" | "titles" | "bio" | "icons";
+export type TipId = "photo" | "hero" | "colors" | "contrast" | "font" | "textsize" | "picture" | "animation" | "featured" | "titles" | "bio" | "icons";
 
 /** A link as the editor holds it: form strings. */
 export interface TipLink {
@@ -39,14 +43,24 @@ export interface TipInput {
   hiddenAnimated?: boolean;
   /** Colors read from the photo, most common first. */
   photoColors: readonly string[];
+  /** The profile photo as read; null without one or when it can't be read. */
+  photoCheck?: PictureCheck | null;
+  /** The links' pictures as read, by link id. */
+  pictures?: Readonly<Record<string, PictureCheck>>;
 }
 
-export type LinkChange = Partial<Pick<TipLink, "title" | "icon" | "layout" | "animation">>;
+export type LinkChange = Partial<Pick<TipLink, "title" | "thumbnail" | "icon" | "layout" | "animation">>;
 
 export interface Tip {
   id: TipId;
   /** Links this tip changes, and how. */
   links: Record<string, LinkChange>;
+  /** What it found on this page, in place of the general description. */
+  found?: string;
+  /** The link a Picture tip is about, and whether it has one already. */
+  link?: { id: string; replace: boolean };
+  /** Offered but switched off to begin with. */
+  off?: boolean;
 }
 
 /** What the switched-on tips change together. */
@@ -54,6 +68,8 @@ export interface Changes {
   theme?: ThemeInput;
   links: Record<string, LinkChange>;
   bio?: string;
+  /** The new profile photo. */
+  photo?: string;
 }
 
 /** The choices the owner makes in the panel. */
@@ -65,6 +81,12 @@ export interface Choices {
   titles: ReadonlySet<string>;
   /** The bio typed in the Add a bio tip. */
   bio: string;
+  /** The look chosen under Looks for you; without one the page keeps its own. */
+  look?: ThemeInput;
+  /** The picture chosen in the Photo tip. */
+  photo?: string;
+  /** The picture chosen in the Picture tip. */
+  picture?: string;
 }
 
 const none = (v: string) => !v || v === "none";
@@ -124,23 +146,60 @@ export function iconFor(url: string): LinkIcon {
   return ICON_RULES.find(([re]) => re.test(host))?.[1] ?? "globe";
 }
 
+const KIND_ICONS: Partial<Record<LinkIcon, PageKind>> = { music: "music", mic: "music", video: "video", store: "shop", book: "writing", briefcase: "work" };
+const KIND_BLOCKS: Partial<Record<Block["type"], PageKind>> = { music: "music", presave: "music", video: "video", product: "shop" };
+
+/** What the page seems to be for, from its links and blocks: the clear winner with at least two signs, else general. */
+export function pageKind(links: readonly Pick<TipLink, "url">[], types: readonly Block["type"][]): PageKind {
+  const signs = new Map<PageKind, number>();
+  const count = (kind: PageKind | undefined) => kind && signs.set(kind, (signs.get(kind) ?? 0) + 1);
+  // Code hosting shares the book icon with blogs, but it is work.
+  for (const { url } of links) count(platformOf(parseLinkUrl(url)?.hostname.toLowerCase() ?? "") === "GitHub" ? "work" : KIND_ICONS[iconFor(url)]);
+  for (const type of types) count(KIND_BLOCKS[type]);
+  const [first, second] = [...signs].sort(([, a], [, b]) => b - a);
+  return first && first[1] >= 2 && first[1] !== second?.[1] ? first[0] : "general";
+}
+
 /** Photo colors the page doesn't already use as its plain background. */
 export function newColors(theme: ThemeInput | null, colors: readonly string[]): string[] {
   const bg = theme?.background;
   return colors.filter((c) => !(bg?.type === "solid" && bg.color.toLowerCase() === c.toLowerCase()));
 }
 
+/** The text font that stands in for a headline one. */
+const PLAIN_FONT: FontId = "lora";
+
 /** The tips that apply to this page, in the order the panel lists them. */
-export function findTips({ links, clicks, theme, photo, bio, photoColors, hiddenAnimated }: TipInput): Tip[] {
+export function findTips({ links, clicks, theme, photo, bio, photoColors, hiddenAnimated, photoCheck, pictures = {} }: TipInput): Tip[] {
   const tips: Tip[] = [];
-  if (theme && photo && headerOf(theme).layout === "classic") tips.push({ id: "hero", links: {} });
+  const layout = theme && headerOf(theme).layout;
+  const offerHero = Boolean(photo) && layout === "classic";
+  const issue = photo && photoCheck ? photoIssue(photoCheck, offerHero || layout === "hero") : null;
+  if (issue) tips.push({ id: "photo", links: {}, found: issue });
+  // Stretched across the page, a small photo looks soft: the larger one comes first.
+  if (offerHero) tips.push({ id: "hero", links: {}, ...(photoCheck && isSmallPhoto(photoCheck) ? { off: true, found: "Best after you add a larger photo" } : {}) });
   if (theme && photo && photoColors.length) tips.push({ id: "colors", links: {} });
+  if (theme) {
+    const problem = contrastProblem(theme);
+    // Offered only when it helps: over some pictures no color passes.
+    if (problem && !contrastProblem(matchThemeToBackground(theme))) tips.push({ id: "contrast", links: {}, found: problem });
+    if (HEADLINE_FONT_IDS.includes(theme.font.body)) tips.push({ id: "font", links: {} });
+    if (theme.font.scale === "sm") tips.push({ id: "textsize", links: {} });
+  }
+
+  // A picture that looks poor, else one for the top link when no link has any.
+  const poor = links.flatMap((l) => {
+    const found = pictures[l.id] && linkPictureIssue(pictures[l.id], l.title.trim() || "your link", l.layout === "featured");
+    return found ? [{ id: "picture" as const, links: {}, found, link: { id: l.id, replace: true } }] : [];
+  })[0];
+  if (poor) tips.push(poor);
+  else if (links.length && links.every((l) => !l.thumbnail)) tips.push({ id: "picture", links: {}, link: { id: links[0].id, replace: false } });
 
   const top = links[0];
   if (top && !hiddenAnimated && links.every((l) => none(l.animation))) tips.push({ id: "animation", links: { [top.id]: { animation: TIP_ANIMATION } } });
 
   // A featured link needs a picture; the one visitors click most, else the first.
-  const pictured = links.filter((l) => isMediaUrl(l.thumbnail));
+  const pictured = links.filter((l) => isMediaUrl(l.thumbnail) && !(pictures[l.id]?.width < SMALL_CARD));
   if (pictured.length && links.every((l) => l.layout !== "featured")) {
     const best = pictured.reduce((a, b) => ((clicks[b.id]?.total ?? 0) > (clicks[a.id]?.total ?? 0) ? b : a));
     tips.push({ id: "featured", links: { [best.id]: { layout: "featured" } } });
@@ -161,6 +220,10 @@ export function findTips({ links, clicks, theme, photo, bio, photoColors, hidden
   return tips;
 }
 
+/** A chosen look or photo color brings colors that already read well, so the contrast tip has nothing left to fix. */
+export const recolored = (tips: readonly Tip[], choices: Pick<Choices, "on" | "look">): boolean =>
+  choices.look !== undefined || (choices.on.has("colors") && tips.some((t) => t.id === "colors"));
+
 /** Everything the switched-on tips change, merged per link. */
 export function changesFor(tips: readonly Tip[], choices: Choices, input: Pick<TipInput, "theme" | "photoColors">): Changes {
   const on = tips.filter((t) => choices.on.has(t.id));
@@ -171,12 +234,20 @@ export function changesFor(tips: readonly Tip[], choices: Choices, input: Pick<T
       links[id] = { ...links[id], ...change };
     }
   }
-  let theme = input.theme ?? undefined;
+  // A picture takes the place of an icon.
+  const target = tips.find((t) => t.id === "picture")?.link;
+  if (target && choices.picture) links[target.id] = { ...links[target.id], thumbnail: choices.picture, icon: "" };
+  let theme = (input.theme && choices.look) ?? input.theme ?? undefined;
   const color = input.photoColors[choices.color] ?? input.photoColors[0];
-  if (theme && on.some((t) => t.id === "colors") && color) {
+  // A look brings its own background, so the color tip doesn't apply on top of one.
+  if (theme && !choices.look && on.some((t) => t.id === "colors") && color) {
     theme = matchThemeToBackground({ ...theme, background: { type: "solid", color, gradientTo: color, gradientAngle: theme.background.gradientAngle } });
   }
+  const has = (id: TipId) => on.some((t) => t.id === id);
+  if (theme && !recolored(tips, choices) && has("contrast")) theme = matchThemeToBackground(theme);
+  if (theme && !choices.look && has("font")) theme = { ...theme, font: { ...theme.font, body: PLAIN_FONT } };
+  if (theme && has("textsize")) theme = { ...theme, font: { ...theme.font, scale: "md" } };
   if (theme && on.some((t) => t.id === "hero")) theme = withHeader(theme, { ...headerOf(theme), layout: "hero" });
   const bio = on.some((t) => t.id === "bio") && choices.bio.trim() ? choices.bio.trim() : undefined;
-  return { links, ...(theme && theme !== input.theme ? { theme } : {}), ...(bio ? { bio } : {}) };
+  return { links, ...(theme && theme !== input.theme ? { theme } : {}), ...(bio ? { bio } : {}), ...(choices.photo ? { photo: choices.photo } : {}) };
 }

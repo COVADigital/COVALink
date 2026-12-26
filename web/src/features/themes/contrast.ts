@@ -143,6 +143,11 @@ export function buttonSurface(theme: ContrastTheme, pageStop: string): string {
   }
 }
 
+/** How much a button's own surface stands out from the page where it stands out most, as a contrast ratio. An outline button has none. */
+export function buttonStandout(theme: ContrastTheme): number {
+  return Math.max(...backgroundStops(theme).map((stop) => contrastRatio(buttonSurface(theme, stop), stop)));
+}
+
 const LABELS: Record<ContrastField, string> = {
   "text.color": "Text",
   "text.muted": "Muted text",
@@ -204,4 +209,18 @@ export function contrastFieldErrors(issues: ContrastIssue[]): Record<string, str
   const out: Record<string, string[]> = {};
   for (const i of issues) (out[`theme.${i.field}`] ??= []).push(i.message);
   return out;
+}
+
+/** Below this a filled button without a shadow all but disappears into the page. */
+const FAINT_BUTTON = 1.08;
+
+/** What is hard to read or see in a look, or null when nothing is. */
+export function contrastProblem(theme: ContrastTheme & { button: { shadow: string } }): string | null {
+  const field = themeContrastIssues(theme)[0]?.field;
+  if (field === "button.textColor") return "The text on your buttons is hard to read";
+  if (field === "button.color") return "Your button outlines are hard to see";
+  if (field === "accent") return "Your accent color is hard to see on the background";
+  if (field) return "Some of your text is hard to read on the background";
+  const filled = theme.button.variant === "fill" || theme.button.variant === "soft";
+  return filled && theme.button.shadow === "none" && buttonStandout(theme) < FAINT_BUTTON ? "Your buttons blend into the background" : null;
 }

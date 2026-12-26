@@ -2,13 +2,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { VISITOR_NOTES } from "@/components/analytics/analytics-panels";
 import { describe, expect, it } from "vitest";
+import type { PictureCheck } from "@/features/media/photo-check";
+import type { ThemeInput } from "@/features/themes/schema";
 import { changesFor, findTips, iconFor, isBareAddress, newColors, titleFor, type Choices, type TipInput, type TipLink } from "@/components/editor/enhance/tips";
 import { SocialMark } from "@/components/profile/social-mark";
 import { SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
-import { themeContrastIssues } from "@/features/themes/contrast";
+import { contrastProblem, themeContrastIssues } from "@/features/themes/contrast";
 import { headerOf } from "@/features/themes/header";
 import { mainColor, mainColors } from "@/features/themes/hsv";
-import { getPreset } from "@/features/themes/presets";
+import { getPreset, THEME_PRESETS } from "@/features/themes/presets";
 import { canonicalTheme } from "@/features/themes/theme";
 
 const PHOTO = "/media/11111111-1111-4111-8111-111111111111.webp";
@@ -34,14 +36,14 @@ const ids = (i: TipInput) => findTips(i).map((t) => t.id);
 
 describe("Enhance tips", () => {
   it("suggests only what applies to the page", () => {
-    expect(ids(input())).toEqual(["hero", "colors", "animation", "icons"]);
+    expect(ids(input())).toEqual(["hero", "colors", "picture", "animation", "icons"]);
     // No photo: no Hero and no photo colors. Locked look: no look tips at all.
     expect(ids(input({ photo: null }))).not.toContain("hero");
     expect(ids(input({ photo: null }))).not.toContain("colors");
-    expect(ids(input({ theme: null }))).toEqual(["animation", "icons"]);
+    expect(ids(input({ theme: null }))).toEqual(["picture", "animation", "icons"]);
     // Already Hero, already animated, already has an icon, and a bio: nothing left.
     const hero = { ...getPreset("minimal").theme, header: { layout: "hero" as const } };
-    expect(ids(input({ theme: hero, photoColors: [], links: [link("a", { animation: "pulse", icon: "store" })] }))).toEqual([]);
+    expect(ids(input({ theme: hero, photoColors: [], links: [link("a", { animation: "pulse", thumbnail: THUMB, layout: "featured" })] }))).toEqual([]);
     expect(ids(input({ bio: "  " }))).toContain("bio");
     expect(ids(input({ links: [] }))).toEqual(["hero", "colors"]);
   });
@@ -66,6 +68,84 @@ describe("Enhance tips", () => {
     expect(ids(input({ links: [link("a")] }))).not.toContain("featured");
     // An external address is not a stored picture.
     expect(ids(input({ links: [link("a", { thumbnail: "https://example.com/x.png" })] }))).not.toContain("featured");
+  });
+
+  const check = (over: Partial<PictureCheck> = {}): PictureCheck => ({ highlight: 0.9, detail: 0.2, width: 1200, height: 1200, ...over });
+  const tip = (i: TipInput, id: string) => findTips(i).find((t) => t.id === id);
+  const themed = (over: Partial<ThemeInput>): ThemeInput => ({ ...getPreset("minimal").theme, ...over });
+
+  it("asks for a larger photo before Hero, and names a blurry or dark one", () => {
+    const small = input({ photoCheck: check({ width: 512, height: 640 }) });
+    expect(tip(small, "photo")?.found).toContain("512 × 640 px");
+    expect(tip(small, "hero")).toMatchObject({ off: true });
+    expect(tip(input({ photoCheck: check() }), "photo")).toBeUndefined();
+    expect(tip(input({ photoCheck: check() }), "hero")).not.toHaveProperty("off");
+    // Size matters only where the photo is, or can be, shown large.
+    const banner = themed({ header: { layout: "banner" } });
+    expect(tip({ ...small, theme: banner }, "photo")).toBeUndefined();
+    expect(tip(input({ theme: banner, photoCheck: check({ detail: 0.001 }) }), "photo")?.found).toContain("blurry");
+    expect(tip(input({ photoCheck: check({ highlight: 0.1 }) }), "photo")?.found).toContain("dark");
+    const tips = findTips(small);
+    expect(changesFor(tips, { on: new Set(), color: 0, titles: new Set(), bio: "", photo: PHOTO }, small)).toEqual({ links: {}, photo: PHOTO });
+  });
+
+  it("suggests a picture for the top link when none has one, or a better one where it looks poor", () => {
+    const none = input({ links: [link("a", { icon: "store" }), link("b")] });
+    expect(tip(none, "picture")?.link).toEqual({ id: "a", replace: false });
+    // It takes the icon's place, and does nothing until one is chosen.
+    const tips = findTips(none);
+    const on = new Set(["picture", "icons"] as const);
+    expect(changesFor(tips, { on, color: 0, titles: new Set(), bio: "", picture: THUMB }, none).links).toEqual({ a: { thumbnail: THUMB, icon: "" }, b: { icon: "globe" } });
+    expect(changesFor(tips, { on: new Set(["picture"] as const), color: 0, titles: new Set(), bio: "" }, none).links).toEqual({});
+
+    const links = [link("a"), link("b", { thumbnail: THUMB, layout: "featured", title: "Album" })];
+    expect(tip(input({ links, pictures: { b: check() } }), "picture")).toBeUndefined();
+    expect(tip(input({ links, pictures: { b: check({ width: 300 }) } }), "picture")).toMatchObject({ link: { id: "b", replace: true }, found: expect.stringContaining("300 px wide") });
+    // Beside a title a small picture is fine, a blurry one isn't; and a small one is never suggested for the large card.
+    const row = [link("b", { thumbnail: THUMB })];
+    expect(tip(input({ links: row, pictures: { b: check({ width: 300 }) } }), "picture")).toBeUndefined();
+    expect(tip(input({ links: row, pictures: { b: check({ width: 300 }) } }), "featured")).toBeUndefined();
+    expect(tip(input({ links: row, pictures: { b: check({ detail: 0.001 }) } }), "picture")?.found).toContain("blurry");
+  });
+
+  it("names what is hard to read or see, and fixes it", () => {
+    const white = { type: "solid" as const, color: "#ffffff", gradientTo: "#ffffff", gradientAngle: 180 };
+    const button = getPreset("creator").theme.button;
+    const cases: [ThemeInput, RegExp][] = [
+      [themed({ background: white, text: { color: "#cccccc", muted: "#cccccc" } }), /text is hard to read/],
+      [themed({ background: white, button: { ...button, color: "#ffff00", textColor: "#ffffff" } }), /text on your buttons/],
+      [themed({ background: white, button: { ...button, color: "#fafafa", textColor: "#111827", shadow: "none" } }), /blend into the background/],
+    ];
+    for (const [theme, message] of cases) {
+      const i = input({ theme, photo: null, photoColors: [] });
+      expect(tip(i, "contrast")?.found).toMatch(message);
+      const fixed = changesFor(findTips(i), { on: new Set(["contrast"] as const), color: 0, titles: new Set(), bio: "" }, i).theme!;
+      expect(contrastProblem(fixed)).toBeNull();
+      expect(themeContrastIssues(canonicalTheme(fixed))).toEqual([]);
+      expect(fixed.background).toEqual(theme.background);
+    }
+    // Colors taken from a photo leave nothing for this tip to fix either.
+    for (const color of ["#101010", "#7a7a7a", "#e8c547", "#2255aa", "#f5f5f5"]) {
+      const i = input({ photoColors: [color] });
+      const tips = findTips(i);
+      expect(contrastProblem(changesFor(tips, allOn(tips), i).theme!)).toBeNull();
+    }
+    for (const p of THEME_PRESETS) expect([p.id, findTips(input({ theme: p.theme })).filter((t) => t.id === "contrast" || t.id === "font")]).toEqual([p.id, []]);
+    // A shadow sets a pale button apart, and the default look has nothing to fix.
+    expect(contrastProblem(themed({ background: white, button: { ...button, color: "#fafafa", textColor: "#111827", shadow: "soft" } }))).toBeNull();
+    expect(tip(input(), "contrast")).toBeUndefined();
+  });
+
+  it("suggests larger text and a clearer text font, which a look's own fonts replace", () => {
+    const font = { body: "playfair-display", heading: "playfair-display", scale: "sm" } as const;
+    const i = input({ theme: themed({ font }), photo: null, photoColors: [] });
+    const tips = findTips(i);
+    expect(tips.map((t) => t.id)).toEqual(expect.arrayContaining(["font", "textsize"]));
+    expect(changesFor(tips, allOn(tips), i).theme!.font).toEqual({ body: "lora", heading: "playfair-display", scale: "md" });
+    const look = getPreset("neon").theme;
+    expect(changesFor(tips, allOn(tips, { look }), i).theme!.font).toEqual({ ...look.font, scale: "md" });
+    expect(ids(input())).not.toEqual(expect.arrayContaining(["font"]));
+    expect(ids(input())).not.toContain("textsize");
   });
 
   it("renames links whose title is just their address", () => {
@@ -114,6 +194,14 @@ describe("Enhance tips", () => {
     expect(some.links).toEqual({ b: { title: "GitHub" } });
     expect(some.theme!.background).toEqual(base.theme!.background);
     expect(some.bio).toBeUndefined();
+
+    // A chosen look replaces the photo color, and Hero still applies on top.
+    const look = getPreset("dusk").theme;
+    const withLook = changesFor(tips, allOn(tips, { look }), base);
+    expect(withLook.theme!.background).toEqual(look.background);
+    expect(headerOf(withLook.theme!).layout).toBe("hero");
+    // A look that can't be edited stays as it is.
+    expect(changesFor(tips, allOn(tips, { look }), { ...base, theme: null }).theme).toBeUndefined();
 
     // Nothing on: nothing changes.
     expect(changesFor(tips, allOn(tips, { on: new Set() }), base)).toEqual({ links: {} });

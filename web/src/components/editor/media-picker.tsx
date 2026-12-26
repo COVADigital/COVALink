@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { deleteMediaAction, listMediaAction } from "@/features/media/actions";
-import { ACCEPT_TYPES, formatBytes, MAX_INPUT_BYTES, OUTPUT_BOX, type MediaKind } from "@/features/media/constants";
+import { ACCEPT_TYPES, formatBytes, MAX_INPUT_BYTES, OUTPUT_BOX, SHARP_PHOTO, type UploadKind } from "@/features/media/constants";
 import { stillUrl } from "@/features/media/layout.mjs";
 import type { MediaAssetView, MediaLibrary, MediaUsage } from "@/features/media/types";
 
@@ -66,7 +66,7 @@ export function useMediaLibrary(initial: MediaLibrary | null) {
 export type MediaLibraryState = ReturnType<typeof useMediaLibrary>;
 
 /** Streams one file to the upload endpoint with progress (XHR: fetch has no upload progress). */
-function uploadFile(file: File, kind: MediaKind, onProgress: (pct: number) => void): Promise<UploadResult> {
+function uploadFile(file: File, kind: UploadKind, onProgress: (pct: number) => void): Promise<UploadResult> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/media?kind=${kind}`);
@@ -90,9 +90,10 @@ export const CANVA_URL = "https://www.canva.com/";
 
 export type MediaNouns = { noun: string; plural: string };
 
-const KIND_TEXT: Record<MediaKind, MediaNouns> = {
+const KIND_TEXT: Record<UploadKind, MediaNouns> = {
   avatar: { noun: "avatar", plural: "avatars" },
   background: { noun: "background image", plural: "background images" },
+  photo: { noun: "image", plural: "images" },
 };
 
 function usageText(a: MediaAssetView, selectedHere: boolean): string[] {
@@ -185,11 +186,12 @@ export function MediaPicker({
   disabled,
   error,
   nouns,
+  next = "Save or publish to use it on your page.",
   testId = kind,
   designing: startDesigning = false,
   still = false,
 }: {
-  kind: MediaKind;
+  kind: UploadKind;
   /** Id of the upload button (the field's focus target). */
   id: string;
   label: string;
@@ -205,6 +207,8 @@ export function MediaPicker({
   error?: string;
   /** Wording for the images; defaults to the kind's ("avatar", "background image"). */
   nouns?: MediaNouns;
+  /** What is left to do after an upload, for its message. */
+  next?: string;
   /** Suffix of the picker's test ids (`media-{testId}`, `media-file-{testId}`); defaults to the kind. */
   testId?: string;
   /** Starts with the steps for bringing an image back from Canva. */
@@ -220,7 +224,7 @@ export function MediaPicker({
   const [designing, setDesigning] = useState(startDesigning);
   const [over, setOver] = useState(false);
   const text = nouns ?? KIND_TEXT[kind];
-  const items = (library.library?.assets ?? []).filter((a) => a.kind === kind);
+  const items = (library.library?.assets ?? []).filter((a) => kind === "photo" || a.kind === kind); // either kind can be a profile photo
   const uploading = progress !== null;
   const hintId = `${id}-hint`;
   const shownError = message?.kind === "error" ? message.text : error;
@@ -241,7 +245,7 @@ export function MediaPicker({
     }
     library.added(r.asset, r.usage);
     onSelect(r.asset.url, r.asset);
-    setMessage({ kind: "success", text: `Uploaded and selected. Save or publish to use it on your page.` });
+    setMessage({ kind: "success", text: `Uploaded and selected. ${next}` });
   }
 
   /** A pasted or dropped image. */
@@ -343,7 +347,7 @@ export function MediaPicker({
         </ol>
       )}
       <p id={hintId} className="text-xs text-muted-foreground">
-        JPEG, PNG, WebP or GIF, up to 5 MB. It&apos;s converted to WebP at most {OUTPUT_BOX[kind]} × {OUTPUT_BOX[kind]} px, and
+        JPEG, PNG, WebP or GIF, up to 5 MB. It&apos;s converted to WebP at most {kind === "photo" ? `${SHARP_PHOTO} px on its shorter side` : `${OUTPUT_BOX[kind]} × ${OUTPUT_BOX[kind]} px`}, and
         camera details such as location are removed.{" "}
         {still
           ? "An animation shows its first frame only."

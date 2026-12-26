@@ -46,7 +46,8 @@ function readable(surfaces: string[]): string {
   return worst(INK) >= worst(PAPER) ? INK : PAPER;
 }
 
-function candidate(current: ThemeInput, rng: Rng): ThemeInput {
+/** One random look, not yet checked against the schema or the contrast policy. */
+export function randomLook(current: ThemeInput, rng: Rng): ThemeInput {
   const [color, gradientTo] = pick(PALETTES, rng);
   const kind = pick(["solid", "gradient", "gradient", "pattern"] as const, rng);
   const background: ThemeInput["background"] = { type: kind, color, gradientTo, gradientAngle: pick(ANGLES, rng) };
@@ -86,7 +87,7 @@ function candidate(current: ThemeInput, rng: Rng): ThemeInput {
 
 export function shuffleTheme(current: ThemeInput, rng: Rng = Math.random): ThemeInput {
   for (let i = 0; i < TRIES; i++) {
-    const parsed = themeInputSchema.safeParse(candidate(current, rng));
+    const parsed = themeInputSchema.safeParse(randomLook(current, rng));
     if (!parsed.success) continue;
     // The shared policy: the same check the editor shows and publishing enforces.
     if (themeContrastIssues(parsed.data).length === 0) return parsed.data;

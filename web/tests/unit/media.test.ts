@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MAX_ANIMATION_BYTES, MAX_INPUT_BYTES, MAX_INPUT_PIXELS } from "@/features/media/constants";
+import { MAX_ANIMATION_BYTES, MAX_INPUT_BYTES, MAX_INPUT_PIXELS, storedKind } from "@/features/media/constants";
 import { ConcurrencyGate, DeadlineError, GateSaturatedError, withDeadline } from "@/features/media/gate";
 import { IntakeError, readBodyToFile, writeFully } from "@/features/media/intake";
 import { isMediaKey, keySegments, mediaKeyFromUrl, mediaUrl, stillUrl } from "@/features/media/layout.mjs";
@@ -185,6 +185,14 @@ describe("processImage (full decode and WebP re-encode)", () => {
     expect([background.width, background.height]).toEqual([2048, 683]);
   });
 
+  it("keeps a profile photo at 1080 px on its shorter side, within 2048 px, and never enlarges it", async () => {
+    for (const [w, h, size] of [[4000, 3000, [1440, 1080]], [2000, 3000, [1080, 1620]], [4000, 1000, [2048, 512]], [600, 800, [600, 800]]] as const) {
+      const photo = await processImage(await inputFile(await img.jpeg(w, h)), "photo");
+      expect([photo.width, photo.height]).toEqual(size);
+      expect([storedKind("photo"), storedKind("avatar")]).toEqual(["background", "avatar"]);
+    }
+  });
+
   it("ignores the file name: an SVG named .jpg and a JPEG named .svg are judged by their bytes", async () => {
     await expect(processImage(await inputFile(img.svg(), "photo.jpg"), "avatar")).rejects.toMatchObject({ reason: "svg" });
     const ok = await processImage(await inputFile(await img.jpeg(), "image.svg"), "avatar");
@@ -321,6 +329,17 @@ describe("animations", () => {
     await expect(processImage(input, "avatar", sized(MAX_ANIMATION_BYTES + 1))).rejects.toMatchObject({ reason: "output_too_large" });
     // At the limit the size passes; the zero bytes are then refused as an image.
     await expect(processImage(input, "avatar", sized(MAX_ANIMATION_BYTES))).rejects.toMatchObject({ reason: "malformed" });
+
+    // A profile photo that is too heavy at the larger size is kept at the smaller one instead.
+    const large = await inputFile(await img.animation("gif", { width: 800, height: 800 }));
+    let first = true;
+    const heavyOnce: typeof decoder = (b, animated) => {
+      const heavy = animated === true && first;
+      if (heavy) first = false;
+      return (heavy ? sized(MAX_ANIMATION_BYTES + 1) : decoder)(b, animated);
+    };
+    expect((await processImage(large, "photo", heavyOnce)).width).toBe(512);
+    expect((await processImage(large, "photo")).width).toBe(800);
   });
 });
 

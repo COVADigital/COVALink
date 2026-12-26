@@ -37,6 +37,8 @@ const inputHex = z
 export const TEXT_FONT_IDS = ["inter", "manrope", "space-grotesk", "dm-sans", "nunito", "lora"] as const;
 /** Fonts with more character, offered first for the title. */
 export const DISPLAY_FONT_IDS = ["bricolage-grotesque", "dm-serif", "fraunces", "jetbrains-mono", "playfair-display", "space-mono"] as const;
+/** Of those, the ones whose thin strokes get lost in small text. */
+export const HEADLINE_FONT_IDS: readonly FontId[] = ["dm-serif", "playfair-display"];
 export const FONT_IDS = [...TEXT_FONT_IDS, ...DISPLAY_FONT_IDS] as const;
 export type FontId = (typeof FONT_IDS)[number];
 

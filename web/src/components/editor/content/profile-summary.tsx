@@ -8,7 +8,7 @@ import { useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { MAX_SOCIAL_ITEMS } from "@/features/blocks/definitions";
 import { getSocialPlatform, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
-import type { MediaKind } from "@/features/media/constants";
+import type { UploadKind } from "@/features/media/constants";
 import { stillUrl } from "@/features/media/layout.mjs";
 import { followersInputSchema, followersText, type Followers } from "@/features/profiles/followers";
 import { isMediaUrl, parseImageSrc } from "@/lib/validation/media";
@@ -29,8 +29,6 @@ export interface HeaderFields {
   onChange: (field: "displayName" | "bio" | "avatarUrl", value: string) => void;
   followers: Followers | null;
   onFollowers: (next: Followers | null) => void;
-  /** The upload size of the profile image: the larger one while the header draws it across the page. */
-  imageKind: MediaKind;
 }
 
 /** Who the page is about, at the top of the list: each part opens a dialog to change it. */
@@ -108,7 +106,7 @@ export function ProfileSummary({ header, list, media, disabled }: { header: Head
         <ImageDialog
           title="Profile image"
           id="profile-image"
-          kind={header.imageKind}
+          kind="photo"
           value={header.avatarUrl}
           error={header.errors.avatarUrl}
           onChange={(v) => header.onChange("avatarUrl", v)}
@@ -207,7 +205,7 @@ export function ImageDialog({
   title: string;
   /** Prefix of the picker's ids and test ids. */
   id: string;
-  kind: MediaKind;
+  kind: UploadKind;
   value: string;
   error?: string;
   /** The new address, or "" for none. */

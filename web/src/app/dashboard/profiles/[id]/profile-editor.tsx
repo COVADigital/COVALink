@@ -58,7 +58,6 @@ import { DEFAULT_SHOP, type ProfileDocument, type ShopSettings } from "@/feature
 import type { Followers } from "@/features/profiles/followers";
 import type { MediaLibrary } from "@/features/media/types";
 import { shopInputSchema, type DraftPatchInput, type IncompleteDraft } from "@/features/profiles/draft-input";
-import { headerOf as lookOf, largeImage } from "@/features/themes/header";
 import type { PresetId, ThemeConfig, ThemeInput } from "@/features/themes/schema";
 import type { BlockListErrors } from "@/lib/errors";
 import { guardedLink, navigateWithGuard, registerLeaveGuard, type ConfirmLeave } from "@/lib/navigation-guard";
@@ -716,7 +715,6 @@ export function ProfileEditor({
       setValue("followers", next ? String(next.count) : "", { shouldDirty: true });
       setValue("followersAsOf", next?.asOf ?? "", { shouldDirty: true });
     },
-    imageKind: largeImage(lookOf(appearance.previewTheme).layout) ? "background" : "avatar",
   };
   const lookDirty = appearance.dirty || appearance.unfinished.size > 0;
   // Enhance reads the links on the page as the editor holds them.
@@ -737,6 +735,7 @@ export function ProfileEditor({
       }
     }
     if (changes.theme) appearance.replaceWith(changes.theme);
+    if (changes.photo) setValue("avatarUrl", changes.photo, { shouldDirty: true, shouldValidate: true });
     if (changes.bio) setValue("bio", changes.bio, { shouldDirty: true, shouldValidate: true });
     setTipsApplied(true);
   }
@@ -1140,6 +1139,7 @@ export function ProfileEditor({
         onClose={() => setEnhanceOpen(false)}
         input={{ links: tipLinks, hiddenAnimated, clicks: profile.clicks, theme: appearance.theme, photo: avatarUploaded ? avatar : null, bio: live.bio ?? "" }}
         page={page}
+        media={{ library: media, selectedInEditor }}
         services={{ ...visitorsGet, share }}
         verified={profile.verified}
         now={now}
