@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { addBlock, chooseFromRow, expect, openBlock, openWorkspaceMenu, showBlocks, test } from "./fixtures";
 
 /**
@@ -235,6 +235,28 @@ test("a failed save keeps edits, says so, and recovers with Try again", async ({
   await page.reload();
   await page.getByRole("tab", { name: "Header" }).click();
   await expect(page.locator("#header-form #bio")).toHaveValue("Saved after a network blip");
+});
+
+test("the editor's menu groups its links as the dashboard sidebar does, on a phone too", async ({ page }) => {
+  const names = ["Home", "Profiles", "Insights", "Shop", "Audience", "Messages", "Tools", "Business card", "Media kit", "Link shortener", "Account"];
+  const order = (nav: Locator) => nav.evaluate((el, known) => [...el.querySelectorAll("a, p")].map((e) => e.textContent!.trim()).filter((t) => known.includes(t)), names);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/dashboard/profiles");
+  const sidebar = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+  expect(await order(sidebar)).toEqual(names);
+
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await page.goto(editorUrl);
+    await page.locator("[data-hydrated]").waitFor();
+    const menu = await openWorkspaceMenu(page);
+    expect(await order(menu.getByRole("navigation", { name: "Main" }))).toEqual(names);
+    await expect(menu.getByRole("group", { name: "Dashboard theme" })).toBeVisible();
+    await expect(menu.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
 });
 
 test("tablet: sections in a row, Edit/Preview switch, 44 px targets", async ({ page }) => {

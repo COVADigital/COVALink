@@ -1,15 +1,14 @@
-import { BadgeCheck, ImageIcon } from "lucide-react";
+import { BadgeCheck } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Visitor } from "@/features/blocks/visibility";
-import type { Block } from "@/features/blocks/block";
-import { ProfileBlocks, type RenderContext, type SharePlace, type ViewBlock } from "@/components/profile/blocks";
+import { hiddenByRule, personalize, type Visitor } from "@/features/blocks/visibility";
+import { ProfileBlocks, type RenderContext, type SharePlace } from "@/components/profile/blocks";
 import { stillUrl } from "@/features/media/layout.mjs";
 import type { ProfileDocument } from "@/features/profiles/document";
 import { followersText, type Followers } from "@/features/profiles/followers";
 import { contrastRatio } from "@/features/themes/contrast";
 import { themeToStyle } from "@/features/themes/css";
 import { headerOf, shownLayout, type ThemeHeader } from "@/features/themes/header";
-import { isShopOpen, shopProducts } from "@/features/shop/products";
+import { isShopOpen, shopProducts, withoutOptions } from "@/features/shop/products";
 import { isMediaUrl } from "@/lib/validation/media";
 import type { MessageIntro } from "@/features/messaging/settings";
 import { Picture } from "./picture";
@@ -25,8 +24,8 @@ export type { ProfileViewName };
 
 type HeaderContent = ProfileDocument["header"];
 
-/** A profile document whose blocks may include incomplete editor blocks (preview only). */
-export type ViewDocument = Omit<ProfileDocument, "blocks"> & { blocks: readonly ViewBlock[] };
+/** A profile document as the renderer takes it. */
+export type ViewDocument = ProfileDocument;
 
 /**
  * Profile header shared by the public page and the editor preview (one
@@ -52,23 +51,13 @@ export function ProfileHeader({
   const logo = isMediaUrl(look.logoUrl) ? look.logoUrl : undefined;
   const layout = shownLayout(look.layout, Boolean(header.avatarUrl));
   return (
-    // A banner that is still to be chosen has a placeholder in the editor; visitors see the classic header.
-    <header className="pp-header" data-layout={layout === "banner" && !banner && mode === "public" ? "classic" : layout}>
-      {layout === "banner" &&
-        (banner ? (
-          <Picture className="pp-banner" src={banner} mode={mode} alt="" decoding="async" />
-        ) : (
-          mode === "preview" && (
-            <span className="pp-banner pp-banner-empty" data-testid="banner-placeholder">
-              <ImageIcon aria-hidden="true" />
-            </span>
-          )
-        ))}
+    // A banner layout with no banner yet is the classic header.
+    <header className="pp-header" data-layout={layout === "banner" && !banner ? "classic" : layout}>
+      {layout === "banner" && banner && <Picture className="pp-banner" src={banner} alt="" decoding="async" />}
       {header.avatarUrl && (
         <Picture
           className="pp-avatar"
           src={header.avatarUrl}
-          mode={mode}
           alt=""
           width={96}
           height={96}
@@ -77,7 +66,7 @@ export function ProfileHeader({
         />
       )}
       <NameTag className="pp-name" data-testid="profile-name">
-        {logo ? <Picture className="pp-logo" src={logo} mode={mode} alt={header.displayName} decoding="async" /> : header.displayName}
+        {logo ? <Picture className="pp-logo" src={logo} alt={header.displayName} decoding="async" /> : header.displayName}
         {verified && (
           <BadgeCheck className="pp-verified" role="img" aria-label="Verified" />
         )}
@@ -100,8 +89,7 @@ export function ProfileHeader({
  * Themed profile page body, shared by `/{handle}` and the editor preview: the
  * header, then the ordered blocks (`ProfileBlocks` renders only visible blocks
  * of reviewed types). `mode="preview"` renders the same markup inside
- * the editor (no page-level <main>, name not an <h1>, links open a new tab,
- * incomplete editor blocks shown as placeholders).
+ * the editor (no page-level <main>, name not an <h1>, links open a new tab).
  */
 export function ProfileView({
   document,
@@ -125,9 +113,9 @@ export function ProfileView({
   mode: "public" | "preview";
   /** Public page only: routes link blocks through `/go` (RenderContext). */
   clickTrackingProfileId?: string;
-  /** Public page only: whether Subscribe blocks and the Subscribe button are shown (RenderContext). */
+  /** Whether Subscribe blocks and the Subscribe button are shown (RenderContext). */
   subscribeLive?: boolean;
-  /** The owner's message settings. Public page: only while messages can be sent. Preview: whenever they are on. */
+  /** The owner's message settings, only while messages can be sent. */
   messages?: MessageIntro;
   /** The live page's address: shows the buttons at the top and the share menus on links. */
   share?: SharePlace;
@@ -158,11 +146,14 @@ export function ProfileView({
   const { avatarUrl, displayName } = document.header;
   const ink = document.theme.text.color;
   const image = avatarUrl && stillUrl(avatarUrl);
-  // Products: the unfinished ones of the editor have no photos or address yet, so they wait out of sight.
-  const complete = document.blocks.filter((b): b is Block => !("incomplete" in b));
-  const products = shopProducts({ blocks: complete }, now);
+  // Rules apply to the Shop page's list, its count and its titles. A product's collection counts only on Home.
+  const products = shopProducts(document, now)
+    .filter((p) => !hiddenByRule(p, visitor))
+    .map((p) => withoutOptions(personalize(p, visitor)));
   const shop = document.settings.shop;
-  const shopOpen = isShopOpen({ blocks: complete, settings: document.settings }, now);
+  const shopOpen = isShopOpen(document, now);
+  // Home offers the shop only with something in it for this visitor; the Shop page itself always offers the way back.
+  const tabs = shopOpen && (view === "shop" || products.length > 0);
   const link = mode === "public" ? handle : undefined;
   const env = { mode, profileId: clickTrackingProfileId, pageUrl: share?.pageUrl, newTab: document.settings.openLinksInNewTab };
   const message = messages && share && { profileId: share.profileId, name: displayName, image, intro: messages, inert: mode === "preview" };
@@ -188,22 +179,22 @@ export function ProfileView({
           <TopBar
             page={{ name: displayName, url: share.pageUrl, pageUrl: share.pageUrl, image, preview: mode === "preview" }}
             message={messages?.button ? message : undefined}
-            subscribe={document.settings.subscribeButton && (mode === "preview" || Boolean(subscribeLive))}
+            subscribe={document.settings.subscribeButton && Boolean(subscribeLive)}
             profileId={share.profileId}
             dark={contrastRatio(ink, "#000000") > contrastRatio(ink, "#ffffff")}
           />
         )}
         <ProfileHeader header={document.header} look={look} followers={document.settings.followers} verified={verified} mode={mode} />
         {/* A social row that starts the page sits above the switch, as it does on the Home page without a shop. */}
-        {shopOpen && <ProfileBlocks blocks={document.blocks} ctx={ctx} part="lead" />}
-        {shopOpen && <ShopPill view={view} handle={link} onView={onView} />}
+        {tabs && <ProfileBlocks blocks={document.blocks} ctx={ctx} part="lead" />}
+        {tabs && <ShopPill view={view} handle={link} onView={onView} />}
         {view === "shop" ? (
           <ShopProducts products={products} layout={shop.layout} env={env} />
         ) : (
           <>
             {intro}
-            <ProfileBlocks blocks={document.blocks} ctx={ctx} part={shopOpen ? "rest" : "all"} />
-            {shopOpen && shop.onHome && <ShopCard products={products} env={env} handle={link} onView={onView} />}
+            <ProfileBlocks blocks={document.blocks} ctx={ctx} part={tabs ? "rest" : "all"} />
+            {tabs && shop.onHome && <ShopCard products={products} handle={link} onView={onView} />}
           </>
         )}
         {(footer || (mode === "preview" && site)) && (

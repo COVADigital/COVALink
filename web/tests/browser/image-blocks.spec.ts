@@ -87,7 +87,7 @@ test("adds an image block with upload, inline validation and focus; it persists 
   await expect(uploadButton).toHaveText("Upload image");
   await expect(picker(page)).not.toContainText(/background/i);
   await expect(picker(page).getByTestId("media-empty")).toHaveText("No images uploaded yet.");
-  await expect(preview(page)).toContainText("Incomplete image");
+  await expect(preview(page).locator('[data-block-type="image"]')).toHaveCount(0);
 
   // Saving with nothing chosen keeps the unfinished block, reveals the problem and focuses the upload control.
   await page.getByRole("button", { name: "Save draft" }).click();
@@ -123,7 +123,7 @@ test("adds an image block with upload, inline validation and focus; it persists 
   await expect(blockDetail(page).getByText("A decorative image can't be a link. Add a description instead.")).toBeVisible();
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(href).toBeFocused();
-  await expect(preview(page)).toContainText("Incomplete image");
+  await expect(preview(page).locator('[data-block-type="image"]')).toHaveCount(0);
 
   await decorative.press("Space");
   await expect(decorative).toHaveAttribute("aria-checked", "false");

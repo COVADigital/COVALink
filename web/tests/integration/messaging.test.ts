@@ -98,6 +98,14 @@ beforeEach(async () => {
 });
 
 describe("a first message", () => {
+  it("is not taken through a Message block that is scheduled off", async () => {
+    const off = { ...BLOCK, config: { ...BLOCK.config, showAt: "2099-01-01T00:00:00.000Z" } };
+    await svc.publishProfile(alice, profileId, { expectedRevision: 1, patch: { header: { displayName: "Alice Ames", bio: "" }, seo: { noindex: false }, blocks: [off] } });
+    expect((await write({ c: undefined, b: ID(1) })).status).toBe(202);
+    expect(sent).toEqual([]);
+    expect(await count("messages")).toBe(0);
+  });
+
   it("reaches the owner only after the visitor confirms it from their inbox", async () => {
     expect((await write({ email: " Visitor@Example.com ", name: "Mia", message: "Do you ship to Canada?" })).status).toBe(202);
     expect(sent).toEqual([expect.objectContaining({ to: VISITOR, subject: "Confirm your message" })]);

@@ -157,7 +157,7 @@ test("adds a pre-save from a release ID and fills in its details, date and servi
   await detail.getByRole("button", { name: "Back to the block" }).click();
   await detail.getByRole("button", { name: "Power-ups" }).click();
   await detail.getByRole("button", { name: /^Prioritize/ }).click();
-  await detail.getByRole("radio", { name: /Auto-expand/ }).check();
+  await detail.getByRole("radio", { name: "Open on arrival" }).check();
 
   const preview = page.getByTestId("profile-preview").filter({ visible: true });
   await expect(preview).toContainText("Night Drive");
@@ -171,7 +171,7 @@ for (const [name, viewport] of [["a phone", PHONE], ["a desktop", DESKTOP]] as c
     expect(html).not.toContain(SPOTIFY_URL);
     expect(html).not.toContain(AMAZON_URL);
     const sheet = page.getByRole("dialog", { name: "Night Drive" });
-    // Auto-expand opens it once, and it stays closed after closing.
+    // Open on arrival opens it once, and it stays closed after closing.
     await expect(sheet).toBeVisible();
     await expect(sheet).toContainText("Releases on January 2, 2099");
     await expect(sheet.locator(".pp-countdown .sr-only")).toContainText(/Releases in \d+ days, \d+ hours?, \d+ minutes?\./);
@@ -235,7 +235,7 @@ test("counts each service, and a lock keeps the buttons until the code is right"
   await detail.getByRole("button", { name: "Back to power-ups" }).click();
   await detail.getByRole("button", { name: /^Lock/ }).click();
   await detail.getByRole("checkbox", { name: "Code", exact: true }).check();
-  await expect(detail).toContainText("share it yourself");
+  await expect(detail).toContainText("Share it yourself.");
   await expect(detail).toContainText("It isn't sent to anyone");
   await detail.getByRole("textbox", { name: "Code", exact: true }).fill("246810");
   await publish(page);
@@ -320,8 +320,8 @@ test("shares the one animation and the one priority with links", async ({ page }
   await expect(detail.getByRole("button", { name: /^Prioritize/ })).toContainText("Redirecting");
 
   await choose("presave", "Animate", first);
-  detail = await choose("presave", "Prioritize", (d) => d.getByRole("radio", { name: /^Auto-expand/ }));
-  await expect(detail.getByRole("button", { name: /^Prioritize/ })).toContainText("Auto-expand");
+  detail = await choose("presave", "Prioritize", (d) => d.getByRole("radio", { name: /^Open on arrival/ }));
+  await expect(detail.getByRole("button", { name: /^Prioritize/ })).toContainText("Open on arrival");
   const effect = (await detail.getByRole("button", { name: /^Animate/ }).textContent())!;
 
   detail = await powerUps("link");

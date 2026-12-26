@@ -74,7 +74,9 @@ describe("subscribe block", () => {
     // Without JavaScript the browser submits natively; POST keeps the address out of the URL.
     expect(live).toMatch(/<form[^>]*method="post"/);
     expect(live).not.toMatch(/<input[^>]*type="email"[^>]*disabled/);
-    const preview = render({ ...base, mode: "preview" });
+    expect(render({ ...base, mode: "preview" })).toBe("");
+    const preview = render({ ...base, mode: "preview", subscribeLive: true });
     expect(preview).toMatch(/<input[^>]*type="email"[^>]*disabled/);
+    expect(preview).toContain("Nothing is sent from the editor preview.");
   });
 });

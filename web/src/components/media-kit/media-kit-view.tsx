@@ -34,7 +34,7 @@ export function MediaKitView({
   const Name = preview ? "h2" : "h1";
   const tiles = [
     ["Page views", number.format(stats.views)],
-    ["Link clicks", number.format(stats.clicks)],
+    ["Clicks and plays", number.format(stats.clicks)],
     ["Click rate", formatRate(stats.ctr)],
   ] as const;
   return (
@@ -121,12 +121,14 @@ export function MediaKitView({
           <div className="grid gap-3 sm:grid-cols-2">
             {stats.topLinks.length > 0 && (
               <div className={`${card} grid content-start gap-3`}>
-                <h3 className="text-sm font-medium">Most clicked</h3>
+                <h3 className="text-sm font-medium">Most popular</h3>
                 <ol className="grid gap-2 text-sm">
                   {stats.topLinks.map((l, i) => (
                     <li key={i} className="flex justify-between gap-3">
                       <span className="min-w-0 truncate">{l.title}</span>
-                      <span className="text-cl-ink-2 tabular-nums">{number.format(l.clicks)}</span>
+                      <span className="shrink-0 text-cl-ink-2 tabular-nums">
+                        {number.format(l.count)} {l.count === 1 ? l.unit : `${l.unit}s`}
+                      </span>
                     </li>
                   ))}
                 </ol>

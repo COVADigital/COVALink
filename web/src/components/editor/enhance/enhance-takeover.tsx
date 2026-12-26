@@ -2,18 +2,21 @@
 
 import { IdCard, Image as ImageIcon, Palette, Scan, Sparkles, SquareUserRound, Star, TextCursorInput, X, type LucideIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 import { EditorDialog } from "@/components/editor/content/ui";
 import { PILL_INK, ring } from "@/components/editor/content/pill";
 import { ProfileView, type ViewDocument } from "@/components/profile/profile-view";
 import { Switch } from "@/components/ui/switch";
-import type { ViewBlock } from "@/components/profile/blocks";
+import type { Block } from "@/features/blocks/block";
 import { stillUrl } from "@/features/media/layout.mjs";
 import { mainColors } from "@/features/themes/hsv";
 import { canonicalTheme } from "@/features/themes/theme";
 import { changesFor, findTips, newColors, type Changes, type Choices, type Tip, type TipId, type TipInput } from "./tips";
 
 const BIO_LIMIT = 300;
+
+/** What the page's Subscribe and Message parts are drawn from, so the previews match what visitors get. */
+type PageServices = Pick<ComponentProps<typeof ProfileView>, "subscribeLive" | "messages" | "share">;
 
 const TIP_TEXT: Record<TipId, { Icon: LucideIcon; title: string; text: string }> = {
   hero: { Icon: SquareUserRound, title: "Use a Hero profile image", text: "Show your photo large across the top of your page" },
@@ -44,10 +47,10 @@ async function readPhotoColors(url: string): Promise<string[]> {
 
 /** The page with the changes applied, for the preview only. */
 function previewOf(page: ViewDocument, changes: Changes): ViewDocument {
-  const blocks = page.blocks.map((b): ViewBlock => {
+  const blocks = page.blocks.map((b): Block => {
     const change = changes.links[b.id];
-    if (!change || b.type !== "link" || !("config" in b)) return b;
-    return { ...b, config: { ...b.config, ...change } } as ViewBlock;
+    if (!change || b.type !== "link") return b;
+    return { ...b, config: { ...b.config, ...change } } as Block;
   });
   return {
     ...page,
@@ -69,6 +72,7 @@ export function EnhanceTakeover({
   onClose,
   input,
   page,
+  services,
   verified,
   now,
   onApply,
@@ -77,6 +81,7 @@ export function EnhanceTakeover({
   onClose: () => void;
   input: Omit<TipInput, "photoColors">;
   page: ViewDocument;
+  services: PageServices;
   verified: boolean;
   now: number;
   onApply: (changes: Changes) => void;
@@ -90,14 +95,14 @@ export function EnhanceTakeover({
           className="editor-scope fixed inset-0 z-50 flex bg-cl-canvas text-cl-ink outline-none motion-safe:data-open:animate-in motion-safe:data-open:fade-in-0"
         >
           {/* Mounted only while open, so each visit starts afresh. */}
-          {open && <Takeover input={input} page={page} verified={verified} now={now} onApply={onApply} onClose={onClose} />}
+          {open && <Takeover input={input} page={page} services={services} verified={verified} now={now} onApply={onApply} onClose={onClose} />}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
 }
 
-function Takeover({ input, page, verified, now, onApply, onClose }: Omit<Parameters<typeof EnhanceTakeover>[0], "open">) {
+function Takeover({ input, page, services, verified, now, onApply, onClose }: Omit<Parameters<typeof EnhanceTakeover>[0], "open">) {
   const [step, setStep] = useState<Step>("intro");
   const [colors, setColors] = useState<string[]>([]);
   const [tips, setTips] = useState<Tip[]>([]);
@@ -153,7 +158,7 @@ function Takeover({ input, page, verified, now, onApply, onClose }: Omit<Paramet
             <div className="relative rotate-[8deg]">
               <div className="h-[min(33rem,calc(100dvh-8rem))] w-76.75 overflow-hidden rounded-[1.75rem] shadow-[0_0_0_6px_rgb(255_255_255/0.35),0_0_80px_rgb(255_255_255/0.55)]">
                 <div className="pointer-events-none h-[calc(100%/0.7872)] w-97.5 origin-top-left scale-[0.7872] overflow-hidden" inert>
-                  <ProfileView document={page} verified={verified} mode="preview" now={now} />
+                  <ProfileView document={page} {...services} verified={verified} mode="preview" now={now} />
                 </div>
               </div>
               <span className="absolute top-16 -left-20 flex -rotate-[8deg] items-center gap-2 rounded-full bg-cl-surface px-6 py-3.5 text-xl font-semibold shadow-[0_0_40px_rgb(255_255_255/0.9)]">
@@ -174,7 +179,7 @@ function Takeover({ input, page, verified, now, onApply, onClose }: Omit<Paramet
             </span>
             <p className="absolute bottom-12 text-sm ed-lg:left-1/4 ed-lg:-translate-x-1/2">Checking your page…</p>
           </div>
-          <PreviewPane page={page} verified={verified} now={now} glow />
+          <PreviewPane page={page} services={services} verified={verified} now={now} glow />
         </>
       )}
 
@@ -273,7 +278,7 @@ function Takeover({ input, page, verified, now, onApply, onClose }: Omit<Paramet
               </button>
             </div>
           </div>
-          <PreviewPane page={preview} verified={verified} now={now} hidden={view === "tips"} onBack={() => setView("tips")} />
+          <PreviewPane page={preview} services={services} verified={verified} now={now} hidden={view === "tips"} onBack={() => setView("tips")} />
         </>
       )}
 
@@ -322,7 +327,7 @@ function Takeover({ input, page, verified, now, onApply, onClose }: Omit<Paramet
 }
 
 /** The page as it would look, in a phone-sized frame on a dotted backdrop. */
-function PreviewPane({ page, verified, now, glow = false, hidden = false, onBack }: { page: ViewDocument; verified: boolean; now: number; glow?: boolean; hidden?: boolean; onBack?: () => void }) {
+function PreviewPane({ page, services, verified, now, glow = false, hidden = false, onBack }: { page: ViewDocument; services: PageServices; verified: boolean; now: number; glow?: boolean; hidden?: boolean; onBack?: () => void }) {
   return (
     <section
       aria-label="Preview"
@@ -338,7 +343,7 @@ function PreviewPane({ page, verified, now, glow = false, hidden = false, onBack
         className={`h-[min(47.5rem,calc(100dvh-9.75rem))] w-[min(21.875rem,100%)] overflow-hidden rounded-2xl ring-1 ring-cl-line transition-shadow duration-500 ${glow ? "shadow-[0_0_48px_12px_color-mix(in_srgb,var(--cl-accent)_55%,transparent)]" : "shadow-[0_8px_32px_rgb(0_0_0/0.08)]"}`}
       >
         <div className="h-[calc(100%/0.8974)] w-97.5 origin-top-left scale-[0.8974] overflow-y-auto [scrollbar-width:thin]">
-          <ProfileView document={page} verified={verified} mode="preview" now={now} />
+          <ProfileView document={page} {...services} verified={verified} mode="preview" now={now} />
         </div>
       </div>
     </section>

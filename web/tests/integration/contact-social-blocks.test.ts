@@ -275,7 +275,7 @@ describe("stored-data compatibility", () => {
     await seed(profileId, STORED_V1, STORED_V1);
     const owned = await svc.getOwnedProfile(alice, profileId);
     expect(owned.protectedBlocks).toBe(0);
-    expect(owned.draft.blocks.map((b) => [b.type, b.version])).toEqual([["social", 4], ["email", 2], ["phone", 2], ["contact", 2], ["spacer", 1]]);
+    expect(owned.draft.blocks.map((b) => [b.type, b.version])).toEqual([["social", 5], ["email", 3], ["phone", 3], ["contact", 3], ["spacer", 2]]);
     const html = (await publicHtml("ana"))!;
     expect(html).toContain(`href="/go/${profileId}/${ID(11)}/0"`);
     expect(html).toContain('href="tel:5550100"');
@@ -438,7 +438,7 @@ describe("social /go", () => {
     const items = [{ platform: "github", url: "https://github.com/ana", hidden: true }, { platform: "website", url: "https://ana.example/" }];
     await publish(alice, profileId, 1, [SOC(1, { items })]);
     const stored = (await svc.getOwnedProfile(alice, profileId)).draft.blocks[0];
-    expect(stored).toMatchObject({ version: 4, config: { items } });
+    expect(stored).toMatchObject({ version: 5, config: { items } });
     expect((await social(profileId, ID(1), "0")).status).toBe(404);
     expect((await social(profileId, ID(1), "1")).headers.get("location")).toBe("https://ana.example/");
   });

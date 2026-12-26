@@ -71,7 +71,7 @@ The button with a screen icon beside the preview (next to **View as** on a small
 |---|---|---|
 | Use a Hero profile image | You have an uploaded photo and the Classic layout | Switches the header to Hero |
 | Match your colors to your photo | You have an uploaded photo | Offers up to three colors from it as the background, with text and buttons recolored to stay readable |
-| Animate your top link | No link is animated | Gives the first link a short pulse |
+| Animate your top link | Nothing on the page is animated | Gives the first link a short pulse |
 | Feature your most-clicked link | A link has a thumbnail and none is featured | Shows the most-clicked of those links as a large picture card |
 | Give links clear titles | A link's title is just its web address | Names it after the site, such as "Instagram"; **Review changes** lets you keep or skip each one |
 | Add a bio | Your bio is empty | Lets you write one in the tip |
@@ -116,7 +116,7 @@ The **Content** section lists the page's blocks in order. **Add** opens everythi
 
 **Links** must be `http` or `https` addresses. Addresses without a scheme, such as `example.com`, are saved as `https`.
 
-**A link that can play:** when a link's address is one that a Video or Music block accepts, its settings offer **Turn into a video block** or **Turn into a music block**. Nothing changes until you press it. The player takes the link's place, with its title and with its thumbnail as the cover; a song stays in its collection, and a video, which can't be in one, goes just after it. The link moves to your archive with its click count (restore it there if you want it back), and its shared address stops working. Settings a player doesn't have, such as a lock, rules, a schedule, an animation, a priority or a description, are named before you choose.
+**A link that can play:** when a link's address is one that a Video or Music block accepts, its settings offer **Turn into a video block** or **Turn into a music block**. Nothing changes until you press it. The player takes the link's place, with its title and with its thumbnail as the cover; a song stays in its collection, and a video, which can't be in one, goes just after it. The link moves to your archive with its click count (restore it there if you want it back), and its shared address stops working. A schedule, rules and an animation carry over. What a player can't keep, such as a lock, a priority, a rule's other address or a description, is named before you choose.
 
 **Collections:** a collection holds links, pre-saves, songs and products; videos stay outside. Drag them in and out, use **Move**, or add a link or song with the collection's **+**. Hiding a collection hides what's in it. Deleting one moves its contents to the archive. In a collection, its layout decides how a song looks:
 
@@ -133,15 +133,22 @@ Add **Music Pre-save** (under **Suggested** or **Media**). The first step takes 
 - **Release info.** Only the date, time and zone you set here run the countdown; the release ID never does. Everyone sees the change at the same moment, without publishing again.
 - **Streaming services.** Reorder rows by dragging or from the keyboard. Each needs an `https` address to be shown, can have another address for after the release, and has a button label. COVALink doesn't save anything to a visitor's account: the button opens the address you gave, from your distributor or the service.
 - **On your page.** Before the release the row shows the date and opens a pop-up with the cover, a countdown and your buttons. Your thank-you message appears after a button is pressed; while one is set, the buttons open in a new tab until the release, whatever the page's link setting. At the release the block becomes a music link: the post-release title if you set one, no countdown, "Pre-Save", "Pre-Add" and "Pre-Release" become "Stream", and "Pre-Order" becomes "Buy". The pop-up needs JavaScript. A button saved earlier for a service that is no longer in the list (Qobuz, Anghami, Boomplay or JioSaavn) stays, as **Other** with that name, its address and its clicks.
-- **Power-ups** work as for a link, except that **Prioritize** offers **Auto-expand**, which opens the pop-up when a visitor arrives, and a rule can hide the block or change its title but not its addresses. A locked block can't auto-expand, and its page holds no service address and no thank-you message; both arrive when a visitor unlocks it, and the buttons ask again after an hour. The post-release title isn't secret. Only one link or pre-save at a time can be prioritized, and only one animated.
+- **Power-ups** work as for a link, except that **Prioritize** offers **Open on arrival**, which opens the pop-up when a visitor arrives, and a rule can hide the block or change its title but not its addresses. A locked block can't open by itself, and its page holds no service address and no thank-you message; both arrive when a visitor unlocks it, and the buttons ask again after an hour. The post-release title isn't secret.
 - **Insights** shows the total clicks and the clicks on each service.
 
-**Link power-ups** are under **Power-ups** when you open a link. They take effect when you publish.
+**Power-ups** are under **Power-ups** when you open a block; for a collection, choose **Power-ups** in its ⋯ menu. They take effect when you publish.
 
-- **Schedule** shows the link only from, until or between times you choose.
-- **Animate** plays a short effect when the page opens, and never for visitors who ask for reduced motion. One link at a time.
-- **Prioritize** sends every visitor straight to one link instead of your page.
-- **Rules** hide or change a link by the visitor's country, the site they come from, their device or their browser's language. **View as** beside the preview shows the result. Rules use what the browser and the server's proxy report, so they tailor the page; they don't keep a link private, and a Location rule isn't a legal block for a country.
+| Power-up | Which blocks | What it does |
+|---|---|---|
+| **Schedule** | All, collections included | Shows the block only from, until or between times you choose |
+| **Rules** | All, collections included | Hide the block from some visitors, or change its title if it has one. Only a link's rule can also change the address. Plain text, dividers, spacers, pictures and social icons can only be hidden |
+| **Animate** | Links, pre-saves, text cards, buttons (email, phone, contact card, message), videos, songs, Subscribe forms, social icons, linked pictures and products shown on your page | Plays a short effect when the page opens, never for visitors who ask for reduced motion. **Shimmer** is only for links, pre-saves, text cards and buttons |
+| **Prioritize** | Links; pre-saves, text cards, contact cards and products shown on your page | A link: sends every visitor straight to it instead of your page. The others: **Open on arrival** opens the pop-up (never on the Shop page) |
+| **Lock** | Links and pre-saves | Asks for something before the link opens |
+
+Only one item at a time can be animated, and only one prioritized. Songs and videos never open or play by themselves. A collection's schedule and rules apply to everything in it.
+
+- **Rules** look at the visitor's country, the site they come from, their device or their browser's language. **View as** beside the preview shows the result. Rules use what the browser and the server's proxy report, so they tailor the page; they don't keep anything private, and a Location rule isn't a legal block for a country.
   - **Location** is available only when the installation's operator has set it up; otherwise it's shown as unavailable, with the reason. A visitor's country isn't always known. Then a rule with "is" doesn't fit, and one with "is not" does.
 - **Lock** asks for something before the link opens: a code of 6 to 8 digits, a password of at least 8 characters, a date of birth or a confirmation that the content is sensitive. You make up the code or password and share it yourself, for example in a newsletter, in a private group or at a show: COVALink sends it to no one, and visitors can't ask for it on your page. Until then, the page shows the link's title, description and thumbnail, but doesn't contain the address.
 
@@ -177,7 +184,7 @@ A theme the editor can't reproduce exactly, such as one created by an older vers
 
 Upload avatars, background images, link thumbnails and images for image blocks from the editor: choose a file, paste a copied image, or drop a file on the upload area. To paste by keyboard, go to the upload button and press Ctrl+V (Cmd+V on a Mac). You can upload JPEG, PNG, WebP and GIF images of up to 5 MiB and 8192 pixels on each side. Every image is converted to WebP and resized, and all metadata, including location data, is removed. The administrator sets how much storage and how many uploads per hour each account gets.
 
-**Animations:** a GIF or an animated WebP can have up to 150 frames, 25 megapixels over all of them (for example 100 frames of 500 × 500), and last up to 5 seconds; animated PNG isn't supported. It plays once when the page opens and then stops. Visitors who ask for reduced motion see its first frame instead, and so do you in the editor. Page backgrounds and link previews on other sites always use the first frame. An animation takes a little more storage, because that first frame is stored too.
+**Animations:** a GIF or an animated WebP can have up to 150 frames, 25 megapixels over all of them (for example 100 frames of 500 × 500), and last up to 5 seconds; animated PNG isn't supported. It plays once when the page opens and then stops. Visitors who ask for reduced motion see its first frame instead. Page backgrounds and link previews on other sites always use the first frame. An animation takes a little more storage, because that first frame is stored too.
 
 **Design in Canva** opens Canva in a new tab and shows how to bring your design back: download it there as a PNG or GIF, then upload it here. COVALink isn't connected to Canva, so you need your own Canva account.
 
@@ -207,9 +214,10 @@ How it counts:
   - The **share** button at the top of your page, and a block's ⋮ share menu, each time it's opened.
   - A **Video** or **Music** player: only the press of its play button. Nothing a visitor does inside the player is counted.
   - A product, and **Visit store** in a product's panel.
-  - Headings, text, dividers and spacers can't be clicked and have no count.
+  - Opening a text card. One that opens by itself on arrival isn't counted.
+  - Headings, plain text, dividers, spacers and collections have no count.
   - All of these are included in your click totals and click rate.
-- **Where the counts show:** on each row in the editor's **Content** section ("0 clicks" too), in a block's own **Insights** tab, per icon in a social block, in the numbers beside the buttons under **Header**, and in **Most clicked** here.
+- **Where the counts show:** on each row in the editor's **Content** section ("0 clicks" too), in a block's own **Insights** tab (as **Clicks**, **Plays**, **Saves**, **Opens** or, for a Subscribe block, confirmed **Sign-ups**), per icon in a social block, in the numbers beside the buttons under **Header**, and in **Most clicked** here.
 - **Not counted:** your own clicks while you're signed in, and anything in the editor's preview: it sends nothing. The same filters as for views apply.
 - Your own signed-in visits, bots and link-preview requests aren't counted, so the numbers are estimates.
 - Whether visitor counts are available depends on how the installation is configured.
@@ -247,7 +255,7 @@ Each profile has a **Media kit** page under Tools: one page to send brands, with
 - **Get started** leads through two steps. **Step 1** adds your numbers for Instagram, TikTok, YouTube or other platforms: followers, and optionally average views and engagement, with the date they were true. Pick your main account, which is shown first. You can skip this step. **Step 2** adds an intro, an optional email for brands (which adds a **Contact me** button), and the period of page numbers to show (the last 28, 90 or 365 days).
 - **Your social numbers are yours to give.** Type them in, or add your **profile link** and press **Fill from profile** to copy the follower count shown on your public Instagram, Facebook, Threads, TikTok or Bluesky profile. It's a shortcut: platforms often refuse servers or change their pages, and then you type the number in. Filled numbers can still be changed.
 - **Where each number came from is shown** with its date: "Followers read from the linked profile" when it was filled and the number, link and date were left as they were, otherwise "Self-reported". COVALink doesn't check that the linked profile is yours. With a profile link, the kit also links to that profile so brands can check. Keep the numbers up to date; nothing refreshes them for you.
-- **Your page numbers** (views, link clicks, click rate, most clicked links and devices) come from COVALink's own [Insights](#insights-and-qr-codes).
+- **Your page numbers** (views, clicks and plays, click rate, most popular links, products, songs and videos, and devices) come from COVALink's own [Insights](#insights-and-qr-codes).
 - **The editor** shows the kit beside the form as brands will see it. You can also add up to six **rates**, such as "Instagram post: $250". **Save** keeps your changes.
 - **Sharing is off until you turn it on.** With **Share my media kit** on and saved, the kit is public at `/<handle>/media-kit` while your profile is published. It's hidden from search engines, but anyone with the link can see it, including your email and rates if you added them. To make a PDF, open it and print from your browser.
 

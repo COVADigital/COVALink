@@ -10,6 +10,7 @@ import { isMediaUrl } from "@/lib/validation/media";
 import { Carousel } from "./carousel";
 import { PageDialog, ShareMenu } from "./page-share";
 import { Picture } from "./picture";
+import { useHydrated, usePopup } from "./sheet-blocks";
 
 /** Which part of the page is shown: the blocks (Home) or the products (Shop). */
 export type ProfileViewName = "home" | "shop";
@@ -63,13 +64,13 @@ export function ShopPill({ view, handle, onView }: { view: ProfileViewName; hand
 }
 
 /** The Shop card among the Home blocks: the first four covers, "Shop" and the number of products. */
-export function ShopCard({ products, env, handle, onView }: { products: readonly ProductBlock[]; env: ShopEnv; handle?: string; onView?: (view: ProfileViewName) => void }) {
+export function ShopCard({ products, handle, onView }: { products: readonly ProductBlock[]; handle?: string; onView?: (view: ProfileViewName) => void }) {
   const covers = products.slice(0, 4).map((p) => photosOf(p)[0]);
   const face = (
     <>
       <span className="pp-shop-mosaic" aria-hidden="true">
         {Array.from({ length: 4 }, (_, i) =>
-          covers[i] ? <Picture key={i} src={covers[i].src} mode={env.mode} alt="" loading="lazy" decoding="async" /> : <span key={i} />,
+          covers[i] ? <Picture key={i} src={covers[i].src} alt="" loading="lazy" decoding="async" /> : <span key={i} />,
         )}
       </span>
       <span className="pp-product-title">Shop</span>
@@ -104,13 +105,13 @@ function Arrows({ count, index, onIndex, className }: { count: number; index: nu
 }
 
 /** All of a product's photos, one at a time, with arrows and dots. Nothing moves by itself. */
-function Gallery({ photos, mode }: { photos: ProductBlock["config"]["photos"]; mode: ShopEnv["mode"] }) {
+function Gallery({ photos }: { photos: ProductBlock["config"]["photos"] }) {
   const [index, setIndex] = useState(0);
   const photo = photos[index];
   return (
     <div className="pp-gallery" role="group" aria-roledescription="carousel" aria-label="Photos">
       <div className="pp-gallery-stage">
-        <Picture key={photo.src} src={photo.src} mode={mode} alt={photo.alt} decoding="async" />
+        <Picture key={photo.src} src={photo.src} alt={photo.alt} decoding="async" />
         {photos.length > 1 && <Arrows count={photos.length} index={index} onIndex={setIndex} className="pp-gallery-move" />}
       </div>
       {photos.length > 1 && (
@@ -131,7 +132,7 @@ function ProductDetail({ product, env, host, onClose }: { product: ProductBlock;
   return (
     <PageDialog title={title} onClose={onClose}>
       <div className="pp-product-detail">
-        {photos.length > 0 && <Gallery photos={photos} mode={env.mode} />}
+        {photos.length > 0 && <Gallery photos={photos} />}
         {price && <p className="pp-product-price">{price}</p>}
         {description && <p className="pp-product-about">{description}</p>}
         {host && <p className="pp-product-host">{host}</p>}
@@ -149,8 +150,9 @@ function ProductDetail({ product, env, host, onClose }: { product: ProductBlock;
  * JavaScript a plain press opens the pop-up instead, and a press with a modifier key or the middle button keeps the link.
  * The photo arrows and the share menu are siblings of the link, never inside it.
  */
-export function ProductItem({ product, env, layout, eager }: { product: ProductBlock; env: ShopEnv; layout: Layout; eager: boolean }) {
-  const [open, setOpen] = useState(false);
+export function ProductItem({ product, env, layout, eager, autoOpen }: { product: ProductBlock; env: ShopEnv; layout: Layout; eager: boolean; autoOpen?: boolean }) {
+  const hydrated = useHydrated();
+  const { open, show, close, trigger } = usePopup<HTMLAnchorElement>(autoOpen && hydrated);
   const [photo, setPhoto] = useState(0);
   const { title, url, price, description, commission } = product.config;
   const photos = photosOf(product);
@@ -161,16 +163,16 @@ export function ProductItem({ product, env, layout, eager }: { product: ProductB
   const press = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    setOpen(true);
+    show();
   };
   return (
     <div className="pp-product" data-layout={layout}>
       <div className="pp-product-media">
-        {shown && <Picture className="pp-product-photo" src={shown.src} mode={env.mode} alt={shown.alt} loading={eager ? "eager" : "lazy"} decoding="async" />}
+        {shown && <Picture className="pp-product-photo" src={shown.src} alt={shown.alt} loading={eager ? "eager" : "lazy"} decoding="async" />}
         {layout !== "list" && photos.length > 1 && <Arrows count={photos.length} index={photo} onIndex={setPhoto} className="pp-product-move" />}
       </div>
       <div className="pp-product-text">
-        <a className="pp-product-link" href={productHref(product, env)} aria-haspopup="dialog" {...outbound(env)} onClick={press}>
+        <a ref={trigger} className="pp-product-link" href={productHref(product, env)} aria-haspopup="dialog" {...outbound(env)} onClick={press}>
           <span className="pp-product-title">{title}</span>
         </a>
         {meta && <span className="pp-product-meta">{meta}</span>}
@@ -188,16 +190,14 @@ export function ProductItem({ product, env, layout, eager }: { product: ProductB
           press={profileId ? { profileId, blockId: product.id } : undefined}
         />
       )}
-      {open && <ProductDetail product={product} env={env} host={host} onClose={() => setOpen(false)} />}
+      {open && <ProductDetail product={product} env={env} host={host} onClose={close} />}
     </div>
   );
 }
 
 /** The shop page's products in the owner's layout. */
 export function ShopProducts({ products, layout, env }: { products: readonly ProductBlock[]; layout: Layout; env: ShopEnv }) {
-  if (products.length === 0) {
-    return env.mode === "preview" ? <p className="pp-incomplete">Nothing on your shop yet: add a product on the Shop tab.</p> : null;
-  }
+  if (products.length === 0) return null;
   const items: ReactNode[] = products.map((p, i) => (
     <li key={p.id} className="pp-block" id={`profile-block-${p.id}`} data-block-id={p.id} data-block-type="product">
       <ProductItem product={p} env={env} layout={layout} eager={i < 2} />

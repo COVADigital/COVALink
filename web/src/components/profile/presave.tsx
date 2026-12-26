@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { releasedLabel, serviceAction } from "@/features/blocks/presave";
 import type { ServiceLabel } from "@/features/blocks/presave-services";
 import type { LinkIcon, LinkLock } from "@/features/blocks/link-options";
@@ -12,6 +12,7 @@ import type { Shared } from "./page-share";
 import { Picture } from "./picture";
 import { ServiceLogo } from "./service-logo";
 import { Sheet } from "./sheet";
+import { useHydrated, usePopup } from "./sheet-blocks";
 
 export interface PreSaveService {
   key: string;
@@ -51,7 +52,6 @@ export interface PreSaveProps {
   share?: Shared;
 }
 
-const noopSubscribe = () => () => {};
 /** A device that slept or changed its clock is caught up with at least this often. */
 const RECHECK = 60_000;
 /** An unlock's pass is given up this long before the server would, for the time its answer took. */
@@ -109,12 +109,9 @@ function Line({ services, released, artist, releaseDay }: { services: PreSaveSer
 export function PreSave(props: PreSaveProps) {
   const { blockId, artist, thumbnail, icon, layout, inCards, services, lock, mode, autoOpen } = props;
   const { released, offset } = useRelease(props.releaseAt, props.now, mode);
-  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
-  // Null until the visitor opens or closes it, so auto-expand opens it once.
-  const [chosen, setChosen] = useState<boolean | null>(null);
+  const hydrated = useHydrated();
   const [unlocked, setUnlocked] = useState<{ hrefs: Map<string, string>; until: number; thankYou?: string } | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const open = chosen ?? (autoOpen && hydrated);
+  const { open, show, close, trigger } = usePopup(autoOpen && hydrated);
   const title = released ? props.releasedTitle : props.title;
 
   const image = isMediaUrl(thumbnail) ? thumbnail : undefined;
@@ -126,7 +123,7 @@ export function PreSave(props: PreSaveProps) {
   const face: ReactNode = (
     <>
       {image ? (
-        <Picture className="pp-thumb" src={image} mode={mode} alt="" loading="lazy" decoding="async" />
+        <Picture className="pp-thumb" src={image} alt="" loading="lazy" decoding="async" />
       ) : Icon || card ? (
         <span className="pp-thumb pp-thumb-icon" aria-hidden="true">
           {Icon ? <Icon /> : <LINK_ICON_COMPONENTS.music />}
@@ -156,19 +153,19 @@ export function PreSave(props: PreSaveProps) {
           // An unlock lasts for this page view, or until its pass runs out.
           opened={() => {
             if (!unlocked || Date.now() >= unlocked.until) return false;
-            setChosen(true);
+            show();
             return true;
           }}
           onUnlock={(body) => {
             const answer = body as { services: { key: string; href: string }[]; expiresIn: number; thankYou?: string };
             setUnlocked({ hrefs: new Map(answer.services.map((s) => [s.key, s.href])), until: Date.now() + answer.expiresIn * 1000 - PASS_MARGIN, thankYou: answer.thankYou });
-            setChosen(true);
+            show();
           }}
         >
           {face}
         </LockedLink>
       ) : (
-        <button type="button" className={className} aria-haspopup="dialog" onClick={() => setChosen(true)}>
+        <button ref={trigger} type="button" className={className} aria-haspopup="dialog" onClick={show}>
           {face}
         </button>
       )}
@@ -180,13 +177,13 @@ export function PreSave(props: PreSaveProps) {
           title={title}
           released={released}
           offset={offset}
-          onClose={() => setChosen(false)}
+          onClose={close}
           onPress={(e) => {
             if (!unlocked || Date.now() < unlocked.until) return true;
             // The pass has run out: its address would be refused, so close the pop-up and ask again.
             e.preventDefault();
             e.currentTarget.closest("dialog")?.close();
-            setChosen(false);
+            close();
             trigger.current?.click();
             return false;
           }}
@@ -205,7 +202,7 @@ function Panel(props: PreSaveProps & { released: boolean; offset: number; onClos
   return (
     <Sheet title={title} onClose={props.onClose} share={props.share}>
       <p className="pp-panel-sub">{released ? "Out now" : `Releases on ${releaseDay}`}</p>
-      {isMediaUrl(thumbnail) && <Picture className="pp-presave-cover" src={thumbnail} mode={mode} alt="" decoding="async" />}
+      {isMediaUrl(thumbnail) && <Picture className="pp-presave-cover" src={thumbnail} alt="" decoding="async" />}
       <p className="pp-panel-name">{title}</p>
       <p className="pp-panel-sub">{artist}</p>
       {!released && <Countdown target={props.releaseAt} offset={props.offset} />}

@@ -1,4 +1,3 @@
-import type { Block } from "@/features/blocks/block";
 import { getSocialPlatform, socialDestination } from "@/features/blocks/social-platforms";
 import { isPublicNow } from "@/features/blocks/visibility";
 import type { FooterData } from "@/features/legal/footer";
@@ -21,9 +20,8 @@ export interface PreviewSite {
 /** What the editor preview shows: the live page's row, with the pop-ups built from the draft. Without `site` (tests), no site pages. */
 export function previewFooter(document: ViewDocument, shopOpen: boolean, now: number, site?: PreviewSite): FooterData {
   const siteName = site?.siteName ?? "this site";
-  const complete = document.blocks.filter((b): b is Block => !("incomplete" in b));
-  const platforms = complete
-    .filter((b) => b.type === "social" && isPublicNow(b, complete, now))
+  const platforms = document.blocks
+    .filter((b) => b.type === "social" && isPublicNow(b, document.blocks, now))
     .flatMap((b) => (b.type === "social" ? b.config.items.filter((i) => !i.hidden && socialDestination(i.platform, i.url)).map((i) => getSocialPlatform(i.platform)?.label) : []));
   const joined = new Date(site?.createdAt ?? now);
   const handle = site?.handle ?? document.header.displayName;

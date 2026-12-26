@@ -18,6 +18,7 @@ import { handleViewBeacon } from "@/features/analytics/beacon";
 import { handleClick, handleSocialClick } from "@/features/analytics/click";
 import { recordEvent } from "@/features/analytics/ingest";
 import { getBlockClicks, getInsights, getProfileAnalytics, getShopInsights } from "@/features/analytics/service";
+import { kitStats } from "@/features/media-kit/stats";
 import type { MediaKind } from "@/features/media/constants";
 import { processImage, type ProcessedImage } from "@/features/media/pipeline";
 import * as media from "@/features/media/service";
@@ -462,6 +463,14 @@ describe("insights", () => {
     expect(data.topLinks[0]).toMatchObject({ blockId: ID(1), title: "Mug", clicks: 2, url: "https://store.example.com/1", thumbnail: a1 });
     expect(data.topLinks.map((l) => l.blockId)).not.toContain(null);
     expect((await getInsights(alice, profileId)).lifetime.clicks).toBe(6);
+  });
+
+  it("keeps a product nobody can reach out of the public media kit", async () => {
+    await seedClicks();
+    const titles = async () => (await kitStats(alice, profileId, 28)).topLinks.map((l) => l.title);
+    expect(await titles()).toContain("Mug");
+    await publish(alice, profileId, [P(1, a1, { title: "Mug" })], SHOP_OFF);
+    expect(await titles()).not.toContain("Mug");
   });
 
   it("returns per-target and top-bar counts beside the block counts", async () => {

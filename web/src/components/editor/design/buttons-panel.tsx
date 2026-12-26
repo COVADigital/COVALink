@@ -140,7 +140,7 @@ function SocialCard({ list, theme }: Omit<PanelProps, "onBack">) {
           {hard.join(", ")} {hard.length === 1 ? "is" : "are"} hard to see on your buttons in {hard.length === 1 ? "its" : "their"} own color.
         </p>
       )}
-      <SwitchRow id="social-outline" label="Outline" hint="A thin ring around each icon." checked={look.outline === true} onChange={(on) => set({ ...look, outline: on })} />
+      <SwitchRow id="social-outline" label="Outline" checked={look.outline === true} onChange={(on) => set({ ...look, outline: on })} />
       <p className="text-xs text-cl-ink-2">Some brands allow their logo only in its own colors, black or white. Check a brand&apos;s rules before you change its colors.</p>
     </PanelCard>
   );

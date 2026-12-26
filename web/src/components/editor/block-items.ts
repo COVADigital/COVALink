@@ -1,10 +1,10 @@
-import type { ViewBlock } from "@/components/profile/blocks";
 import type { Archived, Block } from "@/features/blocks/block";
 import { BLOCK_DEFINITIONS, BLOCK_INPUT_SCHEMAS, isEditableBlockType, type EditableBlockType } from "@/features/blocks/definitions";
 import { issueField, type BlockInput } from "@/features/blocks/input";
 import { currentService, getService } from "@/features/blocks/presave-services";
 import { getSocialPlatform } from "@/features/blocks/social-platforms";
 import { contactDisplayName } from "@/features/blocks/vcard";
+import { hasThumbnail, isCollectable, powerUpsOf, type PowerUps } from "@/features/blocks/power-ups";
 
 /**
  * Editor-side block list state (client-safe, no React). Blocks hold raw form
@@ -71,11 +71,7 @@ function initialRows(type: EditableBlockType, config: object): SocialRow[] | und
   return Array.isArray(items) ? toRows(items as Omit<SocialRow, "key">[]) : [];
 }
 
-/** Blocks a schedule, rules, a lock, an animation and a priority can be set on. */
-export const hasPowerUps = (type: EditableBlockType) => type === "link" || type === "presave";
-
-/** Blocks a collection can hold: links, pre-saves, songs, and products shown on Home. */
-export const isCollectable = (type: EditableBlockType) => hasPowerUps(type) || type === "music" || type === "product";
+export { isCollectable };
 
 /** A new row: hidden until it has an address, with the service's usual label. */
 export function newServiceRow(service: string): ServiceRow {
@@ -90,10 +86,11 @@ function initialServices(config: object): ServiceRow[] {
     : [];
 }
 
+/** A block's rules, held apart from its string fields. A link and a pre-save always have the list. */
 function initialRules(type: EditableBlockType, config: object): RuleInput[] | undefined {
-  if (!hasPowerUps(type)) return undefined;
   const { rules } = config as { rules?: unknown };
-  return Array.isArray(rules) ? rules.map((r: RuleInput) => ({ ...r })) : [];
+  if (Array.isArray(rules)) return rules.map((r: RuleInput) => ({ ...r }));
+  return type === "link" || type === "presave" ? [] : undefined;
 }
 
 function initialPhotos(config: object): ProductPhotoInput[] {
@@ -127,7 +124,7 @@ export function toEditorItems(blocks: readonly LoadedBlock[], sizes?: ImageSizes
           ...(size ? { width: String(size.width), height: String(size.height) } : {}),
         },
         ...(b.type === "social" ? { rows: initialRows(b.type, b.config) } : {}),
-        ...(hasPowerUps(b.type) ? { rules: initialRules(b.type, b.config) } : {}),
+        ...(initialRules(b.type, b.config) ? { rules: initialRules(b.type, b.config) } : {}),
         ...(b.type === "presave" ? { services: initialServices(b.config) } : {}),
         ...(b.type === "product" ? { photos: initialPhotos(b.config) } : {}),
       },
@@ -147,9 +144,24 @@ export function createItem(type: EditableBlockType): EditableItem {
 }
 
 export function duplicateItem(item: EditableItem): EditableItem {
-  // Only one link or pre-save at a time is animated or prioritized, so a copy isn't.
-  const values = { ...item.values, ...(hasPowerUps(item.type) ? { animation: "none", priority: "none" } : {}) };
+  // Only one block at a time is animated or prioritized, so a copy isn't.
+  const values = { ...item.values };
+  if (values.animation) values.animation = "none";
+  if (values.priority) values.priority = "none";
   return { ...item, id: newBlockId(), values, ...(item.rows ? { rows: toRows(item.rows) } : {}) };
+}
+
+/**
+ * What a player made from a link takes over: its schedule, animation and rules, without the other addresses a rule
+ * set (a player has one address). `left` is the collection the player moves out of; anything that keeps that
+ * collection from some visitors hides the player, so it never shows where or when the link didn't.
+ */
+export function playerOptions(link: EditableItem, left?: EditableItem): Pick<EditableItem, "visible" | "rules"> & { values: FieldValues } {
+  const restricted = left && (!left.visible || left.values.showAt || left.values.hideAt || left.rules?.some((r) => r.then === "hide"));
+  const rules = (link.rules ?? []).filter((r) => r.then === "hide" || r.title).map((r) => ({ ...r, url: "" }));
+  const { showAt = "", hideAt = "", animation = "" } = link.values;
+  // A player has no surface to shimmer.
+  return { visible: link.visible && !restricted, values: { showAt, hideAt, animation: animation === "shimmer" ? "none" : animation }, ...(rules.length ? { rules } : {}) };
 }
 
 /** Archives a block, remembering whether its owner had hidden it: saving turns `visible` off. */
@@ -169,29 +181,42 @@ export function newSocialRow(): SocialRow {
  * dimensions.
  */
 export function itemConfig(item: EditableItem): Record<string, unknown> {
+  const config = formConfig(item);
+  // Only a link and a pre-save start with these fields. Elsewhere, one switched off again is left out, or it would read as a change.
+  const defaults: object = BLOCK_DEFINITIONS[item.type].defaults();
+  for (const key of ["animation", "priority", "showAt", "hideAt"]) if (!(key in defaults) && (config[key] === "none" || config[key] === "")) delete config[key];
+  return config;
+}
+
+/** Which power-ups apply to the item as the editor holds it. */
+export const powerUpsFor = (item: EditableItem): PowerUps => powerUpsOf(item.type, itemConfig(item));
+
+function formConfig(item: EditableItem): Record<string, unknown> {
+  const rules = item.rules?.length ? { rules: item.rules } : {};
   if (item.type === "image") {
-    const { src = "", alt = "", decorative, caption = "", href = "", aspect = "auto" } = item.values;
-    return { src, alt, decorative: decorative === "true", caption, href, aspect };
+    const { src = "", alt = "", decorative, caption = "", href = "", aspect = "auto", showAt, hideAt, animation } = item.values;
+    const options = Object.fromEntries(Object.entries({ showAt, hideAt, animation }).filter(([, v]) => v));
+    return { src, alt, decorative: decorative === "true", caption, href, aspect, ...options, ...rules };
   }
   if (item.type === "link") return { ...item.values, rules: item.rules ?? [] };
   if (item.type === "presave") return { ...item.values, rules: item.rules ?? [], services: item.services ?? [] };
   if (item.type === "video" || item.type === "music") {
     const { showTitle, ...values } = item.values;
     // On unless switched off, and only "off" is sent.
-    return { ...values, ...(showTitle === "false" ? { showTitle: false } : {}), ...(item.type === "music" ? { isNew: values.isNew === "true" } : {}) };
+    return { ...values, ...rules, ...(showTitle === "false" ? { showTitle: false } : {}), ...(item.type === "music" ? { isNew: values.isNew === "true" } : {}) };
   }
   if (item.type === "text") {
     const card = item.values.card === "true";
-    return { ...item.values, title: card ? item.values.title : "", card };
+    return { ...item.values, ...rules, title: card ? item.values.title : "", card };
   }
   // `addedAt` is the server's: the contract refuses it from a form, and the saved one is kept.
   // The switches and the collection are stored only when set; a product that isn't on Home has no collection.
   if (item.type === "product") {
     const { onPage, commission, collection } = item.values;
     const plain = Object.entries(item.values).filter(([k]) => !["addedAt", "onPage", "commission", "collection"].includes(k));
-    return { ...Object.fromEntries(plain), photos: item.photos ?? [], ...(onPage === "true" ? { onPage: true, ...(collection ? { collection } : {}) } : {}), ...(commission === "true" ? { commission: true } : {}) };
+    return { ...Object.fromEntries(plain), ...rules, photos: item.photos ?? [], ...(onPage === "true" ? { onPage: true, ...(collection ? { collection } : {}) } : {}), ...(commission === "true" ? { commission: true } : {}) };
   }
-  return item.rows ? { ...item.values, items: item.rows.map(({ platform, url, hidden, color }) => ({ platform, url, ...(hidden && { hidden }), ...(color && { color }) })) } : item.values;
+  return item.rows ? { ...item.values, ...rules, items: item.rows.map(({ platform, url, hidden, color }) => ({ platform, url, ...(hidden && { hidden }), ...(color && { color }) })) } : { ...item.values, ...rules };
 }
 
 const issueFields = (issues: readonly { path: readonly PropertyKey[]; message: string }[]) => {
@@ -233,14 +258,14 @@ export function toBlockInput(items: readonly EditableItem[]): BlockInput[] {
   return items.map((i) => ({ id: i.id, type: i.type, visible: i.visible, ...(i.archived ? { archived: i.archived } : {}), config: itemConfig(i) }));
 }
 
-/** Blocks for the shared preview renderer: invalid blocks become placeholders; archived ones are left out. */
-export function toViewBlocks(items: readonly EditableItem[]): ViewBlock[] {
-  return items.flatMap((i): ViewBlock[] => {
-    if (i.archived) return [];
+/** Blocks for the shared preview renderer: unfinished and archived ones are left out, as visitors never get them. */
+export function toViewBlocks(items: readonly EditableItem[]): Block[] {
+  // An unfinished collection takes its links with it, so they don't jump out onto the page.
+  const unfinished = new Set(items.filter((i) => i.type === "collection" && !validateItem(i).ok).map((i) => i.id));
+  return items.flatMap((i): Block[] => {
+    if (i.archived || unfinished.has(i.values.collection)) return [];
     const v = validateItem(i);
-    // An unfinished product that isn't on Home waits out of sight; the Shop view only draws finished ones.
-    if (!v.ok && !inLinks(i)) return [];
-    return [v.ok ? v.block : { id: i.id, type: i.type, visible: i.visible, incomplete: true, collection: i.values.collection || undefined }];
+    return v.ok ? [v.block] : [];
   });
 }
 
@@ -258,7 +283,7 @@ export function itemLabel(item: EditableItem): string {
     case "heading":
       return pick(item.values.text, "Untitled heading");
     case "text":
-      return pick(item.values.markdown, "Empty text");
+      return pick((item.values.card === "true" && item.values.title) || item.values.markdown, "Empty text");
     case "divider":
       return "Divider";
     case "social": {
@@ -297,7 +322,7 @@ export const imageSources = (items: readonly EditableItem[]) =>
   items.flatMap((i) => {
     if (i.type === "product") return (i.photos ?? []).flatMap((p) => (p.src ? [p.src] : []));
     if (i.type === "video" || i.type === "music") return i.values.cover ? [i.values.cover] : [];
-    const src = i.type === "image" ? i.values.src : hasPowerUps(i.type) ? i.values.thumbnail : "";
+    const src = i.type === "image" ? i.values.src : hasThumbnail(i.type) ? i.values.thumbnail : "";
     return src ? [src] : [];
   });
 
@@ -313,10 +338,8 @@ export function collectionOf(item: EditableItem, items: readonly EditableItem[])
   return id && items.some((i) => i.id === id && i.type === "collection" && !i.archived) ? id : "";
 }
 
-const COUNTED_TYPES = new Set<EditableBlockType>(["link", "social", "email", "phone", "contact", "subscribe", "message", "video", "music", "product", "presave"]);
-
-/** Whether the row shows a click count, "0 clicks" included: what a visitor can press. An image counts only when it links somewhere. */
-export const countsClicks = (item: EditableItem) => COUNTED_TYPES.has(item.type) || (item.type === "image" && Boolean(item.values.href?.trim()));
+/** Whether the row shows a click count, "0 clicks" included: what a visitor can press. */
+export const countsClicks = (item: EditableItem) => powerUpsFor(item).insights;
 
 /** Short platform name of a social row, for control labels and announcements. */
 export const rowLabel = (row: SocialRow) => getSocialPlatform(row.platform)?.label ?? "link";

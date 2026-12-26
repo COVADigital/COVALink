@@ -3,10 +3,12 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { audienceContacts, profiles } from "@/db/schema";
-import { isReleased } from "@/features/blocks/presave";
+import type { BlockType } from "@/features/blocks/definitions";
+import { blockTitle } from "@/features/blocks/title";
 import { isPublicNow } from "@/features/blocks/visibility";
 import { readDocument } from "@/features/profiles/document";
 import { getSetting } from "@/features/settings/service";
+import { productReachable } from "@/features/shop/products";
 import { AppError } from "@/lib/errors";
 import { DEVICES, type Device } from "./classify";
 import { fillDaily, totals, type DailyRow, type Totals } from "./metrics";
@@ -26,18 +28,17 @@ export const TOP_LIMIT = 10;
 
 export interface LinkStat {
   blockId: string;
-  /**
-   * The link's title in the current published snapshot ("Social links" for a
-   * social block, "Image: {alt}" or "Image" for an image); null when the
-   * block no longer exists.
-   */
+  /** The block's name in the current published snapshot (`blockTitle`); null when the block no longer exists. */
   title: string | null;
+  type: BlockType | null;
   hidden: boolean;
   /** Where the block leads and its picture, when it is a link or a linked image. */
   url: string | null;
   thumbnail: string;
   icon: string;
   clicks: number;
+  /** How many of the clicks only opened the block's share menu. */
+  shares: number;
 }
 
 export interface BreakdownRow<K extends string | null = string | null> {
@@ -96,8 +97,8 @@ export async function getProfileAnalytics(
              count(distinct visitor_hash) filter (where type = 'click')::int as clickers
       from analytics_events where ${scope}
       group by 1`),
-    db.execute<{ block_id: string; clicks: number }>(sql`
-      select block_id, count(*)::int as clicks from analytics_events
+    db.execute<{ block_id: string; clicks: number; shares: number }>(sql`
+      select block_id, count(*)::int as clicks, (count(*) filter (where target = 'share'))::int as shares from analytics_events
       where ${scope} and type = 'click' and block_id is not null
       group by block_id order by clicks desc, block_id limit ${limit}`),
     breakdown("referrer_host", scope, limit),
@@ -109,32 +110,21 @@ export async function getProfileAnalytics(
     rangeDays(range),
     dailyRows.map((r) => ({ day: r.day, views: r.views, clicks: r.clicks, visitors: r.visitors, viewsWithoutHash: r.unhashed, clickers: r.clickers })),
   );
-  const blocks = profile.published ? readDocument(profile.published, profile.label).doc.blocks : [];
+  const doc = profile.published ? readDocument(profile.published, profile.label).doc : null;
+  const blocks = doc?.blocks ?? [];
   const topLinks = linkRows.map((r): LinkStat => {
     const block = blocks.find((b) => b.id === r.block_id);
-    // Social clicks are aggregated per block, so the block is the row.
-    const title =
-      block?.type === "link"
-        ? block.config.title
-        : block?.type === "presave"
-          ? (isReleased(block.config, Date.now()) && block.config.releasedTitle) || block.config.title
-        : block?.type === "social"
-          ? "Social links"
-          : block?.type === "image"
-            ? block.config.alt
-              ? `Image: ${block.config.alt}`
-              : "Image"
-            : block?.type === "product"
-              ? block.config.title
-              : null;
     return {
       blockId: r.block_id,
-      title,
-      hidden: Boolean(block && !isPublicNow(block, blocks, Date.now())),
+      // Social clicks are aggregated per block, so the block is the row.
+      title: block ? blockTitle(block, Date.now()) : null,
+      type: block?.type ?? null,
+      hidden: Boolean(doc && block && !(block.type === "product" ? productReachable(doc, block, Date.now()) : isPublicNow(block, blocks, Date.now()))),
       url: block?.type === "link" || block?.type === "product" ? block.config.url : block?.type === "image" ? (block.config.href ?? null) : null,
       thumbnail: block?.type === "link" || block?.type === "presave" ? (block.config.thumbnail ?? "") : block?.type === "image" ? block.config.src : block?.type === "product" ? block.config.photos[0].src : "",
       icon: ((block?.type === "link" || block?.type === "presave") && block.config.icon) || "",
       clicks: r.clicks,
+      shares: r.shares,
     };
   });
   const deviceCounts = new Map<string | null, number>(deviceRows.map((r) => [r.key, r.views]));
@@ -296,11 +286,18 @@ export interface BlockClicks {
 export async function getBlockClicks(
   ownerId: string,
   profileId: string,
-): Promise<{ days: number; clicks: Record<string, BlockClicks>; targets: Record<string, Record<string, TargetClicks>>; topBar: Record<string, TargetClicks> }> {
+): Promise<{
+  days: number;
+  clicks: Record<string, BlockClicks>;
+  targets: Record<string, Record<string, TargetClicks>>;
+  topBar: Record<string, TargetClicks>;
+  /** Confirmed sign-ups per Subscribe block; contacts aren't purged, so `total` is all of them. */
+  signups: Record<string, TargetClicks>;
+}> {
   const days = await getSetting("analytics.retentionDays");
-  if (!z.uuid().safeParse(profileId).success) return { days, clicks: {}, targets: {}, topBar: {} };
+  if (!z.uuid().safeParse(profileId).success) return { days, clicks: {}, targets: {}, topBar: {}, signups: {} };
   const kept = sql`e.profile_id = ${profileId} and p.owner_id = ${ownerId} and e.type = 'click' and e.occurred_at > now() - make_interval(days => ${days}::int)`;
-  const [rows, parts] = await Promise.all([
+  const [rows, parts, joined] = await Promise.all([
     db.execute<{ block_id: string; total: number; week: number; shared: number; shared_week: number }>(sql`
       select e.block_id, count(*)::int as total, count(*) filter (where e.occurred_at > now() - interval '7 days')::int as week,
              count(*) filter (where e.source = ${SHARED_LINK})::int as shared,
@@ -313,6 +310,11 @@ export async function getBlockClicks(
       from analytics_events e join profiles p on p.id = e.profile_id
       where ${kept} and e.target is not null
       group by e.block_id, e.target`),
+    db.execute<{ block_id: string; total: number; week: number }>(sql`
+      select c.block_id, count(*)::int as total, count(*) filter (where c.confirmed_at > now() - interval '7 days')::int as week
+      from audience_contacts c join profiles p on p.id = c.profile_id
+      where c.profile_id = ${profileId} and p.owner_id = ${ownerId} and c.status = 'confirmed' and c.block_id is not null
+      group by c.block_id`),
   ]);
   const targets: Record<string, Record<string, TargetClicks>> = {};
   const topBar: Record<string, TargetClicks> = {};
@@ -321,7 +323,7 @@ export async function getBlockClicks(
     if (r.block_id === null) topBar[r.target] = counts;
     else (targets[r.block_id] ??= {})[r.target] = counts;
   }
-  return { days, clicks: Object.fromEntries(rows.map((r) => [r.block_id, { total: r.total, week: r.week, shared: r.shared, sharedWeek: r.shared_week }])), targets, topBar };
+  return { days, clicks: Object.fromEntries(rows.map((r) => [r.block_id, { total: r.total, week: r.week, shared: r.shared, sharedWeek: r.shared_week }])), targets, topBar, signups: Object.fromEntries(joined.map((r) => [r.block_id, { total: r.total, week: r.week }])) };
 }
 
 export interface ShopProductStat {

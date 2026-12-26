@@ -99,6 +99,37 @@ for (const effect of LINK_ANIMATIONS) {
   });
 }
 
+test("every other card that can be animated plays its effect, and none does with reduced motion", async ({ page }) => {
+  const block = (n: number, type: string, version: number, animation: string, config: object) => ({ id: ID(n), type, version, visible: true, config: { ...config, animation } });
+  const blocks = [
+    block(1, "email", 3, "wiggle", { label: "Write", email: "a@example.com" }),
+    block(2, "phone", 3, "pop", { label: "Call", phone: "+1 555 0100" }),
+    block(3, "contact", 3, "shimmer", { label: "Save contact", firstName: "Ana" }),
+    block(4, "text", 2, "pulse", { markdown: "Words", card: true, title: "Read" }),
+    block(5, "social", 5, "bounce", { items: [{ platform: "github", url: "https://github.com/a" }] }),
+    block(6, "video", 4, "glow", { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }),
+    block(7, "music", 4, "tilt", { url: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC" }),
+    block(8, "image", 3, "flash", { src: cover, width: 600, height: 600, alt: "Cover", decorative: false, aspect: "auto", href: "https://example.com/" }),
+    block(9, "product", 2, "wiggle", { title: "Mug", url: "https://store.example.com/", photos: [{ src: cover, alt: "Mug" }], onPage: true, addedAt: "2026-01-01T00:00:00.000Z" }),
+  ];
+  await seed(blocks);
+  const moving = () =>
+    page.evaluate(() =>
+      document.getAnimations().flatMap((a) => {
+        const target = (a.effect as KeyframeEffect).target?.closest("[data-block-type]");
+        return target && Number(a.effect?.getTiming().duration) > 0 ? [`${target.getAttribute("data-block-type")} ${(a as CSSAnimation).animationName}`] : [];
+      }),
+    );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`/${HANDLE}`);
+  await expect
+    .poll(async () => (await moving()).sort())
+    .toEqual(["contact pp-shimmer", "email pp-wiggle", "image pp-flash", "music pp-tilt", "phone pp-pop", "product pp-wiggle", "social pp-bounce", "text pp-pulse", "video pp-glow"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  expect(await moving()).toEqual([]);
+});
+
 test("a carousel gives a glowing card room, so its glow isn't cut off", async ({ page }) => {
   await seed([collection(9, "carousel"), link(1, "glow", { collection: ID(9) }), link(2, "none", { collection: ID(9) })]);
   await page.goto(`/${HANDLE}`);

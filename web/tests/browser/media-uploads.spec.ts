@@ -123,7 +123,7 @@ test("uploads an avatar through the file picker, selects it, publishes it and sh
   expect(url).toMatch(/^\/media\/[0-9a-f-]{36}\.webp$/);
   await closeImages(page);
   const previewAvatar = previewRoot(page).locator(".pp-avatar");
-  await expect(previewAvatar).toHaveAttribute("src", `${url}?still=1`);
+  await expect(previewAvatar).toHaveAttribute("src", url);
   await expect.poll(() => loaded(previewAvatar)).toBe(true);
   await expect(page.getByTestId("unsaved-indicator")).toBeVisible();
 
@@ -264,7 +264,7 @@ async function copy(page: Page, png?: Buffer) {
 
 const isStill = async (page: Page, url: string) => ((await sharp(await (await page.request.get(url)).body()).metadata()).pages ?? 1) === 1;
 
-test("a GIF is shown still while editing, plays once on the public page, and is never loaded for reduced motion", async ({ page, browser, baseURL }) => {
+test("a GIF is a still in the library, plays once in the preview and on the public page, and is never loaded for reduced motion", async ({ page, browser, baseURL }) => {
   const editor = await createProfile(page, "mediamoving");
   await openImages(page);
   const gif = await img.animation("gif", { width: 400, height: 400, frames: 4, delay: 200 });
@@ -277,11 +277,13 @@ test("a GIF is shown still while editing, plays once on the public page, and is 
   await expect(item.locator("img")).toHaveAttribute("src", `${url}?still=1`);
   await closeImages(page);
   const shown = previewRoot(page).locator(".pp-avatar");
-  await expect(shown).toHaveAttribute("src", `${url}?still=1`);
+  await expect(shown).toHaveAttribute("src", url);
   await expect.poll(() => loaded(shown)).toBe(true);
   await publish(page);
   await page.goto(editor);
-  await expect(page.locator(`img[src="${url}"]`)).toHaveCount(0);
+  // Only the preview draws the animation; the editor's own pictures of it are stills.
+  await expect(previewRoot(page).locator(".pp-avatar")).toHaveAttribute("src", url);
+  await expect(page.locator(`img[src="${url}"]`)).toHaveCount(1);
 
   expect(await isStill(page, `${url}?still=1`)).toBe(true);
   const meta = await sharp(await (await page.request.get(url)).body()).metadata();
@@ -320,7 +322,7 @@ test("takes a pasted or dropped image, and explains itself when there is none", 
   await expect(items(page, "header-image")).toHaveCount(before + 1);
   await expect(box).toBeFocused(); // still there for the next paste
   const pasted = (await items(page, "header-image").first().getAttribute("data-url"))!;
-  await expect(previewRoot(page).locator(".pp-avatar")).toHaveAttribute("src", `${pasted}?still=1`);
+  await expect(previewRoot(page).locator(".pp-avatar")).toHaveAttribute("src", pasted);
 
   // A copied address is not an image, and is never fetched.
   const outside: string[] = [];

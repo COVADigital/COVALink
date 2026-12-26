@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // `use cache` helpers only work inside Next.js; here the cached function runs uncached.
@@ -13,7 +14,8 @@ import { handleViewBeacon } from "@/features/analytics/beacon";
 import { handleClick } from "@/features/analytics/click";
 import { recordEvent, type EventInput } from "@/features/analytics/ingest";
 import { currentSalt } from "@/features/analytics/salts";
-import { getContactInsights, getInsights, getProfileAnalytics, getSourceTraffic } from "@/features/analytics/service";
+import { getBlockClicks, getContactInsights, getInsights, getProfileAnalytics, getSourceTraffic } from "@/features/analytics/service";
+import { kitStats } from "@/features/media-kit/stats";
 import * as svc from "@/features/profiles/service";
 import { setSetting } from "@/features/settings/service";
 import { bootstrapSuperAdmin } from "@/features/setup/service";
@@ -553,6 +555,49 @@ describe("dashboard aggregation and tenant isolation", () => {
     await insert([{ type: "view", at: "2026-11-01T10:00:00Z" }, { type: "view", at: "2026-11-01T10:00:00Z", profile: bobProfileId }]);
     await svc.deleteProfile(alice, profileId);
     expect(await testSql()`select profile_id from analytics_events`).toEqual([{ profile_id: bobProfileId }]);
+  });
+});
+
+describe("numbers for every block", () => {
+  const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+  // A pending sign-up holds the emailed link's token; a confirmed one holds the time.
+  const signUpRow = (profile: string, email: string, blockId: string, status: "confirmed" | "pending", daysAgo = 1) => testSql()`
+    insert into audience_contacts (profile_id, email, status, consent_text, source, block_id, remove_token_hash, confirm_token_hash, confirmed_at)
+    values (${profile}, ${email}, ${status}, 'Yes', 'block', ${blockId}, ${hash(`remove ${profile} ${email}`)},
+            ${status === "pending" ? hash(`confirm ${profile} ${email}`) : null}, ${status === "confirmed" ? new Date(Date.now() - daysAgo * 86_400_000) : null})`;
+
+  it("counts confirmed sign-ups per Subscribe block, for the profile's owner only", async () => {
+    await signUpRow(profileId, "new@example.com", ID(5), "confirmed");
+    await signUpRow(profileId, "old@example.com", ID(5), "confirmed", 30);
+    await signUpRow(profileId, "waiting@example.com", ID(5), "pending");
+    await signUpRow(bobProfileId, "bobs@example.com", ID(5), "confirmed");
+    expect((await getBlockClicks(alice, profileId)).signups).toEqual({ [ID(5)]: { total: 2, week: 1 } });
+    expect((await getBlockClicks(bob, profileId)).signups).toEqual({});
+    expect((await getBlockClicks(bob, bobProfileId)).signups).toEqual({ [ID(5)]: { total: 1, week: 1 } });
+  });
+
+  it("names every kind of block in Top links, and only a deleted one as gone", async () => {
+    await publish(alice, profileId, [
+      { id: ID(11), type: "video", visible: true, config: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Clip" } },
+      { id: ID(12), type: "music", visible: true, config: { url: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", title: "Single" } },
+      { id: ID(13), type: "email", visible: true, config: { label: "Write me", email: "a@example.com" } },
+      { id: ID(14), type: "phone", visible: true, config: { label: "Call me", phone: "+1 555 0100" } },
+      { id: ID(15), type: "contact", visible: true, config: { label: "Save contact", firstName: "Ana" } },
+      { id: ID(16), type: "subscribe", visible: true, config: { title: "Join", buttonLabel: "Go" } },
+      { id: ID(17), type: "message", visible: true, config: { title: "Say hi" } },
+      { id: ID(18), type: "text", visible: true, config: { markdown: "Words", align: "inherit", title: "Read this", card: true } },
+    ], 1);
+    for (let n = 11; n <= 19; n++) await recordEvent(click({ blockId: ID(n) }), { trustProxy: false });
+    const { topLinks } = await getProfileAnalytics(alice, profileId, {}, new Date(), 20);
+    expect(Object.fromEntries(topLinks.map((l) => [l.blockId, l.title]))).toEqual(
+      Object.fromEntries(["Clip", "Single", "Write me", "Call me", "Save contact", "Join", "Say hi", "Read this", null].map((title, i) => [ID(11 + i), title])),
+    );
+    // The media kit is public, so buttons and forms stay out of it. Opening a song's share menu isn't a play.
+    for (const target of [null, null, null, "share", "share"]) await testSql()`insert into analytics_events (profile_id, type, block_id, target, device) values (${profileId}, 'click', ${ID(12)}, ${target}, 'mobile')`;
+    expect((await kitStats(alice, profileId, 28)).topLinks).toEqual([
+      { title: "Single", count: 4, unit: "play" },
+      { title: "Clip", count: 1, unit: "play" },
+    ]);
   });
 });
 

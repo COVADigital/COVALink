@@ -64,7 +64,7 @@ export function LockedLink({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
-    if (!profileId) return setMessage(`Visitors unlock the ${noun} here.`);
+    if (!profileId) return;
     setSending(true);
     setMessage("");
     try {
@@ -146,6 +146,11 @@ export function LockedLink({
           <p role="status" id={`${id}-status`} className="pp-unlock-status">
             {url ? "Unlocked." : message}
           </p>
+          {!profileId && (
+            <span id={`${id}-inert`} className="sr-only">
+              Nothing is sent from the editor preview.
+            </span>
+          )}
           <div className="pp-unlock-actions">
             <button type="button" onClick={() => dialog.current?.close()}>
               Cancel
@@ -155,7 +160,7 @@ export function LockedLink({
                 Open link
               </a>
             ) : (
-              <button type="submit" disabled={sending}>
+              <button type="submit" disabled={sending} aria-disabled={!profileId || undefined} aria-describedby={profileId ? undefined : `${id}-inert`}>
                 {sending ? "Checking…" : ask.action}
               </button>
             )}

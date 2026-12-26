@@ -204,8 +204,12 @@ function ReportDialog({ data, profileId, inert, onClose }: { data: FooterData; p
           <p className="pp-report-status" role="alert">
             {status}
           </p>
-          {inert && <p className="pp-report-status">Reports can’t be sent from the editor preview.</p>}
-          <button type="submit" className="pp-report-send" disabled={inert || state === "sending"}>
+          {inert && (
+            <span id={`${id}-inert`} className="sr-only">
+              Nothing is sent from the editor preview.
+            </span>
+          )}
+          <button type="submit" className="pp-report-send" disabled={state === "sending"} aria-disabled={inert || undefined} aria-describedby={inert ? `${id}-inert` : undefined}>
             {state === "sending" ? "Sending…" : "Send report"}
           </button>
           {(contact || data.contactEmail) && (

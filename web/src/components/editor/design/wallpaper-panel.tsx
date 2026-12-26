@@ -152,12 +152,9 @@ export function WallpaperPanel({
                 />
                 {offerMatch && (
                   <div role="group" aria-labelledby="match-title" className="grid gap-3 rounded-2xl border border-cl-line bg-cl-inset p-4">
-                    <div className="grid gap-0.5">
-                      <p id="match-title" className="text-sm font-semibold">
-                        Update colors to match?
-                      </p>
-                      <p className="text-xs text-cl-ink-2">Button and text colors that read well on this gradient.</p>
-                    </div>
+                    <p id="match-title" className="text-sm font-semibold">
+                      Update colors to match?
+                    </p>
                     <div className="flex flex-wrap justify-end gap-2">
                       <Button type="button" variant="outline" className="rounded-full" onClick={() => setOfferMatch(false)}>
                         Keep mine
@@ -175,7 +172,6 @@ export function WallpaperPanel({
                 <ThemeColor list={list} path="background.gradientTo" label="End color" value={bg.gradientTo} />
                 <ChoiceGroup
                   legend="Gradient direction"
-                  hint="How the colors transition"
                   name="gradient-direction"
                   variant="cards"
                   inline
@@ -212,14 +208,12 @@ export function WallpaperPanel({
             <SwitchRow
               id={themeFieldId("background.animate")}
               label="Animate"
-              hint="Slowly shift the gradient"
               checked={bg.animate === true}
               onChange={(v) => set(pruneBackground({ ...bg, animate: v }))}
             />
             <SwitchRow
               id={themeFieldId("background.noise")}
               label="Noise"
-              hint="Add a subtle grain texture"
               checked={bg.noise === true}
               onChange={(v) => set(pruneBackground({ ...bg, noise: v }))}
             />

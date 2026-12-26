@@ -133,7 +133,12 @@ export function MessageButton({ place, blockId, label, className }: { place: Mes
             <label htmlFor={`${id}-website`}>Website</label>
             <input id={`${id}-website`} name="website" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} />
           </div>
-          <button type="submit" className="pp-btn" disabled={inert || state === "sending"}>
+          {inert && (
+            <span id={`${id}-inert`} className="sr-only">
+              Nothing is sent from the editor preview.
+            </span>
+          )}
+          <button type="submit" className="pp-btn" disabled={inert || state === "sending"} aria-describedby={inert ? `${id}-inert` : undefined}>
             {state === "sending" ? "Sending…" : "Send"}
           </button>
         </div>

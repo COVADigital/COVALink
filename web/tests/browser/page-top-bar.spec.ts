@@ -87,11 +87,8 @@ test("the owner turns the Subscribe button on in the Header section, and the pre
   await page.getByRole("tab", { name: /Header/ }).click();
   await page.getByRole("switch", { name: "Subscribe button" }).click();
   await expect(page.getByRole("note").filter({ hasText: "Email isn't set up on this server" }).filter({ visible: true })).toBeVisible();
-  await preview.getByRole("button", { name: "Subscribe", exact: true }).click();
-  // In the preview the form does nothing.
-  await expect(dialog(page, "Subscribe").getByLabel("Email address")).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await expect(dialog(page, "Subscribe")).toHaveCount(0);
+  // Visitors don't get the button without email, so the preview doesn't either.
+  await expect(preview.getByRole("button", { name: "Subscribe", exact: true })).toHaveCount(0);
   // The section's own Cancel puts the switch back.
   const toggle = page.getByRole("switch", { name: "Subscribe button" });
   await page.getByRole("button", { name: "Cancel", exact: true }).filter({ visible: true }).click();

@@ -91,7 +91,8 @@ test("a banner can be added, published and removed again", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Banner" });
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(page.getByText("Until you add one, visitors see the Classic layout.")).toBeVisible();
-  await expect(preview(page).getByTestId("banner-placeholder")).toBeVisible();
+  await expect(preview(page)).toHaveAttribute("data-layout", "classic");
+  await expect(preview(page).locator(".pp-banner")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Add banner image" }).click();
   await page.getByRole("dialog", { name: "Banner" }).getByRole("button", { name: "Upload or choose an image or GIF" }).click();

@@ -10,7 +10,7 @@ import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { z } from "zod";
 import { FormField } from "@/components/auth/form-field";
 import { AppearanceEditor, useAppearance, type AppearanceInfo } from "@/components/editor/appearance-editor";
-import { AudienceContext } from "@/components/editor/block-editors";
+import { AudienceContext, audienceLive } from "@/components/editor/block-editors";
 import { ContentPanel } from "@/components/editor/content/content-panel";
 import type { ContentTab } from "@/components/editor/content/shop-tab";
 import { PREVIEW_SIZES, PreviewSizeMenu, SIZE_OF_DEVICE, type PreviewSize } from "@/components/editor/content/preview-size";
@@ -26,7 +26,8 @@ import { HeaderPanel } from "@/components/editor/header/header-panel";
 import { useMediaLibrary } from "@/components/editor/media-picker";
 import { useBlockList } from "@/components/editor/use-block-list";
 import { WorkspaceDrawer, type WorkspaceLink } from "@/components/editor/workspace-nav";
-import { blocksFor, type ViewBlock } from "@/components/profile/blocks";
+import { blocksFor } from "@/components/profile/blocks";
+import type { Block } from "@/features/blocks/block";
 import type { PreviewSite } from "@/components/profile/footer-preview";
 import { ProfileView, type ProfileViewName, type ViewDocument } from "@/components/profile/profile-view";
 import {
@@ -89,6 +90,7 @@ export interface EditorProfile {
   /** Presses of a part of a block (a social icon by its position), by block id, and of the top bar's buttons. */
   targets: Record<string, Record<string, TargetClicks>>;
   topBar: Record<string, TargetClicks>;
+  signups: Record<string, TargetClicks>;
   clickDays: number;
   /** Whether the server is told visitors' countries, so link rules can use them. */
   countryKnown: boolean;
@@ -165,7 +167,7 @@ function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; 
 }
 
 /** Draft merged with the live form values, blocks and theme, rendered by the shared ProfileView. */
-function previewDocument(base: ProfileDocument, v: LiveValues, blocks: ViewBlock[], theme: ThemeConfig): ViewDocument {
+function previewDocument(base: ProfileDocument, v: LiveValues, blocks: Block[], theme: ThemeConfig): ViewDocument {
   return {
     ...base,
     settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding, subscribeButton: v.subscribeButton ?? base.settings.subscribeButton, aboutAccount: v.aboutAccount ?? base.settings.aboutAccount, shop: { ...base.settings.shop, ...v.shop }, followers: followersOf(v) ?? undefined },
@@ -696,8 +698,9 @@ export function ProfileEditor({
     settingsIssues +
     new Set([...Object.keys(appearance.serverErrors).map((k) => k.slice("theme.".length)), ...appearance.unfinished].filter((k) => k.startsWith("header."))).size;
   const blockIssues = blocks.items.filter((i) => blocks.errorsFor(i).attention).length;
+  const visitorsGet = audienceLive(audience);
   // A product that isn't on Home isn't "not shown" there.
-  const notShown = blocks.viewBlocks.filter((b) => b.type !== "product" || !("config" in b) || b.config.onPage).length - blocksFor(blocks.viewBlocks, { mode: "preview", now, visitor: visitor ?? undefined }).length;
+  const notShown = blocks.viewBlocks.filter((b) => b.type !== "product" || b.config.onPage).length - blocksFor(blocks.viewBlocks, { now, visitor: visitor ?? undefined, subscribeLive: visitorsGet.subscribeLive, message: visitorsGet.messages }).length;
   const viewingAs = visitor && (["country", "platform", "device", "language"] as const).flatMap((on) => (visitor[on] ? [visitorLabel(on, visitor[on])] : [])).join(", ");
   const page = previewDocument(profile.draft, live, blocks.viewBlocks, appearance.previewTheme);
   const share = { pageUrl: `${profile.origin}/${profile.handle}`, profileId: profile.id };
@@ -722,8 +725,8 @@ export function ProfileEditor({
       ? [{ id: i.id, title: i.values.title ?? "", url: i.values.url ?? "", thumbnail: i.values.thumbnail ?? "", icon: i.values.icon ?? "", layout: i.values.layout ?? "", animation: i.values.animation ?? "" }]
       : [],
   );
-  // An animation Enhance can't see among the shown links: on a hidden or archived link, or on a pre-save.
-  const hiddenAnimated = blocks.items.some((i) => (i.type === "presave" || (i.type === "link" && (!i.visible || i.archived))) && (i.values.animation ?? "none") !== "none" && i.values.animation !== "");
+  // Anything animated that the tips don't look at: every block but a link that is shown.
+  const hiddenAnimated = blocks.items.some((i) => !(i.type === "link" && i.visible && !i.archived) && (i.values.animation || "none") !== "none");
   /** Puts the tips chosen in Enhance into the draft, as edits the owner can still change, undo or discard. */
   function applyTips(changes: Changes) {
     for (const [id, change] of Object.entries(changes.links)) {
@@ -1102,7 +1105,7 @@ export function ProfileEditor({
                   verified={profile.verified}
                   mode="preview"
                   site={profile.footerSite}
-                  messages={(audience.messagesAllowed && audience.messages) || undefined}
+                  {...visitorsGet}
                   share={share}
                   now={now}
                   visitor={visitor ?? undefined}
@@ -1137,6 +1140,7 @@ export function ProfileEditor({
         onClose={() => setEnhanceOpen(false)}
         input={{ links: tipLinks, hiddenAnimated, clicks: profile.clicks, theme: appearance.theme, photo: avatarUploaded ? avatar : null, bio: live.bio ?? "" }}
         page={page}
+        services={{ ...visitorsGet, share }}
         verified={profile.verified}
         now={now}
         onApply={applyTips}

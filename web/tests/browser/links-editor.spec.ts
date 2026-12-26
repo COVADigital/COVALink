@@ -283,7 +283,7 @@ test("a password lock keeps the address off the page until the visitor types the
   const password = details.getByLabel("Password", { exact: true }).and(details.locator("input:not([type=checkbox])"));
   await expect(password).toHaveAttribute("aria-invalid", "true");
   await password.fill("open sesame");
-  await details.getByLabel("Explanation (optional)").fill("Ask me for it.");
+  await details.getByLabel("Message before unlocking (optional)").fill("Ask me for it.");
   await publish(page);
 
   const id = await page.locator('[data-testid="profile-preview"] .pp-block').filter({ hasText: "Members" }).first().getAttribute("id");

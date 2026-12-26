@@ -24,6 +24,7 @@ export type LinkLock = (typeof LINK_LOCKS)[number];
 export const LOCK_AGES = ["13", "16", "18", "21"] as const;
 
 export const MAX_LINK_RULES = 10;
+export type LinkAnimation = (typeof LINK_ANIMATIONS)[number];
 
 export const RULE_DEVICES = { mobile: "Phone", tablet: "Tablet", desktop: "Computer" } as const;
 /** Where a visitor came from, by the referring site's host. */
@@ -68,8 +69,14 @@ export const ruleValues = (values: string) => values.split(",").filter(Boolean);
 
 const blank = (v: string) => (v ? v : undefined);
 
-/** A rule of a link, or with `address: false` of a block that has several addresses of its own, so a rule may not set one. */
-const ruleSchema = (address: boolean) => z
+/** What a rule may change besides hiding the block. */
+export type RuleKind = "address" | "title" | "hide";
+
+/**
+ * A rule of a link; with "title", of a block with a title but no single address to set; with "hide", of a block
+ * with no title either.
+ */
+const ruleSchema = (kind: RuleKind) => z
   .object({
     on: z.enum(["country", "platform", "device", "language"]),
     op: z.enum(["is", "is_not"]),
@@ -86,15 +93,29 @@ const ruleSchema = (address: boolean) => z
     if (values.some((v) => !RULE_VALUES[rule.on].includes(v))) ctx.addIssue({ code: "custom", path: ["values"], message: "This choice isn't supported" });
     const base = { ...rule, values: values.join(",") };
     if (rule.then === "hide") return { ...base, title: "", url: "" };
-    if (!address && rule.url) ctx.addIssue({ code: "custom", path: ["url"], message: "This kind of rule can't set another address" });
-    if (!rule.title && !rule.url) ctx.addIssue({ code: "custom", path: ["title"], message: address ? "Add another title, another address or both" : "Add another title" });
+    if (kind === "hide") {
+      ctx.addIssue({ code: "custom", path: ["then"], message: "This kind of rule can only hide" });
+      return base;
+    }
+    if (kind !== "address" && rule.url) ctx.addIssue({ code: "custom", path: ["url"], message: "This kind of rule can't set another address" });
+    if (!rule.title && !rule.url) ctx.addIssue({ code: "custom", path: ["title"], message: kind === "address" ? "Add another title, another address or both" : "Add another title" });
     const url = rule.url ? parseLinkUrl(rule.url) : null;
     if (rule.url && !url) ctx.addIssue({ code: "custom", path: ["url"], message: "Enter a valid http(s) address, like example.com" });
     return { ...base, url: url?.toString() ?? "" };
   });
-export const linkRuleSchema = ruleSchema(true);
-export const titleRuleSchema = ruleSchema(false);
+export const linkRuleSchema = ruleSchema("address");
+export const titleRuleSchema = ruleSchema("title");
+export const hideRuleSchema = ruleSchema("hide");
 export type LinkRule = z.output<typeof linkRuleSchema>;
+
+const RULE_SCHEMAS = { address: linkRuleSchema, title: titleRuleSchema, hide: hideRuleSchema };
+
+export const rulesField = (kind: RuleKind) =>
+  z
+    .array(RULE_SCHEMAS[kind])
+    .max(MAX_LINK_RULES, `Use at most ${MAX_LINK_RULES} rules`)
+    .transform((v) => (v.length ? v : undefined))
+    .optional();
 
 const option = <const T extends readonly string[]>(values: T, message?: string) =>
   z
@@ -108,6 +129,11 @@ const moment = z
   .transform((v) => (v ? new Date(v).toISOString() : undefined))
   .optional();
 
+export const animationField = option(LINK_ANIMATIONS);
+/** Opening the block's own pop-up on arrival, for one that has no single address to redirect to. */
+export const popupPriorityField = option(["expand"]);
+export const scheduleFields = { showAt: moment, hideAt: moment };
+
 export const linkOptionFields = {
   thumbnail: z
     .string()
@@ -119,9 +145,8 @@ export const linkOptionFields = {
     .union([z.literal(""), z.enum(["classic", "featured"])])
     .transform((v) => (v === "featured" ? v : undefined))
     .optional(),
-  animation: option(LINK_ANIMATIONS),
-  showAt: moment,
-  hideAt: moment,
+  animation: animationField,
+  ...scheduleFields,
   priority: option(["redirect"]),
   lock: option(LINK_LOCKS),
   /** The code or password to type. Shared with visitors by the owner, so it is a gate, not an account credential. */
@@ -130,26 +155,20 @@ export const linkOptionFields = {
   lockNote: z.string().trim().max(200, "Use at most 200 characters").transform(blank).optional(),
   /** The collection block this link belongs to. */
   collection: z.union([z.literal(""), z.uuid()]).transform(blank).optional(),
-  rules: z
-    .array(linkRuleSchema)
-    .max(MAX_LINK_RULES, `Use at most ${MAX_LINK_RULES} rules`)
-    .transform((v) => (v.length ? v : undefined))
-    .optional(),
+  rules: rulesField("address"),
 };
 
-const ruleList = <S extends z.ZodType>(rule: S) =>
-  z
-    .array(rule)
-    .max(MAX_LINK_RULES, `Use at most ${MAX_LINK_RULES} rules`)
-    .transform((v) => (v.length ? v : undefined))
-    .optional();
-
 /** A pre-save's options: a link's, except that it opens itself instead of redirecting, and a rule can't set an address. */
-export const presaveOptionFields = { ...linkOptionFields, priority: option(["expand"]), rules: ruleList(titleRuleSchema) };
+export const presaveOptionFields = { ...linkOptionFields, priority: popupPriorityField, rules: rulesField("title") };
 
 export const LINK_OPTION_KEYS = Object.keys(linkOptionFields) as (keyof typeof linkOptionFields)[];
 
 type LinkOptions = { [K in keyof typeof linkOptionFields]?: z.output<(typeof linkOptionFields)[K]> };
+
+/** A schedule whose window can open. */
+export function scheduleRules(c: { showAt?: string; hideAt?: string }, ctx: z.RefinementCtx, noun: string) {
+  if (c.showAt && c.hideAt && c.hideAt <= c.showAt) ctx.addIssue({ code: "custom", path: ["hideAt"], message: `Hide the ${noun} after it's shown` });
+}
 
 /** Rules across fields: a window that can open, and everything a lock needs. */
 export function linkOptionRules(
@@ -158,7 +177,7 @@ export function linkOptionRules(
   noun: "link" | "pre-save" = "link",
 ) {
   const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
-  if (c.showAt && c.hideAt && c.hideAt <= c.showAt) issue("hideAt", `Hide the ${noun} after it's shown`);
+  scheduleRules(c, ctx, noun);
   if (c.lock === "code" && !/^\d{6,8}$/.test(c.lockSecret ?? "")) issue("lockSecret", "Enter a code of 6 to 8 digits");
   if (c.lock === "password" && (c.lockSecret ?? "").trim().length < 8) issue("lockSecret", "Enter at least 8 characters");
   if (c.lock === "birthdate" && !c.lockAge) issue("lockAge", "Choose an age");

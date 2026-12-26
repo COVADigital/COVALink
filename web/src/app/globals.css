@@ -520,16 +520,6 @@
     margin-top: calc(-1 * var(--pp-top, 3rem));
     object-fit: cover;
   }
-  .pp-banner-empty {
-    display: grid;
-    place-items: center;
-    background: color-mix(in srgb, var(--pp-text, #18181b) 10%, var(--pp-bg, #fafafa));
-    color: var(--pp-muted, #52525b);
-  }
-  .pp-banner-empty > svg {
-    width: 2rem;
-    height: 2rem;
-  }
   .pp-header[data-layout="banner"] .pp-avatar {
     position: relative;
     margin-top: calc(var(--pp-avatar-size, 96px) / -2 - 0.5rem);
@@ -1114,6 +1104,10 @@
   /* The share menu on a link. A sibling of the link, never inside it. */
   .pp-link {
     position: relative;
+    height: 100%;
+  }
+  /* The wrapper of an animated block, around its share menu: it passes a card's full height on. */
+  .pp-motion-link {
     height: 100%;
   }
   .pp-link > .pp-btn {
@@ -2241,8 +2235,8 @@
     /* A carousel clips what leaves its row, so give a moving or glowing card room inside it. */
     .pp-cards[data-layout="carousel"]:has(.pp-motion-link[data-motion]) { padding-block: 1.25rem 1.75rem; }
     /* Light runs along the button's edge only, so it never lowers the contrast of the text. */
-    .pp-motion-link[data-motion="shimmer"] > .pp-btn { position: relative; }
-    .pp-motion-link[data-motion="shimmer"] > .pp-btn::after {
+    :is(.pp-motion-link[data-motion="shimmer"], .pp-motion-link[data-motion="shimmer"] > .pp-link) > .pp-btn { position: relative; }
+    :is(.pp-motion-link[data-motion="shimmer"], .pp-motion-link[data-motion="shimmer"] > .pp-link) > .pp-btn::after {
       content: "";
       position: absolute;
       inset: 0;
@@ -2254,9 +2248,9 @@
       pointer-events: none;
     }
     /* A pre-save card's cover is never drawn over, so there the light runs round the words below it. */
-    .pp-motion-link[data-motion="shimmer"] > .pp-card.pp-presave:not(.pp-feature):has(img.pp-thumb)::after { content: none; }
-    .pp-motion-link[data-motion="shimmer"] > .pp-card.pp-presave:not(.pp-feature):has(img.pp-thumb) > .pp-btn-label { position: relative; }
-    .pp-motion-link[data-motion="shimmer"] > .pp-card.pp-presave:not(.pp-feature):has(img.pp-thumb) > .pp-btn-label::after {
+    :is(.pp-motion-link[data-motion="shimmer"], .pp-motion-link[data-motion="shimmer"] > .pp-link) > .pp-card.pp-presave:not(.pp-feature):has(img.pp-thumb)::after { content: none; }
+    :is(.pp-motion-link[data-motion="shimmer"], .pp-motion-link[data-motion="shimmer"] > .pp-link) > .pp-card.pp-presave:not(.pp-feature):has(img.pp-thumb) > .pp-btn-label { position: relative; }
+    :is(.pp-motion-link[data-motion="shimmer"], .pp-motion-link[data-motion="shimmer"] > .pp-link) > .pp-card.pp-presave:not(.pp-feature):has(img.pp-thumb) > .pp-btn-label::after {
       content: "";
       position: absolute;
       inset: 0;
@@ -2987,13 +2981,5 @@
     color: var(--cl-accent-ink);
     font: 600 0.6875rem/1.4 var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
     letter-spacing: 0;
-  }
-  .pp-incomplete {
-    margin: 0;
-    padding: 0.75rem 1rem;
-    border: 1px dashed color-mix(in srgb, var(--pp-text, #18181b) 35%, transparent);
-    border-radius: var(--pp-btn-radius, 12px);
-    color: var(--pp-muted, #52525b);
-    font-size: 0.875em;
   }
 }

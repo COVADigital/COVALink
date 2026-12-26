@@ -142,7 +142,7 @@ describe("shop products", () => {
     const link = { id: ID(9), type: "link", version: 4, visible: true, config: { title: "Home link", url: "https://example.com/" } } as unknown as Block;
     const d = doc([stored(1), link, stored(2, { config: { ...product(), addedAt: ADDED, onPage: true, title: "Blue mug" } })]);
     for (const mode of ["public", "preview"] as const) {
-      expect(blocksFor(d.blocks, { mode, now: NOW }).map((b) => b.id)).toEqual([ID(9), ID(2)]);
+      expect(blocksFor(d.blocks, { now: NOW }).map((b) => b.id)).toEqual([ID(9), ID(2)]);
       const html = renderToStaticMarkup(createElement(ProfileView, { document: d, verified: false, mode, now: NOW }));
       expect(html).toContain("Home link");
       expect(html).toContain("Blue mug");

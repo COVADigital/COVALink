@@ -23,12 +23,8 @@ async function load(profile: OwnedProfile, ownerId: string) {
   return {
     now,
     published: Boolean(published),
-    // Preview mode draws every Subscribe and Message block, working or not, so the ones visitors don't get are left out here.
-    document: {
-      ...page,
-      settings: { ...page.settings, subscribeButton: page.settings.subscribeButton && subscribeLive },
-      blocks: page.blocks.filter((b) => (b.type !== "subscribe" || subscribeLive) && (b.type !== "message" || messages)),
-    },
+    document: page,
+    subscribeLive,
     messages: messages && { ...messages, conversation: undefined },
     site: { siteName, contactEmail: contactEmail || undefined, pages, handle: profile.handle, createdAt: profile.createdAt.getTime() },
   };
@@ -64,6 +60,7 @@ export async function PagePreview({ profile, ownerId }: { profile: OwnedProfile;
               verified={profile.verified}
               mode="preview"
               now={data.now}
+              subscribeLive={data.subscribeLive}
               share={{ pageUrl: new URL(`/${profile.handle}`, env().APP_URL).toString(), profileId: profile.id }}
               messages={data.messages}
               site={data.site}

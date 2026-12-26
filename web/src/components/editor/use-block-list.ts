@@ -14,13 +14,13 @@ import {
   isCollectable,
   SHOP_CONTAINER,
   duplicateItem,
-  hasPowerUps,
   imageSources,
   itemLabel,
   moveItem,
   newBlockId,
   newServiceRow,
   newSocialRow,
+  playerOptions,
   putBack,
   rowLabel,
   serializeItems,
@@ -161,8 +161,10 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
   };
   /** Opens a block's settings where `field` is, and focuses it. */
   function openAt(item: EditableItem, field?: string) {
-    if (item.type === "collection") setOpen(null);
-    else setOpen({ id: item.id, ...placeOf(item.type, field) });
+    const at = placeOf(item.type, field);
+    // A collection is edited in the list; only its power-ups have a screen.
+    if (item.type === "collection" && !at.sub) setOpen(null);
+    else setOpen({ id: item.id, ...at });
     setSelected(item.id);
     focus(...(field ? [blockFieldId(item.id, field)] : []), ctrlId(item.id, "back"), ctrlId(item.id, "toggle"));
   }
@@ -295,9 +297,9 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
       setItems((xs) => xs.map((i) => (i.id === id ? { ...i, values: { ...i.values, [field]: value } } : i)));
       clearServer(id);
     },
-    /** Sets one option of a link, turning it off on every other link, archived ones too: only one can have it, also after a restore. */
+    /** Sets one option of a block, turning it off on every other block, archived ones too: only one can have it, also after a restore. */
     updateOnly(id: string, field: "animation" | "priority", value: string) {
-      const others = items.filter((i) => hasPowerUps(i.type) && i.id !== id && i.values[field] !== "none");
+      const others = items.filter((i) => i.id !== id && (i.values[field] || "none") !== "none");
       setItems((xs) =>
         xs.map((i) => (i.id === id ? { ...i, values: { ...i.values, [field]: value } } : value !== "none" && others.some((o) => o.id === i.id) ? { ...i, values: { ...i.values, [field]: "none" } } : i)),
       );
@@ -482,21 +484,24 @@ export function useBlockList(initial: readonly Block[], kept?: { blocks?: readon
       if (link?.type !== "link" || link.archived || items.length >= MAX_BLOCKS) return;
       const collection = collectionOf(link, items);
       const player = createItem(type);
-      // A video leaves the collection, so it takes the collection's hiding with it.
-      player.visible = link.visible && !(type === "video" && items.find((i) => i.id === collection)?.visible === false);
+      const carried = playerOptions(link, type === "video" ? items.find((i) => i.id === collection) : undefined);
+      player.visible = carried.visible;
+      if (carried.rules) player.rules = carried.rules;
       player.values = {
         ...player.values,
         url,
         title: link.values.title,
         cover: link.values.thumbnail,
+        ...carried.values,
         ...(type === "music" ? { collection, layout: link.values.layout === "featured" ? "expanded" : "compact" } : {}),
       };
-      const next = items.map((i) => (i.id === id ? setAside(i) : i));
+      // Only one block is animated, so the archived link gives its animation up.
+      const next = items.map((i) => (i.id === id ? setAside({ ...i, values: { ...i.values, animation: "none" } }) : i));
       const at = type === "video" && collection ? next.findIndex((i) => i.id === collection) + 1 : next.findIndex((i) => i.id === id);
       next.splice(at, 0, player);
       const text = `“${itemLabel(link)}” is now a ${type} block`;
       setItems(next);
-      setUndo({ key: newBlockId(), text, restore: (xs) => xs.filter((i) => i.id !== player.id).map((i) => (i.id === id ? putBack(i) : i)) });
+      setUndo({ key: newBlockId(), text, restore: (xs) => xs.filter((i) => i.id !== player.id).map((i) => (i.id === id ? putBack({ ...i, values: { ...i.values, animation: link.values.animation ?? "" } }) : i)) });
       say(`${text}. The link is in the archive.`);
       openAt(player, "url");
     },

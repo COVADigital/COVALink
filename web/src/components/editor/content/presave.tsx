@@ -151,7 +151,7 @@ export function PreSaveScreen({ item, list, errors, media, disabled, screen }: {
             </div>
             <ThumbnailButton item={item} list={list} media={media} disabled={disabled} large />
           </div>
-          <Field {...bind("thankYou")} label="Thank you message" rows={3} limit={200} hint="Shown after a visitor presses a service button, before the release. Until then the buttons open in a new tab so it can be read." />
+          <Field {...bind("thankYou")} label="Thank you message" rows={3} limit={200} hint="Shown after a press, before the release." />
           <Field {...bind("releasedTitle")} label="Post-release title" limit={100} autoComplete="off" hint="Optional. Replaces the title once the release is out. It isn't secret: the page holds it before then." />
         </div>
       )}
@@ -381,8 +381,8 @@ function ServiceDialog({ row, error, onTouch, onChange, onRemove, onClose }: { r
           </>,
         )}
         {row.service === "other" && <Field {...bind("name")} label="Service name" limit={40} />}
-        <Field {...bind("url")} label="Custom URL" type="url" inputMode="url" hint={row.url.trim() ? "An https:// address." : "Add a URL to show this service"} />
-        <Field {...bind("releasedUrl")} label="URL after release (optional)" type="url" inputMode="url" hint="Used once the release is out. Leave empty to keep the same address." />
+        <Field {...bind("url")} label="Custom URL" type="url" inputMode="url" hint={row.url.trim() ? undefined : "Add a URL to show this service"} />
+        <Field {...bind("releasedUrl")} label="URL after release (optional)" type="url" inputMode="url" hint="Empty keeps the same address." />
         <label className="grid gap-1 text-xs text-cl-ink-2">
           Button label
           <select value={row.label} onChange={(e) => onChange({ label: e.target.value })} className={CONTROL}>

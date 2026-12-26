@@ -180,6 +180,7 @@ Profile content is stored as versioned blocks, so it can be newer than the code 
 
 - Collections, and links that use a thumbnail, a featured layout, a collection or a power-up (schedule, animate, prioritize, rules or lock), disappear from public pages until the newer release is back. Other links keep working.
 - A link with a rule by location disappears in the same way, also in a release that knows the other rules.
+- So does any other block with a schedule, rules, an animation or a priority, and a song, video or collection saved with the previous release's card settings (such as a song's size or a hidden title). If a scheduled or rule-hidden **collection** is left out, the blocks in it show on their own, possibly early.
 - A block of social icons with a hidden icon, or with an icon given its own colour, disappears as a whole.
 - Social icon colours other than the default (brand, theme or a custom colour, and the outline) aren't drawn: icons keep the default black or white. The editor shows the theme as locked, keeps it unchanged and can still save the rest.
 - Archived blocks stay off the page.

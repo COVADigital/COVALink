@@ -146,8 +146,9 @@ test("the editor preview shows the row, and its report form can't be sent", asyn
   await expect(preview.getByRole("link", { name: "Cookies" })).toHaveAttribute("href", "/legal/cookies");
   await preview.getByRole("button", { name: "Report" }).click();
   const dialog = page.getByRole("dialog", { name: "Report this page" });
-  await expect(dialog).toContainText("can’t be sent from the editor preview");
-  await expect(dialog.getByRole("button", { name: "Send report" })).toBeDisabled();
+  // The same form as the live page's; only screen readers are told it sends nothing.
+  await expect(dialog.getByRole("button", { name: "Send report" })).toHaveAttribute("aria-disabled", "true");
+  await expect(dialog.getByRole("button", { name: "Send report" })).toHaveAccessibleDescription("Nothing is sent from the editor preview.");
 });
 
 test("a long About text folds behind Read more and unfolds in full", async ({ page }) => {

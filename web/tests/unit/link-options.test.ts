@@ -244,7 +244,7 @@ describe("rendered links", () => {
     }
   });
 
-  it("shows the Subscribe button only when it is on and sign-ups work, and always in the preview", () => {
+  it("shows the Subscribe button only when it is on and sign-ups work, in the preview too", () => {
     const page = (subscribeButton: boolean, over: object) => {
       const doc = createDefaultDocument("Alice");
       return html([], { document: { ...doc, settings: { ...doc.settings, subscribeButton } } as ViewDocument, share, ...over });
@@ -255,7 +255,8 @@ describe("rendered links", () => {
     expect(page(false, { subscribeLive: true })).toContain('aria-label="Share this page"');
     expect(page(true, { subscribeLive: false })).not.toMatch(button);
     expect(page(true, { subscribeLive: true })).toMatch(button);
-    expect(page(true, { mode: "preview" })).toMatch(button);
+    expect(page(true, { mode: "preview" })).not.toMatch(button);
+    expect(page(true, { mode: "preview", subscribeLive: true })).toMatch(button);
   });
 
   it("groups links under their collection in list order and leaves empty collections out", () => {

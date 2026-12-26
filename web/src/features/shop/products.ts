@@ -26,6 +26,9 @@ export function productOnPage(p: ProductBlock, blocks: readonly Block[], now: nu
   return !parent || isPublicNow(parent, blocks, now);
 }
 
+/** The product as the page's client code gets it. The server has applied its rules and schedule, which every visitor could otherwise read. */
+export const withoutOptions = (p: ProductBlock): ProductBlock => ({ ...p, config: { ...p.config, rules: undefined, showAt: undefined, hideAt: undefined } });
+
 /** Whether a visitor can reach this product now (`/go`, shares, presses): it is on Home, or the Shop page is open. It must also be public. */
 export function productReachable(doc: Pick<ProfileDocument, "blocks" | "settings">, p: ProductBlock, now: number): boolean {
   return isPublicNow(p, doc.blocks, now) && (productOnPage(p, doc.blocks, now) || isShopOpen(doc, now));

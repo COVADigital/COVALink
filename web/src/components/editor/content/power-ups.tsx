@@ -4,17 +4,18 @@ import { Ban, CalendarClock, ChevronDown, ChevronRight, GitFork, Lock, Megaphone
 import { useState, type ReactNode } from "react";
 import { Switch } from "@/components/ui/switch";
 import {
-  LINK_ANIMATIONS,
   linkRuleSchema,
   titleRuleSchema,
+  hideRuleSchema,
   LOCK_AGES,
   MAX_LINK_RULES,
   RULE_VALUES,
   ruleValues,
   type LinkLock,
+  type RuleKind,
 } from "@/features/blocks/link-options";
 import { blockFieldId } from "../block-editors";
-import type { EditableItem, RuleInput } from "../block-items";
+import { powerUpsFor, type EditableItem, type RuleInput } from "../block-items";
 import type { BlockListState, PowerUp } from "../use-block-list";
 import { CARD_CHOICE, EditorDialog, Field, IconCircle, PILL_INK, PILL_QUIET, ROW } from "./ui";
 import { fromZoned, toZoned } from "./time-zone";
@@ -30,8 +31,27 @@ export interface PowerUpProps {
 
 const note = "text-sm text-cl-ink-2";
 
-/** What the editor calls a block with power-ups. */
-const nounOf = (item: EditableItem) => (item.type === "presave" ? "pre-save" : "link");
+/** What the power-up screens call each block. */
+const NOUNS: Record<EditableItem["type"], string> = {
+  link: "link",
+  presave: "pre-save",
+  heading: "heading",
+  text: "text",
+  divider: "divider",
+  spacer: "spacer",
+  image: "picture",
+  social: "icons",
+  video: "video",
+  music: "song",
+  email: "button",
+  phone: "button",
+  contact: "contact card",
+  subscribe: "form",
+  message: "button",
+  collection: "collection",
+  product: "product",
+};
+export const nounOf = (item: EditableItem) => NOUNS[item.type];
 
 /** When a link shows, in the words of the list ("From 4 Jan, 14:00"), or null without a schedule. */
 export function scheduleText({ showAt, hideAt }: Record<string, string>): string | null {
@@ -42,29 +62,33 @@ export function scheduleText({ showAt, hideAt }: Record<string, string>): string
 
 const LOCK_NAMES: Record<LinkLock, string> = { code: "Code", password: "Password", birthdate: "Date of birth", sensitive: "Sensitive content" };
 
-export const POWER_UPS: { id: PowerUp; title: string; note: string; Icon: LucideIcon; state: (item: EditableItem) => string | null }[] = [
-  { id: "schedule", title: "Schedule", note: "Choose when this link shows on your page", Icon: CalendarClock, state: (i) => scheduleText(i.values) },
-  { id: "animate", title: "Animate", note: "Draw attention with a short motion effect", Icon: Sparkles, state: (i) => (i.values.animation === "none" ? null : capital(i.values.animation)) },
-  { id: "prioritize", title: "Prioritize", note: "Send every visitor straight to this link", Icon: Megaphone, state: (i) => (i.values.priority === "redirect" ? "Redirecting" : i.values.priority === "expand" ? "Auto-expand" : null) },
-  { id: "rules", title: "Rules", note: "Hide or change this link for some visitors", Icon: GitFork, state: (i) => (i.rules?.length ? `${i.rules.length} ${i.rules.length === 1 ? "rule" : "rules"}` : null) },
-  { id: "lock", title: "Lock", note: "Ask for something before this link opens", Icon: Lock, state: (i) => LOCK_NAMES[i.values.lock as LinkLock] ?? null },
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export const POWER_UPS: { id: PowerUp; title: string; Icon: LucideIcon; state: (item: EditableItem) => string | null }[] = [
+  { id: "schedule", title: "Schedule", Icon: CalendarClock, state: (i) => scheduleText(i.values) },
+  { id: "animate", title: "Animate", Icon: Sparkles, state: (i) => (i.values.animation && i.values.animation !== "none" ? capital(i.values.animation) : null) },
+  { id: "prioritize", title: "Prioritize", Icon: Megaphone, state: (i) => (i.values.priority === "redirect" ? "Redirecting" : i.values.priority === "expand" ? "Open on arrival" : null) },
+  { id: "rules", title: "Rules", Icon: GitFork, state: (i) => (i.rules?.length ? `${i.rules.length} ${i.rules.length === 1 ? "rule" : "rules"}` : null) },
+  { id: "lock", title: "Lock", Icon: Lock, state: (i) => LOCK_NAMES[i.values.lock as LinkLock] ?? null },
 ];
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** The power-ups this block can use now: its type and variant decide. */
+export function powerUpsOfItem(item: EditableItem) {
+  const can = powerUpsFor(item);
+  const offered: Record<PowerUp, boolean> = { schedule: true, animate: can.animations.length > 0, prioritize: can.priority !== null, rules: true, lock: can.lock };
+  return POWER_UPS.filter((p) => offered[p.id]);
+}
 
 export function PowerUpList({ item, list }: Pick<PowerUpProps, "item" | "list">) {
   return (
     <ul className="grid">
-      {POWER_UPS.map(({ id, title, note: text, Icon, state }) => {
+      {powerUpsOfItem(item).map(({ id, title, Icon, state }) => {
         const on = state(item);
         return (
           <li key={id}>
             <button id={blockFieldId(item.id, `powerup-${id}`)} type="button" onClick={() => list.go({ tab: "powerups", sub: id })} className={`${ROW} min-h-16.25 px-1`}>
               <Icon className="size-4.5 shrink-0" aria-hidden="true" />
-              <span className="grid min-w-0 flex-1">
-                <span className="text-base font-medium">{title}</span>
-                <span className="text-[0.8125rem] text-cl-ink-2">{id === "prioritize" && item.type === "presave" ? "Open it for visitors when they arrive" : text.replace("this link", `this ${nounOf(item)}`)}</span>
-              </span>
+              <span className="min-w-0 flex-1 text-base font-medium">{title}</span>
               {on && <span className="max-w-40 truncate rounded-full bg-cl-ok-wash px-2.5 py-1 text-xs font-medium text-cl-ok">{on}</span>}
               <ChevronRight className="size-4 shrink-0 text-cl-ink-2" aria-hidden="true" />
             </button>
@@ -83,7 +107,7 @@ export function Schedule({ item, list, errors }: PowerUpProps) {
   const zoneId = blockFieldId(item.id, "zone");
   return (
     <div className="grid gap-3">
-      <p className={note}>Visitors see this {nounOf(item)} only between these times. Leave one empty for no limit. Publish for the times to count.</p>
+      <p className={note}>Publish to apply. Empty means no limit.</p>
       {(["showAt", "hideAt"] as const).map((field) => {
         const id = blockFieldId(item.id, field);
         return (
@@ -122,7 +146,6 @@ export function Schedule({ item, list, errors }: PowerUpProps) {
           ))}
         </select>
       </div>
-      <p className="text-xs text-cl-ink-2">The zone is only for choosing times here. Everyone sees the change at the same moment.</p>
       <button
         type="button"
         className={`${PILL_QUIET} justify-self-start`}
@@ -141,15 +164,15 @@ export function Schedule({ item, list, errors }: PowerUpProps) {
 export function Animate({ item, list }: PowerUpProps) {
   return (
     <fieldset className="grid">
-      <legend className={`${note} mb-3.5`}>The effect plays for a few seconds when your page opens, and never for people who ask for less motion. Only one {item.type === "presave" ? "link or pre-save" : "link"} can have an effect at a time.</legend>
+      <legend className={`${note} mb-3.5`}>One item at a time.</legend>
       <div className="grid grid-cols-3 gap-2.5 ed-md:grid-cols-5">
-        {[...LINK_ANIMATIONS, "none"].map((effect) => (
+        {[...powerUpsFor(item).animations, "none"].map((effect) => (
           <label key={effect} className={`${CARD_CHOICE} grid aspect-square content-center justify-items-center gap-3 text-xs font-medium`}>
             <input
               type="radio"
               name={`animation-${item.id}`}
               value={effect}
-              checked={item.values.animation === effect}
+              checked={(item.values.animation || "none") === effect}
               onChange={() => list.updateOnly(item.id, "animation", effect)}
               className="sr-only"
             />
@@ -171,27 +194,24 @@ export function Animate({ item, list }: PowerUpProps) {
 }
 
 export function Prioritize({ item, list, errors }: PowerUpProps) {
-  // A link redirects; a pre-save has several addresses, so it opens itself instead.
-  const presave = item.type === "presave";
-  const first = presave ? "expand" : "redirect";
+  // A link redirects. The others have no single address, so their pop-up opens instead.
+  const first = powerUpsFor(item).priority === "redirect" ? "redirect" : "expand";
   const options = [
-    presave
-      ? ["expand", "Auto-expand", "Opens this pre-save when a visitor arrives on your page."]
-      : ["redirect", "Redirect", "Everyone who opens your page goes straight to this link instead. Visitors a rule hides it from still see your page."],
-    ["none", presave ? "Don't prioritize" : "Don't prioritize this link", ""],
+    first === "redirect"
+      ? ["redirect", "Redirect", "Everyone who opens your page goes straight to this link instead. Visitors a rule hides it from still see your page."]
+      : ["expand", "Open on arrival", ""],
+    ["none", first === "redirect" ? "Don't prioritize this link" : "Don't prioritize", ""],
   ];
   return (
     <fieldset className="grid gap-2.5">
-      <legend className={`${note} mb-3.5`}>
-        {presave ? "Draw visitors to this release. Only one link or pre-save can be prioritized at a time." : "Send traffic to one important link. Only one link can be prioritized at a time."}
-      </legend>
+      <legend className={`${note} mb-3.5`}>One item at a time.</legend>
       {options.map(([value, title, text]) => (
         <label key={value} className={`${CARD_CHOICE} flex min-h-10 items-center gap-3 px-4 py-2.5 max-ed-lg:min-h-11`}>
           <input
             id={value === first ? blockFieldId(item.id, "priority") : undefined}
             type="radio"
             name={`priority-${item.id}`}
-            checked={item.values.priority === value}
+            checked={(item.values.priority || "none") === value}
             onChange={() => list.updateOnly(item.id, "priority", value)}
             className="size-4.5 shrink-0 accent-cl-ink outline-none"
           />
@@ -206,10 +226,11 @@ export function Prioritize({ item, list, errors }: PowerUpProps) {
   );
 }
 
+const SHARE_IT = "Share it yourself. It isn't sent to anyone.";
 const LOCKS: { id: LinkLock; text: string }[] = [
-  { id: "code", text: "Make up a code of 6 to 8 digits and share it yourself, for example in a newsletter, in a private group or at a show. It isn't sent to anyone, and visitors can't ask for it on your page." },
-  { id: "password", text: "Make up a password and share it yourself, for example in a newsletter, in a private group or at a show. It isn't sent to anyone, and visitors can't ask for it on your page." },
-  { id: "birthdate", text: "Visitors enter their date of birth and must be over an age you choose. It isn't checked against anything, and isn't stored." },
+  { id: "code", text: SHARE_IT },
+  { id: "password", text: SHARE_IT },
+  { id: "birthdate", text: "Not checked against anything, and not stored." },
   { id: "sensitive", text: "Visitors confirm that the link may contain content that isn't appropriate for everyone." },
 ];
 
@@ -227,7 +248,7 @@ export function LockLink({ item, list, errors }: PowerUpProps) {
   const [shown, setShown] = useState<string>(lock);
   return (
     <fieldset className="grid gap-3">
-      <legend className={`${note} mb-3.5`}>Visitors can only open this {nounOf(item)} after one of these. Until then, the page doesn&apos;t contain its {item.type === "presave" ? "service addresses" : "address"}.</legend>
+      <legend className={`${note} mb-3.5`}>Not on your page until unlocked.</legend>
       {LOCKS.map(({ id, text }) => {
         const on = lock === id;
         const expanded = shown === id;
@@ -298,12 +319,11 @@ export function LockLink({ item, list, errors }: PowerUpProps) {
                 )}
                 <Field
                   id={blockFieldId(item.id, "lockNote")}
-                  label="Explanation (optional)"
+                  label="Message before unlocking (optional)"
                   rows={3}
                   limit={200}
                   value={on ? lockNote : ""}
                   error={errors.lockNote}
-                  hint="Visitors read this before they unlock it."
                   onChange={(e) => list.update(item.id, "lockNote", e.target.value)}
                   onBlur={() => list.touch(item.id, "lockNote")}
                 />
@@ -330,15 +350,20 @@ const ruleText = (r: RuleInput) =>
     .map((v) => visitorLabel(r.on as "platform", v))
     .join(", ")}`;
 const actionText = (r: RuleInput, noun: string) => (r.then === "hide" ? `Hide the ${noun}` : `Change the ${[r.title && "title", r.url && "address"].filter(Boolean).join(" and ")}`);
+const RULE_SCHEMAS = { address: linkRuleSchema, title: titleRuleSchema, hide: hideRuleSchema };
 
 export function Rules({ item, list, errors, countryKnown }: PowerUpProps) {
   const rules = item.rules ?? [];
   // The rule being written: its place in the list, or the end for a new one.
   const [editing, setEditing] = useState<number | null>(null);
   const problem = Object.entries(errors).find(([k, v]) => k.startsWith("rules") && v)?.[1];
+  const can = powerUpsFor(item);
   return (
     <div className="grid gap-4" id={blockFieldId(item.id, "rules")}>
-      <p className={note}>Hide or change this {nounOf(item)} depending on who is visiting. The first rule that fits is used. Rules tailor your page; they don&apos;t keep {item.type === "presave" ? "anything" : "a link"} private. Use a lock for that.</p>
+      <p className={note}>
+        Rules don&apos;t keep anything private.{can.lock && " Use a lock."}
+        {rules.length > 1 && " First match wins."}
+      </p>
       {rules.length > 0 && (
         <ol className="grid gap-2.5" aria-label="Rules, in the order they are tried">
           {rules.map((rule, index) => (
@@ -377,7 +402,8 @@ export function Rules({ item, list, errors, countryKnown }: PowerUpProps) {
       {rules.length >= MAX_LINK_RULES && <p className="text-xs text-cl-ink-2">A {nounOf(item)} can have {MAX_LINK_RULES} rules.</p>}
       {editing !== null && (
         <RuleDialog
-          titleOnly={item.type === "presave"}
+          kind={can.rules}
+          noun={nounOf(item)}
           initial={rules[editing] ?? NEW_RULE}
           isNew={editing >= rules.length}
           countryKnown={countryKnown}
@@ -394,19 +420,19 @@ export function Rules({ item, list, errors, countryKnown }: PowerUpProps) {
 
 const pillSelect = "min-h-9 max-w-full rounded-full border border-cl-line-strong bg-cl-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-cl-accent max-ed-lg:min-h-11";
 
-function RuleDialog({ titleOnly, initial, isNew, countryKnown, onClose, onApply }: { titleOnly: boolean; initial: RuleInput; isNew: boolean; countryKnown: boolean; onClose: () => void; onApply: (rule: RuleInput) => void }) {
+function RuleDialog({ kind, noun, initial, isNew, countryKnown, onClose, onApply }: { kind: RuleKind; noun: string; initial: RuleInput; isNew: boolean; countryKnown: boolean; onClose: () => void; onApply: (rule: RuleInput) => void }) {
   const [rule, setRule] = useState(initial);
   const [tried, setTried] = useState(false);
   const [search, setSearch] = useState("");
   const set = (change: Partial<RuleInput>) => setRule((r) => ({ ...r, ...change }));
   const chosen = ruleValues(rule.values);
-  const result = (titleOnly ? titleRuleSchema : linkRuleSchema).safeParse(rule);
+  const result = RULE_SCHEMAS[kind].safeParse(rule);
   const error = (field: string) => (tried && !result.success ? result.error.issues.find((i) => i.path[0] === field)?.message : undefined);
   const on = rule.on as keyof typeof RULE_VALUES;
   const wanted = search.trim().toLowerCase();
   const offered = on === "country" ? COUNTRIES.filter((c) => c.name.toLowerCase().includes(wanted) || c.code.toLowerCase() === wanted).map((c) => c.code) : RULE_VALUES[on];
   return (
-    <EditorDialog open onClose={onClose} left title={`${isNew ? "Add" : "Edit"} ${titleOnly ? "pre-save" : "link"} rule`} width="max-w-95">
+    <EditorDialog open onClose={onClose} left title={`${isNew ? "Add" : "Edit"} ${noun} rule`} width="max-w-95">
       <form
         className="grid gap-4 overflow-y-auto px-5 pb-5"
         onSubmit={(e) => {
@@ -416,7 +442,6 @@ function RuleDialog({ titleOnly, initial, isNew, countryKnown, onClose, onApply 
           if (result.success) onApply(result.data);
         }}
       >
-        <p className="text-cl-ink-2">Change this {titleOnly ? "pre-save" : "link"}, or hide it, depending on who visits your page.</p>
         <div className="grid gap-3 rounded-2xl bg-cl-inset p-3.5">
           <RuleLine name="If">
             <select aria-label="What to look at" value={rule.on} aria-describedby={countryKnown ? undefined : "rule-no-country"} onChange={(e) => set({ on: e.target.value, values: "" })} className={pillSelect}>
@@ -484,15 +509,15 @@ function RuleDialog({ titleOnly, initial, isNew, countryKnown, onClose, onApply 
           <div className="border-t border-cl-line pt-3">
             <RuleLine name="Then">
               <select aria-label="What happens" value={rule.then} onChange={(e) => set({ then: e.target.value })} className={pillSelect}>
-                <option value="hide">Hide {titleOnly ? "pre-save" : "link"}</option>
-                <option value="change">Change {titleOnly ? "pre-save" : "link"} details</option>
+                <option value="hide">Hide {noun}</option>
+                {kind !== "hide" && <option value="change">Change {noun} details</option>}
               </select>
             </RuleLine>
           </div>
           {rule.then === "change" && (
             <>
-              <Field id="rule-title" label="Other title" value={rule.title} error={error("title")} hint={titleOnly ? "Shown instead of the title." : "Leave empty to keep the title."} onChange={(e) => set({ title: e.target.value })} />
-              {!titleOnly && <Field id="rule-url" label="Other web address" inputMode="url" value={rule.url} error={error("url")} hint="Leave empty to keep the address." onChange={(e) => set({ url: e.target.value })} />}
+              <Field id="rule-title" label="Other title" value={rule.title} error={error("title")} hint={kind === "address" ? "Leave empty to keep the title." : undefined} onChange={(e) => set({ title: e.target.value })} />
+              {kind === "address" && <Field id="rule-url" label="Other web address" inputMode="url" value={rule.url} error={error("url")} hint="Leave empty to keep the address." onChange={(e) => set({ url: e.target.value })} />}
             </>
           )}
         </div>

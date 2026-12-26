@@ -100,10 +100,10 @@ test("adds video and music blocks with focus and inline errors; the preview cont
   editorUrl = page.url();
   await page.locator("[data-hydrated]").waitFor();
 
-  // A new block focuses its link field, and the preview shows the existing placeholder.
+  // A new block focuses its link field, and the preview draws nothing for it yet.
   await addBlock(page, "video");
   await expect(field(page, "-url")).toBeFocused();
-  await expect(preview(page)).toContainText("Incomplete video");
+  await expect(preview(page).locator(".pp-block")).toHaveCount(0);
 
   // Saving keeps the unfinished block, reveals the problem and focuses the field; a refused link gets a specific message.
   await page.getByRole("button", { name: "Save draft" }).click();

@@ -1,10 +1,8 @@
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { Block } from "@/features/blocks/block";
 import {
-  BLOCK_DEFINITIONS,
   isRenderableBlockType,
   type BlockConfig,
-  type BlockType,
   type RenderableBlockType,
   type SongSize,
 } from "@/features/blocks/definitions";
@@ -18,7 +16,8 @@ import { stillUrl } from "@/features/media/layout.mjs";
 import { Markdown, type MarkdownLinkProps } from "@/lib/markdown";
 import { isMediaUrl } from "@/lib/validation/media";
 import { consentText } from "@/features/audience/consent";
-import { isPublicNow, matchingRule, type Visitor } from "@/features/blocks/visibility";
+import { matchingRule, personalize, shownTo, type Visitor } from "@/features/blocks/visibility";
+import { powerUpsOf } from "@/features/blocks/power-ups";
 import { releaseDay, serviceKey, serviceName } from "@/features/blocks/presave";
 import { shownCover } from "@/features/media/cover-fields";
 import { productOnPage } from "@/features/shop/products";
@@ -30,6 +29,7 @@ import { MessageButton, type MessagePlace } from "./message-button";
 import { ShareMenu, type Shared } from "./page-share";
 import { Picture } from "./picture";
 import { ProductItem } from "./shop";
+import { withoutOptions } from "@/features/shop/products";
 import type { Press } from "./press";
 import { PressLink } from "./press-link";
 import { PreSave } from "./presave";
@@ -71,30 +71,19 @@ export interface RenderContext {
   /** The profile's display name, quoted in the Subscribe block's consent line. */
   displayName?: string;
   /**
-   * Public page only: Subscribe blocks and the Subscribe button at the top are
-   * rendered only when true (email is configured and the operator allows them).
-   * The preview always shows them, inert.
+   * Subscribe blocks and the Subscribe button at the top are rendered only when
+   * true (email is configured and the operator allows them), inert in the preview.
    */
   subscribeLive?: boolean;
-  /** What Message blocks open. Without it visitors don't get them; the preview shows a button that does nothing. */
+  /** What Message blocks open. Without it they aren't drawn. */
   message?: MessagePlace;
   /** Who is looking, for link rules. Without it (the preview, until "View as" sets one) no rule applies. */
   visitor?: Visitor;
   /** The time schedules are checked against. The public page passes the request's time. */
   now: number;
+  /** The one block whose pop-up opens on arrival. `ProfileBlocks` sets it, on the public page only. */
+  autoOpenId?: string;
 }
-
-/** An editor block that doesn't validate yet; rendered as a placeholder in the preview only. */
-export interface IncompleteBlock {
-  id: string;
-  type: BlockType;
-  visible: boolean;
-  incomplete: true;
-  /** The collection an unfinished link is in. */
-  collection?: string;
-}
-
-export type ViewBlock = Block | IncompleteBlock;
 
 export interface BlockRendererProps<T extends RenderableBlockType> {
   block: Extract<Block, { type: T }>;
@@ -134,27 +123,25 @@ function linkBlockHref(block: { id: string }, url: string, ctx: RenderContext, r
  * address; without it (a locked link, a contact button) its place on the page
  * is shared, so a locked link's address never leaves the server.
  */
-function WithShare({ blockId, name, image, path, motion, ctx, children }: { blockId: string; name: string; image?: string; path?: string; motion?: string; ctx: RenderContext; children: ReactNode }) {
-  if (!ctx.share && !motion) return children;
-  const page = ctx.share?.pageUrl;
+function WithShare({ blockId, name, image, path, ctx, children }: { blockId: string; name: string; image?: string; path?: string; ctx: RenderContext; children: ReactNode }) {
+  if (!ctx.share) return children;
+  const page = ctx.share.pageUrl;
   return (
-    <div className={[ctx.share && "pp-link", motion && "pp-motion-link"].filter(Boolean).join(" ")} data-motion={motion}>
+    <div className="pp-link">
       {children}
-      {page && (
-        <ShareMenu
-          item={{ name, image: isMediaUrl(image) ? stillUrl(image) : undefined, pageUrl: page, url: path ? new URL(path, page).toString() : `${page}#profile-block-${blockId}`, preview: ctx.mode === "preview" }}
-          press={pressOf(ctx, blockId)}
-        />
-      )}
+      <ShareMenu
+        item={{ name, image: isMediaUrl(image) ? stillUrl(image) : undefined, pageUrl: page, url: path ? new URL(path, page).toString() : `${page}#profile-block-${blockId}`, preview: ctx.mode === "preview" }}
+        press={pressOf(ctx, blockId)}
+      />
     </div>
   );
 }
 
 /** The picture, icon and text inside a link. A card always shows a picture area, so a grid stays even. */
-function LinkFace({ config, card, mode }: { config: BlockConfig<"link">; card: boolean; mode: RenderContext["mode"] }) {
+function LinkFace({ config, card }: { config: BlockConfig<"link">; card: boolean }) {
   const Icon = config.icon ? LINK_ICON_COMPONENTS[config.icon] : null;
   const image = isMediaUrl(config.thumbnail) ? (
-    <Picture className="pp-thumb" src={config.thumbnail} mode={mode} alt="" loading="lazy" decoding="async" />
+    <Picture className="pp-thumb" src={config.thumbnail} alt="" loading="lazy" decoding="async" />
   ) : Icon ? (
     <span className="pp-thumb pp-thumb-icon" aria-hidden="true">
       <Icon />
@@ -188,7 +175,7 @@ const LinkRenderer = ({ block, config: stored, ctx, card: inCards = false }: Blo
   const card = inCards || (config.layout === "featured" && isMediaUrl(config.thumbnail));
   // A featured link on its own sits inset in its card; the cards of a grid, carousel or showcase fill theirs.
   const className = card ? (inCards ? "pp-btn pp-card" : "pp-btn pp-card pp-feature") : config.thumbnail || config.icon ? "pp-btn pp-btn-media" : "pp-btn";
-  const face = <LinkFace config={config} card={card} mode={ctx.mode} />;
+  const face = <LinkFace config={config} card={card} />;
   const link = config.lock ? (
     <LockedLink
       profileId={ctx.mode === "public" ? ctx.clickTrackingProfileId : undefined}
@@ -211,7 +198,7 @@ const LinkRenderer = ({ block, config: stored, ctx, card: inCards = false }: Blo
   // The link as everyone gets it: a rule fits this visitor, not the person they share it with.
   const path = ctx.share && !config.lock ? `${clickPath(ctx.share.profileId, block.id)}?${SOURCE_PARAM}=${SHARED_LINK}` : undefined;
   return (
-    <WithShare blockId={block.id} name={config.title} image={config.thumbnail} path={path} motion={config.animation} ctx={ctx}>
+    <WithShare blockId={block.id} name={config.title} image={config.thumbnail} path={path} ctx={ctx}>
       {link}
     </WithShare>
   );
@@ -241,7 +228,7 @@ const PreSaveRenderer = ({ block, config, ctx, card = false }: BlockRendererProp
   const releaseAt = Date.parse(config.releaseAt);
   const name = ctx.now >= releaseAt ? releasedTitle : title;
   return (
-    <WithShare blockId={block.id} name={name} image={config.thumbnail} motion={config.animation} ctx={ctx}>
+    <WithShare blockId={block.id} name={name} image={config.thumbnail} ctx={ctx}>
       <PreSave
         blockId={block.id}
         title={title}
@@ -262,8 +249,7 @@ const PreSaveRenderer = ({ block, config, ctx, card = false }: BlockRendererProp
         lock={config.lock}
         lockAge={config.lockAge}
         lockNote={config.lockNote}
-        // Never in the editor, where it would cover what is being edited.
-        autoOpen={ctx.mode === "public" && config.priority === "expand" && !config.lock}
+        autoOpen={ctx.autoOpenId === block.id}
         newTab={ctx.openLinksInNewTab}
         share={sharedPlace(ctx, block.id, name)}
       />
@@ -287,6 +273,8 @@ const TextRenderer = ({ block, config, ctx }: BlockRendererProps<"text">) =>
         align={config.align !== "inherit" ? config.align : undefined}
         links={linkProps(ctx)}
         share={sharedPlace(ctx, block.id, config.title || ctx.displayName || "Text")}
+        press={pressOf(ctx, block.id)}
+        autoOpen={ctx.autoOpenId === block.id}
       />
     </WithShare>
   ) : (
@@ -371,7 +359,7 @@ const ContactRenderer = ({ block, config, ctx }: BlockRendererProps<"contact">) 
       <ContactCard
         label={config.label}
         contact={{ firstName: config.firstName, lastName: config.lastName, organization: config.organization, jobTitle: config.jobTitle, email: config.email, phone: config.phone, website: config.website, note: config.note }}
-        href={href} fileName={vcardFileNames(config).ascii} share={sharedPlace(ctx, block.id, config.label)} />
+        href={href} fileName={vcardFileNames(config).ascii} share={sharedPlace(ctx, block.id, config.label)} autoOpen={ctx.autoOpenId === block.id} />
     </WithShare>
   );
 };
@@ -388,7 +376,6 @@ const ImageRenderer = ({ block, config, ctx }: BlockRendererProps<"image">) => {
     <Picture
       className="pp-image"
       src={config.src}
-      mode={ctx.mode}
       alt={config.decorative ? "" : config.alt}
       width={config.width}
       height={config.height}
@@ -435,7 +422,6 @@ function Embed({ embed: parsed, playerId, title, cover, ctx, blockId, ...song }:
         name={name}
         openUrl={embed.canonicalUrl}
         cover={image}
-        mode={ctx.mode}
         loadable={ctx.mode === "public" && Boolean(embed.frameSrc)}
         linkOnly={!embed.frameSrc}
         press={pressOf(ctx, blockId)}
@@ -469,36 +455,29 @@ const SubscribeRenderer = ({ block, config, ctx }: BlockRendererProps<"subscribe
 
 const MessageRenderer = ({ block, config, ctx }: BlockRendererProps<"message">) => (
   <WithShare blockId={block.id} name={config.title} ctx={ctx}>
-    {ctx.message ? (
-      <MessageButton place={ctx.message} blockId={block.id} label={config.title} className="pp-btn" />
-    ) : (
-      <button type="button" className="pp-btn" disabled>
-        {config.title}
-      </button>
-    )}
+    {ctx.message && <MessageButton place={ctx.message} blockId={block.id} label={config.title} className="pp-btn" />}
   </WithShare>
 );
 
 /** A product on Home: the shop's card, in the layout of the collection it sits in (a plain list outside one). */
 const ProductRenderer = ({ block, ctx, layout = "list" }: BlockRendererProps<"product"> & { layout?: BlockConfig<"collection">["layout"] }) => (
   <ProductItem
-    product={block}
+    product={withoutOptions(block)}
     env={{ mode: ctx.mode, profileId: ctx.clickTrackingProfileId, pageUrl: ctx.share?.pageUrl, newTab: ctx.openLinksInNewTab }}
     layout={layout}
     eager={false}
+    autoOpen={ctx.autoOpenId === block.id}
   />
 );
 
 /** A collection's title, links and songs. `ProfileBlocks` passes them; an empty collection isn't shown to visitors. */
-const CollectionRenderer = ({ block, config, ctx, links = [] }: BlockRendererProps<"collection"> & { links?: readonly ViewBlock[] }) => {
-  if (links.length === 0) {
-    return ctx.mode === "preview" ? <p className="pp-incomplete">Empty collection: add a link or song.</p> : null;
-  }
+const CollectionRenderer = ({ block, config, ctx, links = [] }: BlockRendererProps<"collection"> & { links?: readonly Block[] }) => {
+  if (links.length === 0) return null;
   const songs = links.some((l) => l.type === "music") || undefined;
   const songSize = config.layout === "list" ? (config.size ?? "compact") : config.layout === "carousel" ? "expanded" : "tile";
   const items = links.map((link) => (
     <li key={link.id} className="pp-block" id={`profile-block-${link.id}`} data-block-id={link.id} data-block-type={link.type}>
-      <BlockContent block={link} ctx={ctx} card={config.layout !== "list"} layout={config.layout} songSize={songSize} />
+      <RenderBlock block={link} ctx={ctx} card={config.layout !== "list"} layout={config.layout} songSize={songSize} />
     </li>
   ));
   return (
@@ -543,65 +522,66 @@ export const BLOCK_RENDERERS: RendererMap = {
   presave: PreSaveRenderer,
 };
 
-function isIncomplete(block: ViewBlock): block is IncompleteBlock {
-  return "incomplete" in block;
-}
+type Extras = { card?: boolean; links?: readonly Block[]; layout?: BlockConfig<"collection">["layout"]; songSize?: SongSize | "tile" };
 
-type Extras = { card?: boolean; links?: readonly ViewBlock[]; layout?: BlockConfig<"collection">["layout"]; songSize?: SongSize | "tile" };
-
-function RenderBlock({ block, ctx, ...rest }: { block: Block; ctx: RenderContext } & Extras) {
-  if (!isRenderableBlockType(block.type)) return null;
-  const Renderer = BLOCK_RENDERERS[block.type] as ComponentType<BlockRendererProps<RenderableBlockType>>;
-  return <Renderer block={block as never} config={block.config as never} ctx={ctx} {...rest} />;
-}
-
-function BlockContent({ block, ctx, ...rest }: { block: ViewBlock; ctx: RenderContext } & Extras) {
-  return isIncomplete(block) ? (
-    <p className="pp-incomplete">Incomplete {BLOCK_DEFINITIONS[block.type].label.toLowerCase()}: finish it in the editor.</p>
+/** Every block is drawn here: with the title this visitor gets, and moving if it is animated and can be. */
+function RenderBlock({ block: stored, ctx, ...rest }: { block: Block; ctx: RenderContext } & Extras) {
+  if (!isRenderableBlockType(stored.type)) return null;
+  const block = personalize(stored, ctx.visitor);
+  const Renderer = BLOCK_RENDERERS[block.type as RenderableBlockType] as ComponentType<BlockRendererProps<RenderableBlockType>>;
+  const drawn = <Renderer block={block as never} config={block.config as never} ctx={ctx} {...rest} />;
+  const { animation } = block.config as { animation?: string };
+  const motion = powerUpsOf(block.type, block.config).animations.find((a) => a === animation);
+  return motion ? (
+    <div className="pp-motion-link" data-motion={motion}>
+      {drawn}
+    </div>
   ) : (
-    <RenderBlock block={block} ctx={ctx} {...rest} />
+    drawn
   );
 }
 
+/** Whether the block is set to open its pop-up on arrival and can. A locked one never does. */
+function opensOnArrival(block: Block) {
+  const { priority, lock } = block.config as { priority?: string; lock?: string };
+  return priority === "expand" && !lock && powerUpsOf(block.type, block.config).priority === "expand";
+}
+
 /**
- * The blocks this visitor gets, in stored order: on the page now
- * (`isPublicNow`) and not hidden from them by a rule. The preview also keeps
- * visible unfinished blocks, as placeholders.
+ * The blocks this visitor gets, in stored order: on the page now and not
+ * hidden from them by a rule (`shownTo`).
  */
-export function blocksFor(blocks: readonly ViewBlock[], ctx: Pick<RenderContext, "mode" | "now" | "visitor" | "subscribeLive" | "message">): ViewBlock[] {
-  const complete = blocks.filter((b): b is Block => !isIncomplete(b));
+export function blocksFor(blocks: readonly Block[], ctx: Pick<RenderContext, "now" | "visitor" | "subscribeLive"> & { message?: unknown }): Block[] {
   return blocks.filter((b) => {
-    if (isIncomplete(b)) {
-      const parent = b.collection ? complete.find((c) => c.id === b.collection) : undefined;
-      return ctx.mode === "preview" && b.visible && (!parent || parent.visible);
-    }
-    if (b.type === "product") return productOnPage(b, complete, ctx.now);
-    if (!isPublicNow(b, complete, ctx.now)) return false;
-    if (b.type === "subscribe") return ctx.mode === "preview" || Boolean(ctx.subscribeLive);
-    if (b.type === "message") return ctx.mode === "preview" || Boolean(ctx.message);
-    return (b.type !== "link" && b.type !== "presave") || !ctx.visitor || matchingRule(b.config.rules, ctx.visitor)?.rule.then !== "hide";
+    if (b.type === "product" && !productOnPage(b, blocks, ctx.now)) return false;
+    if (!shownTo(b, blocks, ctx.visitor, ctx.now)) return false;
+    if (b.type === "subscribe") return Boolean(ctx.subscribeLive);
+    return b.type !== "message" || Boolean(ctx.message);
   });
 }
 
-const collectionOf = (b: ViewBlock) => (isIncomplete(b) ? b.collection : b.type === "link" || b.type === "product" || b.type === "presave" || b.type === "music" ? b.config.collection : undefined);
+const collectionOf = (b: Block) => (b.type === "link" || b.type === "product" || b.type === "presave" || b.type === "music" ? b.config.collection : undefined);
 
 /**
  * `part` splits off a leading social row: with a shop, the page draws it above the Home | Shop switch
  * (`"lead"`) and the rest below it (`"rest"`).
  */
-export function ProfileBlocks({ blocks, ctx, part = "all" }: { blocks: readonly ViewBlock[]; ctx: RenderContext; part?: "all" | "lead" | "rest" }) {
+export function ProfileBlocks({ blocks, ctx, part = "all" }: { blocks: readonly Block[]; ctx: RenderContext; part?: "all" | "lead" | "rest" }) {
   const shown = blocksFor(blocks, ctx);
   const collections = new Set(shown.filter((b) => b.type === "collection").map((b) => b.id));
-  const inCollection = (b: ViewBlock) => collections.has(collectionOf(b) ?? "");
-  const top = shown.filter((b) => !inCollection(b) && (ctx.mode === "preview" || b.type !== "collection" || shown.some((l) => collectionOf(l) === b.id)));
+  const inCollection = (b: Block) => collections.has(collectionOf(b) ?? "");
+  const top = shown.filter((b) => !inCollection(b) && (b.type !== "collection" || shown.some((l) => collectionOf(l) === b.id)));
   const lead = top[0]?.type === "social" ? 1 : 0;
   const drawn = part === "lead" ? top.slice(0, lead) : part === "rest" ? top.slice(lead) : top;
   if (drawn.length === 0) return null;
+  // One pop-up at most: the first in page order, a collection's blocks in its place.
+  const inOrder = top.flatMap((b) => (b.type === "collection" ? shown.filter((l) => collectionOf(l) === b.id) : [b]));
+  const drawnCtx = ctx.mode === "public" ? { ...ctx, autoOpenId: inOrder.find(opensOnArrival)?.id } : ctx;
   return (
     <div className="pp-blocks">
       {drawn.map((block) => (
         <div key={block.id} className="pp-block" id={`profile-block-${block.id}`} data-block-id={block.id} data-block-type={block.type}>
-          <BlockContent block={block} ctx={ctx} {...(block.type === "collection" ? { links: shown.filter((l) => collectionOf(l) === block.id) } : {})} />
+          <RenderBlock block={block} ctx={drawnCtx} {...(block.type === "collection" ? { links: shown.filter((l) => collectionOf(l) === block.id) } : {})} />
         </div>
       ))}
     </div>

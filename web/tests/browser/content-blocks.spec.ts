@@ -89,7 +89,7 @@ test("adds blocks of all four types with inline validation, and they persist in 
   await url.blur();
   await expect(url).toHaveAttribute("aria-invalid", "true");
   await expect(details.getByText("Enter a valid http(s) address, like example.com")).toBeVisible();
-  await expect(page.getByTestId("profile-preview").filter({ visible: true })).toContainText("Incomplete link");
+  await expect(page.getByTestId("profile-preview").filter({ visible: true }).locator(".pp-block")).toHaveCount(0);
 
   // An unfinished block is saved as typed; the draft says it needs attention and leads to the field.
   await page.getByRole("button", { name: "Save draft" }).click();

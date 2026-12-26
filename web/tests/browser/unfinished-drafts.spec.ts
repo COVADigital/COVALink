@@ -122,8 +122,10 @@ test("reopening shows the invalid values with their problems; a failed save and 
   await expect(publish(page)).toBeDisabled();
   await expect(save(page)).toBeDisabled();
 
-  // The block, exactly as typed, with its message.
+  // The block, exactly as typed, with its message. Its row says visitors don't get it, and the preview draws nothing for it.
   await expect(tab(page, "Content")).toContainText("1 problem to fix");
+  await expect(card(page, "Shop")).toContainText("Not on your page yet");
+  await expect(page.getByTestId("profile-preview").filter({ visible: true }).locator(".pp-block")).toHaveCount(0);
   await openBlock(page, card(page, "Shop"));
   const url = blockDetail(page).getByLabel("Web address");
   await expect(url).toHaveValue("not a url");

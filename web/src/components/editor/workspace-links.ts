@@ -9,6 +9,13 @@ export interface WorkspaceLink {
   unread?: number;
 }
 
+/** The order navigation lists them in, in the sidebar and the drawer: the main pages, then Tools, then the foot. */
+export const groupLinks = (links: WorkspaceLink[]) => ({
+  main: links.filter((l) => !l.group),
+  tools: links.filter((l) => l.group === "tools"),
+  foot: links.filter((l) => l.group === "foot"),
+});
+
 /** Like the dashboard header, Insights, Shop, Audience and Messages open the active profile's own page. */
 export function workspaceLinks(canAdmin: boolean, activeProfileId: string | null, unread = 0): WorkspaceLink[] {
   return [
