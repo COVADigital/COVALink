@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { auditLogs } from "@/db/schema";
 import { logger } from "@/lib/logger";
 
-export type AccountAuditAction = "account.password_reset" | "account.password_changed" | "account.deleted";
+export type AccountAuditAction = "account.password_reset" | "account.password_changed" | "account.deleted" | "account.app_connected" | "account.app_disconnected";
 
 type Insert = (row: typeof auditLogs.$inferInsert) => Promise<unknown>;
 const defaultInsert: Insert = (row) => db.insert(auditLogs).values(row);

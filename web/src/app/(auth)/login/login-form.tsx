@@ -32,12 +32,20 @@ export function LoginForm() {
 
   async function onSubmit(values: Values) {
     setFormError(null);
-    const { error } = await authClient.signIn.email({ email: values.email, password: values.password });
+    // An app sent the person here: its signed request goes back with the sign-in, and the answer says where to go on.
+    const request = params.get("sig") ? { oauth_query: window.location.search.slice(1) } : {};
+    const { data, error } = await authClient.signIn.email({ email: values.email, password: values.password, ...request });
     if (error) {
+      if ((error as { error?: string }).error === "invalid_signature") {
+        // The app's request lasts ten minutes. Without it, signing in works again.
+        window.history.replaceState(null, "", "/login");
+        return setFormError("The request from your app has expired. Sign in here, then go back to your app and connect again.");
+      }
       if (error.status === 403 && error.code === "EMAIL_NOT_VERIFIED") return setUnverifiedEmail(values.email);
       setFormError(authErrorMessage(error, "Couldn't sign in. Please try again."));
       return;
     }
+    if (data.url) return window.location.assign(data.url);
     router.replace(safeInternalPath(params.get("next")));
     router.refresh();
   }

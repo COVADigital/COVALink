@@ -3,7 +3,7 @@ import { parseLegalText, safeHref } from "@/features/legal/format";
 import { LEGAL_PAGES, legalPageOfKey, legalSummary, legalValueSchema, MAX_LEGAL_BODY } from "@/features/legal/model";
 import { legalTemplate, type TemplateContext } from "@/features/legal/templates";
 
-const CONTEXT: TemplateContext = { siteName: "Link Hub", host: "links.example.com", contactEmail: "help@example.com", messaging: true, subscribe: true, shortLinks: true, retentionDays: 90 };
+const CONTEXT: TemplateContext = { siteName: "Link Hub", host: "links.example.com", contactEmail: "help@example.com", messaging: true, subscribe: true, shortLinks: true, connectedApps: true, retentionDays: 90 };
 
 describe("site page text", () => {
   it("parses headings, paragraphs and lists", () => {
@@ -84,11 +84,13 @@ describe("site page templates", () => {
   });
 
   it("describes only the features that are on", () => {
-    const off = { ...CONTEXT, messaging: false, subscribe: false, shortLinks: false, contactEmail: "" };
+    const off = { ...CONTEXT, messaging: false, subscribe: false, shortLinks: false, connectedApps: false, contactEmail: "" };
     const privacy = legalTemplate("privacy", off);
     expect(privacy).not.toContain("## Subscribing");
     expect(privacy).not.toContain("## Messages");
+    expect(privacy).not.toContain("AI app");
     expect(privacy).toContain("the site's administrator");
+    expect(legalTemplate("privacy", CONTEXT)).toContain("AI app");
     expect(legalTemplate("privacy", CONTEXT)).toContain("## Subscribing");
     expect(legalTemplate("privacy", CONTEXT)).toContain("## Messages");
     expect(legalTemplate("cookies", CONTEXT)).toContain("emailed sign-in code");

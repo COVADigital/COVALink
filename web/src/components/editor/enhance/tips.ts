@@ -94,6 +94,22 @@ export interface Choices {
   next?: ReadonlySet<string>;
 }
 
+/** What the panel and connected apps call each tip. */
+export const TIP_TEXT: Record<TipId, { title: string; text: string }> = {
+  photo: { title: "Use a better photo", text: "This photo replaces the one on your page" },
+  hero: { title: "Use a Hero profile image", text: "Show your photo large across the top of your page" },
+  colors: { title: "Match your colors to your photo", text: "A background from your photo, with text and buttons that stay easy to read" },
+  contrast: { title: "Make everything easy to read", text: "Text and button colors that stand out from your background" },
+  font: { title: "Use a clearer text font", text: "Yours is made for headlines and gets hard to read when small. Lora keeps the style" },
+  textsize: { title: "Use larger text", text: "Yours is set to small. Medium is easier to read, most of all on a phone" },
+  picture: { title: "Add a picture to your top link", text: "Helps visitors spot it at a glance" },
+  animation: { title: "Animate your top link", text: "A short pulse draws the eye to it when your page opens" },
+  featured: { title: "Feature your most-clicked link", text: "Show it as a large picture card" },
+  titles: { title: "Give links clear titles", text: "Name links by where they go instead of their web address" },
+  bio: { title: "Add a bio", text: "Tell visitors who you are in a sentence or two" },
+  icons: { title: "Add link icons", text: "Help visitors spot each link at a glance" },
+};
+
 const none = (v: string) => !v || v === "none";
 
 /** The animation the tip uses: a gentle pulse, which stops within seconds and respects reduced motion. */

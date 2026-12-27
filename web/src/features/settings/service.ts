@@ -76,6 +76,8 @@ const SETTINGS = {
   "shortLinks.enabled": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
   // Off: "Fill from profile" is hidden and refused, so the server never contacts the social sites for media kits.
   "mediaKit.readProfiles": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
+  // Off: the connected-apps address, its discovery documents and app registration all answer 404.
+  "connectedApps.enabled": { schema: z.boolean(), default: () => false, capability: "settings.manageSecurity" },
   // The site pages (features/legal). Left out of the general Settings page; written through features/legal/service.ts.
   "legal.privacy": legalSetting,
   "legal.cookies": legalSetting,

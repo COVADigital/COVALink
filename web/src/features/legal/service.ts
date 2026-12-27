@@ -2,6 +2,7 @@ import "server-only";
 import { inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { systemSettings } from "@/db/schema";
+import { connectedAppsOn } from "@/features/connected-apps/connections";
 import { getSetting, setSetting } from "@/features/settings/service";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
@@ -27,15 +28,16 @@ export interface LegalPageState {
 
 /** The site's own settings the templates are filled from. */
 export async function getTemplateContext(): Promise<TemplateContext> {
-  const [siteName, contactEmail, messaging, subscribe, shortLinks, retentionDays] = await Promise.all([
+  const [siteName, contactEmail, messaging, subscribe, shortLinks, connectedApps, retentionDays] = await Promise.all([
     getSetting("site.name"),
     getSetting("site.contactEmail"),
     getSetting("messaging.enabled"),
     getSetting("audience.subscribeEnabled"),
     getSetting("shortLinks.enabled"),
+    connectedAppsOn(),
     getSetting("analytics.retentionDays"),
   ]);
-  return { siteName, host: new URL(env().APP_URL).host, contactEmail, messaging, subscribe, shortLinks, retentionDays };
+  return { siteName, host: new URL(env().APP_URL).host, contactEmail, messaging, subscribe, shortLinks, connectedApps, retentionDays };
 }
 
 /** One page for the editor or the public route. Unpublished pages are returned too: check `published`. */

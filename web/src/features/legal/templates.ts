@@ -10,6 +10,7 @@ export interface TemplateContext {
   messaging: boolean;
   subscribe: boolean;
   shortLinks: boolean;
+  connectedApps: boolean;
   retentionDays: number;
 }
 
@@ -55,7 +56,11 @@ When you report a page we keep your report and, if you gave one, your email addr
 
 ## Page owners
 
-Owners give us an email address, a name and a password, which is stored only in scrambled form. They sign in with a cookie that keeps them signed in. The pictures, links and text on their pages are kept until they remove them. When an owner deletes their account, their pages and uploads are deleted with it.
+Owners give us an email address, a name and a password, which is stored only in scrambled form. They sign in with a cookie that keeps them signed in. The pictures, links and text on their pages are kept until they remove them. When an owner deletes their account, their pages and uploads are deleted with it.${
+    c.connectedApps
+      ? "\n\nAn owner can let their own AI app read their pages. We then keep which app it is, which pages it may read and when it last did. What the app reads goes to the company that runs it, under that company's own privacy policy. The owner can disconnect it at any time. The app gets totals of views and presses, never details about a visitor."
+      : ""
+  }
 
 ## Your choices
 

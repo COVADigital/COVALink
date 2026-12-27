@@ -8,10 +8,16 @@
  *   (GET, token in the path): COVALink's links carry tokens in the fragment
  *   and submit them in request bodies; these URLs would put tokens in access
  *   logs.
+ * - `/token` and everything under `/admin` and `/oauth2` except the endpoints
+ *   apps need (`APP_PATHS`): connecting an app goes only through COVALink's
+ *   Allow page, and nothing else of the OAuth provider is used.
  * `POST /reset-password` stays public for a token in the body; a `token` in
  * its query string is refused by `isBlockedAuthRequest`.
  */
-export const BLOCKED_AUTH_PATHS = ["/delete-user", "/delete-user/callback", "/verify-email"] as const;
+export const BLOCKED_AUTH_PATHS = ["/delete-user", "/delete-user/callback", "/verify-email", "/token"] as const;
+
+/** What a connected app calls itself; open only while the site switch is on (features/connected-apps/gate.ts). */
+const APP_PATHS: readonly string[] = ["/oauth2/authorize", "/oauth2/token", "/oauth2/register", "/oauth2/revoke", "/jwks"];
 
 const AUTH_BASE = "/api/auth";
 
@@ -47,7 +53,14 @@ export function isBlockedAuthPath(pathname: string): boolean {
   if (!path.startsWith(`${AUTH_BASE}/`)) return false;
   const rest = path.slice(AUTH_BASE.length);
   if ((BLOCKED_AUTH_PATHS as readonly string[]).includes(rest)) return true;
+  if (/^\/(oauth2|admin|\.well-known)(\/|$)/.test(rest) && !APP_PATHS.includes(rest)) return true;
   return rest.startsWith("/reset-password/") || rest.startsWith("/delete-user/") || rest.startsWith("/verify-email/");
+}
+
+/** The endpoint a connected app's request reaches (`/oauth2/token`), or null for every other path. */
+export function appAuthPath(pathname: string): string | null {
+  const rest = normalizePath(pathname)?.slice(AUTH_BASE.length) ?? "";
+  return APP_PATHS.includes(rest) ? rest : null;
 }
 
 /**

@@ -146,6 +146,15 @@ export const SETTING_SPECS = [
     kind: "boolean",
     security: false,
   },
+  {
+    key: "connectedApps.enabled",
+    group: "tools",
+    label: "Connected apps",
+    description:
+      "Let people connect their own AI app to the profiles they choose. The app can read those profiles, and what it reads goes to the company that runs it. Needs this site's exact public https:// address in APP_URL. Turning it off stops every connected app at once.",
+    kind: "boolean",
+    security: true,
+  },
 ] as const satisfies readonly SettingSpec[];
 
 export type CatalogKey = (typeof SETTING_SPECS)[number]["key"];

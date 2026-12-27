@@ -10,7 +10,7 @@ export const RESERVED_HANDLES = new Set([
   "help", "home", "invite", "legal", "login", "logout", "media", "new", "pricing", "privacy",
   "profile", "profiles", "qr", "register", "reset-password", "robots.txt", "root", "s", "settings", "setup",
   "signin", "signout", "signup", "sitemap.xml", "static", "status", "support", "system", "terms",
-  "u", "uploads", "user", "users", "vcard", "verify-email", "www", "_next",
+  "u", "uploads", "user", "users", "vcard", "verify-email", "www", "_next", ".well-known",
 ]);
 
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,29}$/;
