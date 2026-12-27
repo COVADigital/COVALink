@@ -22,26 +22,26 @@ import { isMediaUrl } from "@/lib/validation/media";
 import { toViewBlocks } from "../block-items";
 import { NextSteps } from "./next-steps";
 import { newItems } from "./page-blocks";
-import { changesFor, findTips, newColors, recolored, type Changes, type Choices, type Tip, type TipId, type TipInput } from "./tips";
+import { changesFor, findTips, newColors, recolored, TIP_TEXT, type Changes, type Choices, type Tip, type TipId, type TipInput } from "./tips";
 
 const BIO_LIMIT = 300;
 
 /** What the page's Subscribe and Message parts are drawn from, so the previews match what visitors get. */
 type PageServices = Pick<ComponentProps<typeof ProfileView>, "subscribeLive" | "messages" | "share">;
 
-const TIP_TEXT: Record<TipId, { Icon: LucideIcon; title: string; text: string }> = {
-  photo: { Icon: UserRoundPen, title: "Use a better photo", text: "This photo replaces the one on your page" },
-  hero: { Icon: SquareUserRound, title: "Use a Hero profile image", text: "Show your photo large across the top of your page" },
-  colors: { Icon: Palette, title: "Match your colors to your photo", text: "A background from your photo, with text and buttons that stay easy to read" },
-  contrast: { Icon: Contrast, title: "Make everything easy to read", text: "Text and button colors that stand out from your background" },
-  font: { Icon: Type, title: "Use a clearer text font", text: "Yours is made for headlines and gets hard to read when small. Lora keeps the style" },
-  textsize: { Icon: ALargeSmall, title: "Use larger text", text: "Yours is set to small. Medium is easier to read, most of all on a phone" },
-  picture: { Icon: ImagePlus, title: "Add a picture to your top link", text: "Helps visitors spot it at a glance" },
-  animation: { Icon: Star, title: "Animate your top link", text: "A short pulse draws the eye to it when your page opens" },
-  featured: { Icon: Scan, title: "Feature your most-clicked link", text: "Show it as a large picture card" },
-  titles: { Icon: TextCursorInput, title: "Give links clear titles", text: "Name links by where they go instead of their web address" },
-  bio: { Icon: IdCard, title: "Add a bio", text: "Tell visitors who you are in a sentence or two" },
-  icons: { Icon: ImageIcon, title: "Add link icons", text: "Help visitors spot each link at a glance" },
+const TIP_ICONS: Record<TipId, LucideIcon> = {
+  photo: UserRoundPen,
+  hero: SquareUserRound,
+  colors: Palette,
+  contrast: Contrast,
+  font: Type,
+  textsize: ALargeSmall,
+  picture: ImagePlus,
+  animation: Star,
+  featured: Scan,
+  titles: TextCursorInput,
+  bio: IdCard,
+  icons: ImageIcon,
 };
 
 /** How many looks each press shows, and at most. */
@@ -448,7 +448,8 @@ function Takeover({ direct, input, next, purpose, onPurpose, page, media, servic
               {tips.length > 0 && (
               <ul className="grid gap-2.5" aria-label="Tips">
                 {tips.map((tip) => {
-                  const { Icon, title, text } = TIP_TEXT[tip.id];
+                  const Icon = TIP_ICONS[tip.id];
+                  const { title, text } = TIP_TEXT[tip.id];
                   if (tip.id === "photo" || tip.id === "picture") {
                     const id = tip.id;
                     const link = input.links.find((l) => l.id === tip.link?.id);

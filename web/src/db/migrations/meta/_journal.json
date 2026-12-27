@@ -148,6 +148,13 @@
       "when": 1798386634306,
       "tag": "0020_unlock_source",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798399739757,
+      "tag": "0021_connected_apps",
+      "breakpoints": true
     }
   ]
 }

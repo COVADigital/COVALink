@@ -3,11 +3,15 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { jwt } from "better-auth/plugins";
+import { mcp } from "@better-auth/mcp";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { recordAccountEvent } from "@/features/account/audit";
 import { ACCOUNT_NAME_MESSAGE, normalizeAccountName } from "@/features/account/schema";
+import { addressSupported, APP_SCOPES, connectedAppsUrl } from "@/features/connected-apps/config";
+import { disconnectApps } from "@/features/connected-apps/connections";
 import { ownerStorageKeys, removeStoredFiles } from "@/features/media/service";
 import { invalidateOwnerPublicProfilesBestEffort, ownerProfileKeys } from "@/features/profiles/cache";
 import { registrationDecision } from "@/features/setup/registration";
@@ -48,6 +52,14 @@ export const auth = betterAuth({
       account: schema.accounts,
       verification: schema.verifications,
       rateLimit: schema.rateLimits,
+      jwks: schema.jwks,
+      oauthClient: schema.oauthClients,
+      oauthResource: schema.oauthResources,
+      oauthClientResource: schema.oauthClientResources,
+      oauthRefreshToken: schema.oauthRefreshTokens,
+      oauthAccessToken: schema.oauthAccessTokens,
+      oauthConsent: schema.oauthConsents,
+      oauthClientAssertion: schema.oauthClientAssertions,
     },
   }),
   // Reachable only through COVALink's own code: account deletion goes
@@ -116,6 +128,8 @@ export const auth = betterAuth({
     },
     // Runs after Better Auth's reset transaction has committed.
     onPasswordReset: async ({ user }) => {
+      // Like the sessions: whoever knew the old password may have connected an app.
+      await disconnectApps(db, user.id);
       await recordAccountEvent("account.password_reset", user.id);
     },
   },
@@ -216,7 +230,28 @@ export const auth = betterAuth({
       },
     },
   },
-  plugins: [nextCookies()],
+  plugins: [
+    // Connected apps (features/connected-apps). The endpoints answer only while the site switch is on, and only
+    // the ones in `APP_PATHS` are reachable over HTTP.
+    ...(addressSupported()
+      ? [
+          jwt({ disableSettingJwtHeader: true }),
+          mcp({
+            loginPage: "/login",
+            consentPage: "/auth/connect",
+            resource: connectedAppsUrl(),
+            scopes: APP_SCOPES,
+            grantTypes: ["authorization_code", "refresh_token"],
+            accessTokenExpiresIn: 60 * 60,
+            refreshTokenExpiresIn: 60 * 60 * 24 * 30,
+            allowDynamicClientRegistration: true,
+            allowUnauthenticatedClientRegistration: true,
+            clientRegistrationDefaultApplicationType: "infer",
+          }),
+        ]
+      : []),
+    nextCookies(),
+  ],
 });
 
 export type Auth = typeof auth;

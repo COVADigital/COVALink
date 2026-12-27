@@ -158,7 +158,7 @@ describe("blocked Better Auth paths and requests", () => {
   });
 
   it("lists exactly the exact-path blocks given to Better Auth's disabledPaths", () => {
-    expect([...BLOCKED_AUTH_PATHS]).toEqual(["/delete-user", "/delete-user/callback", "/verify-email"]);
+    expect([...BLOCKED_AUTH_PATHS]).toEqual(["/delete-user", "/delete-user/callback", "/verify-email", "/token"]);
   });
 });
 

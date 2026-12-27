@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, KeyRound, SlidersHorizontal, User, type LucideIcon } from "lucide-react";
+import { ChevronLeft, KeyRound, Plug, SlidersHorizontal, User, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { groupLinks, type WorkspaceLink } from "@/components/editor/workspace-links";
@@ -19,6 +19,7 @@ import { UnreadDot, WORKSPACE_ICONS, WorkspaceMenu } from "@/components/editor/w
 const ICONS = {
   personal: User,
   security: KeyRound,
+  apps: Plug,
   management: SlidersHorizontal,
 } satisfies Record<string, LucideIcon>;
 

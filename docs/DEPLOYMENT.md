@@ -67,7 +67,7 @@ COVALink has no domain built in. Every installation runs on its own, and nothing
 3. Set `APP_URL` to exactly that address, such as `https://links.example.com`, with no path or trailing slash, and redeploy.
 4. If you send email, use a `SMTP_FROM` address on a domain you control ([EMAIL_DELIVERY.md](EMAIL_DELIVERY.md)).
 
-If `APP_URL` isn't the address people open, sign-in is refused, and links in emails, share links and search engines point to the wrong place. After changing the domain, everyone signs in again, and addresses and QR codes you already shared stop working unless the old domain redirects to the new one.
+If `APP_URL` isn't the address people open, sign-in is refused, AI apps can't connect, and links in emails, share links and search engines point to the wrong place. After changing the domain, everyone signs in again, and addresses and QR codes you already shared stop working unless the old domain redirects to the new one.
 
 Short links use this domain too, as `/s/<ending>`. For shorter ones, add a second domain: [SHORT_LINK_DOMAIN](#short_link_domain).
 

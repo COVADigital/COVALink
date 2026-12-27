@@ -18,7 +18,7 @@ A COVALink installation has three parts. Back them up **as a set**:
 
 **A database backup alone isn't a complete backup.** Images whose records are in the database would be missing, and image files without records are orphans. Always restore the database and media **from the same backup**.
 
-**Restore with the same `SERVICE_BASE64_64_AUTHSECRET`** if existing sessions should stay valid. Password hashes don't depend on it. Also save the database password, which you need to operate the existing PostgreSQL volume, and the setup token.
+**Restore with the same `SERVICE_BASE64_64_AUTHSECRET`** if existing sessions should stay valid. With a different one, AI apps can't connect until you remove the old signing key and restart the app: run `DELETE FROM jwks;` in the database. Apps connected before may have to sign in again. Password hashes don't depend on it. Also save the database password, which you need to operate the existing PostgreSQL volume, and the setup token.
 
 **Analytics:** analytics events and visitor-hash salts are part of `database.dump`. A backup therefore holds pseudonymous visitor hashes, plus the salts for the day of the backup and the day before. Until those salts are gone, someone with the backup and a candidate IP address could test whether it produced a hash, so protect backups accordingly. A restored older backup brings back events the live purge had deleted, so **run `analytics:purge` after restoring** ([DEPLOYMENT.md](DEPLOYMENT.md#12-analytics-retention)).
 
@@ -47,7 +47,7 @@ The app is down between steps 2 and 7: seconds to minutes, depending on the data
 
 ### Handling backups
 
-Backups are **security-sensitive**. The database contains password hashes, active session tokens, email addresses and every profile, including the readable codes and passwords of locked blocks and everything behind them, and the media archive contains people's images.
+Backups are **security-sensitive**. The database contains password hashes, active session tokens, the connections of AI apps (tokens as hashes; the signing key and the last answer to a refresh encrypted with the server secret), email addresses and every profile, including the readable codes and passwords of locked blocks and everything behind them, and the media archive contains people's images.
 
 - **Location:** store backups outside the `pgdata` and `media` volumes, and outside anything a web server serves.
 - **Permissions:** keep the 0700 directories and 0600 files the script creates.
@@ -175,6 +175,8 @@ Each later migration is added to this table with its release, and whether the pr
 `0017_shop_views` widens two checks on the analytics table to allow shop views and clicks that name a part of a block or a top-bar button, and adds a nullable column for that part. Nothing is removed, so an image built before it still runs after it. The older image ignores shop views, and counts the extra click rows as ordinary clicks on their block or not at all. It doesn't know the product block (see the next section). Reversing the migration by hand isn't supported or recommended: it needs every shop view row and every click row without a block or with a part deleted first, and a restore of the backup taken before the upgrade is simpler.
 
 `0020_unlock_source` widens two checks on the contacts table to allow sign-ups from a block locked by email. No data changes, and an image built before it still runs after it. That older image leaves blocks locked by email off public pages, shows an empty **From** for these contacts, and refuses to save a profile whose saved draft holds such a lock (an unfinished draft isn't protected, as below). Don't reverse the migration by hand.
+
+`0021_connected_apps` only adds tables, so an image built before it still runs after it. The older image doesn't know connected apps and answers 404 to them.
 
 ### Profile content written by a newer release
 

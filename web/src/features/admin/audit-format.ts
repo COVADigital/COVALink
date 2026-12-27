@@ -18,6 +18,8 @@ export const AUDIT_ACTIONS = [
   "account.password_reset",
   "account.password_changed",
   "account.deleted",
+  "account.app_connected",
+  "account.app_disconnected",
   "report.status",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -32,6 +34,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "account.password_reset": "Password reset by email link",
   "account.password_changed": "Password changed",
   "account.deleted": "Account deleted by its owner",
+  "account.app_connected": "AI app connected",
+  "account.app_disconnected": "AI app disconnected",
   "report.status": "Report status changed",
 };
 

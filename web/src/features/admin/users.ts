@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-o
 import { z } from "zod";
 import { db, type Tx } from "@/db";
 import { auditLogs, profiles, sessions, users } from "@/db/schema";
+import { disconnectApps } from "@/features/connected-apps/connections";
 import { invalidateOwnerPublicProfilesBestEffort } from "@/features/profiles/cache";
 import { can, canChangeRole, canModerateUser, isRole, type Role } from "@/lib/auth/permissions";
 import { AppError } from "@/lib/errors";
@@ -51,7 +52,7 @@ async function loadPair(tx: Tx, actorId: unknown, targetId: unknown) {
 
 /**
  * Disables (bans) or re-enables a user. Disabling deletes every session of
- * that user, so they are signed out everywhere and must sign in again after
+ * that user and disconnects their apps, so they are signed out everywhere and must sign in again after
  * being re-enabled. Public profiles of a disabled owner are 404 on the next
  * request (the live check reads ban state); cache entries are evicted
  * too, best effort. Already in the requested state: no-op.
@@ -63,7 +64,10 @@ export async function setUserBanned(actorId: string, targetId: string, banned: b
     if (!canModerateUser(actor, target)) throw new AppError(FORBIDDEN_MESSAGE, "FORBIDDEN");
     if (isNoOpBan(target.banned, banned)) return false;
     await tx.update(users).set({ banned, banReason: banned ? (reason ?? null) : null }).where(eq(users.id, targetId));
-    if (banned) await tx.delete(sessions).where(eq(sessions.userId, targetId));
+    if (banned) {
+      await tx.delete(sessions).where(eq(sessions.userId, targetId));
+      await disconnectApps(tx, targetId);
+    }
     await tx.insert(auditLogs).values({
       actorId,
       action: banned ? "user.ban" : "user.unban",

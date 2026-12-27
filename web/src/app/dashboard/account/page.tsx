@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { AccountNameForm } from "@/components/account/account-name-form";
 import { ACCOUNT_LINKS, type AccountSectionId } from "@/components/account/account-sections";
+import { AppAddress, ConnectedApps } from "@/components/account/connected-apps";
 import { DeleteAccount } from "@/components/account/delete-account";
 import { OwnedProfileMenu } from "@/components/account/owned-profile-menu";
 import { PasswordRow } from "@/components/account/password-row";
@@ -12,6 +13,8 @@ import { FormField } from "@/components/auth/form-field";
 import { ProfileStatusBadge } from "@/components/profile-status-badge";
 import { SectionChips, SectionRail } from "@/components/section-nav";
 import { Skeleton } from "@/components/ui/skeleton";
+import { connectedAppsUrl } from "@/features/connected-apps/config";
+import { connectedAppsOn, listConnections } from "@/features/connected-apps/connections";
 import { listOwnedProfiles } from "@/features/profiles/active";
 import { requireUser } from "@/lib/auth/session";
 import { smtpConfigured } from "@/lib/env";
@@ -30,6 +33,9 @@ const BLOCKED: Record<string, string> = {
   super_admin: "The super administrator account can't be deleted.",
   admin: "Administrators can't delete their own account. Ask the super administrator to remove your administrator role first.",
 };
+
+const DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+const day = (d: Date | null) => (d ? DATE.format(d) : "earlier");
 
 const TITLE_BAR = "z-20 flex min-h-14 items-center border-b border-cl-line bg-cl-canvas px-4 ed-lg:sticky ed-lg:top-0 ed-lg:px-3.5";
 /** 765px of content. */
@@ -57,15 +63,18 @@ function Section({ id, title, description, children }: { id: AccountSectionId; t
 /** Session read per request behind Suspense (Cache Components); `requireUser` also refuses disabled accounts. */
 async function Account() {
   const user = await requireUser();
-  const profiles = await listOwnedProfiles(user.id);
+  const [profiles, appsOn, apps] = await Promise.all([listOwnedProfiles(user.id), connectedAppsOn(), listConnections(user.id)]);
+  // Switched off by the administrator, connections are kept and can still be ended here.
+  const showApps = appsOn || apps.length > 0;
+  const links = ACCOUNT_LINKS.filter((l) => l.href !== "#apps" || showApps);
   return (
-    <AppShell user={user} current="account" nav={<SectionRail label="Account settings" title="Account" links={ACCOUNT_LINKS} />}>
+    <AppShell user={user} current="account" nav={<SectionRail label="Account settings" title="Account" links={links} />}>
       <main className="min-w-0">
         {/* Below 75rem the section chips stick to the top instead, so only one bar covers the page. */}
         <div className={TITLE_BAR}>
           <h1 className="text-xl font-semibold tracking-tight">Account</h1>
         </div>
-        <SectionChips label="Account settings" links={ACCOUNT_LINKS} />
+        <SectionChips label="Account settings" links={links} />
         <div className={COLUMN}>
           <Section id="personal" title="Personal" description="Manage your personal details and account information.">
             <div className={card}>
@@ -95,6 +104,18 @@ async function Account() {
               <PasswordRow />
             </div>
           </Section>
+
+          {showApps && (
+            <Section id="apps" title="Connected apps" description="Let your own AI app read the profiles you choose.">
+              <div className={card}>
+                {appsOn ? <AppAddress url={connectedAppsUrl()} /> : <p className="text-sm">Connected apps are turned off on this site, so none of these can read anything now.</p>}
+                <ConnectedApps
+                  apps={apps.map((a) => ({ clientId: a.clientId, name: a.name, connected: day(a.connectedAt), lastUsed: a.lastUsedAt && day(a.lastUsedAt), profileIds: a.profileIds }))}
+                  profiles={profiles.map(({ id, label, handle }) => ({ id, label, handle }))}
+                />
+              </div>
+            </Section>
+          )}
 
           <Section id="management" title="Account management" description="Manage your profiles and your account.">
             <div className={panel}>

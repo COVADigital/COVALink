@@ -157,7 +157,7 @@ describe("system status vocabulary", () => {
 });
 
 describe("settings catalog", () => {
-  it("covers exactly the thirteen installation settings, with security flags on registration only", () => {
+  it("covers exactly the fourteen installation settings, with security flags on registration and connected apps only", () => {
     expect(SETTING_SPECS.map((s) => s.key)).toEqual([
       "site.name",
       "site.feedbackUrl",
@@ -172,7 +172,8 @@ describe("settings catalog", () => {
       "messaging.enabled",
       "shortLinks.enabled",
       "mediaKit.readProfiles",
+      "connectedApps.enabled",
     ]);
-    expect(SETTING_SPECS.filter((s) => s.security).map((s) => s.key)).toEqual(["registration.enabled", "registration.inviteOnly"]);
+    expect(SETTING_SPECS.filter((s) => s.security).map((s) => s.key)).toEqual(["registration.enabled", "registration.inviteOnly", "connectedApps.enabled"]);
   });
 });
