@@ -52,8 +52,9 @@ const patch = (blocks: object[]) => ({ header: { displayName: "Ana", bio: "" }, 
 const publish = async (...blocks: object[]) => {
   ({ revision } = await svc.publishProfile(alice, profileId, { expectedRevision: revision, patch: patch(blocks) }));
 };
+// Recording gets longer than a visitor waits, so a slow computer doesn't change the count.
 const go = (item: string, query = "", method = "GET") =>
-  handleItemClick(new Request(`${TEST_APP_URL}/go/${profileId}/${ID(1)}/${item}${query}`, { method, headers: { "user-agent": BROWSER } }), profileId, ID(1), item);
+  handleItemClick(new Request(`${TEST_APP_URL}/go/${profileId}/${ID(1)}/${item}${query}`, { method, headers: { "user-agent": BROWSER } }), profileId, ID(1), item, { deadlineMs: 5000 });
 const location = async (item: string, query = "") => (await go(item, query)).headers.get("location");
 const unlock = (answer: string) =>
   handleUnlock(

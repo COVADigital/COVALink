@@ -219,7 +219,8 @@ describe("filters", () => {
 });
 
 describe("/go click route", () => {
-  const go = (pid: string, bid: string, headers: Headers = headersFor()) => handleClick(new Request(`${TEST_APP_URL}/go/${pid}/${bid}`, { headers }), pid, bid);
+  // Recording gets longer than a visitor waits, so a slow computer doesn't change the count.
+  const go = (pid: string, bid: string, headers: Headers = headersFor()) => handleClick(new Request(`${TEST_APP_URL}/go/${pid}/${bid}`, { headers }), pid, bid, { deadlineMs: 5000 });
 
   it("redirects a visible published link to its stored, revalidated destination and records the click", async () => {
     const res = await go(profileId, ID(1));

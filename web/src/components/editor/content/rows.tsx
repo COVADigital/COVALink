@@ -163,7 +163,7 @@ export function BlockRow({ item, ctx, insert = false }: { item: EditableItem; ct
   const live = audienceLive(useContext(AudienceContext));
   const missing = !validateItem(item).ok
     ? "Not on your page yet"
-    : (item.type === "subscribe" && !live.subscribeLive) || (item.type === "message" && !live.messages)
+    : ((item.type === "subscribe" || item.values.lock === "email") && !live.subscribeLive) || (item.type === "message" && !live.messages)
       ? "Not on your page"
       : null;
   const text = (

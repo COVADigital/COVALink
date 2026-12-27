@@ -2217,7 +2217,31 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .pp-unlock-actions > :last-child {
+  .pp-unlock-actions[data-done] {
+    grid-template-columns: 1fr;
+  }
+  .pp-unlock-consent {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+  /* Shown to a visitor who comes back to unlock something no longer on the page. */
+  .pp-unlock-missing p {
+    position: fixed;
+    z-index: 50;
+    right: 1rem;
+    bottom: 1rem;
+    left: 1rem;
+    max-width: 23rem;
+    margin: 0 auto;
+    padding: 0.85rem 1rem;
+    border-radius: 16px;
+    background: #18181b;
+    color: #fff;
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    text-align: center;
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
+  }
+  .pp-unlock-actions:not([data-done]) > :last-child {
     border-color: #18181b;
     background: #18181b;
     color: #fff;

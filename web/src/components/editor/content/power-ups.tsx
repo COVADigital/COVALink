@@ -14,7 +14,7 @@ import {
   type LinkLock,
   type RuleKind,
 } from "@/features/blocks/link-options";
-import { blockFieldId } from "../block-editors";
+import { blockFieldId, SubscribeNotes } from "../block-editors";
 import { powerUpsFor, type EditableItem, type RuleInput } from "../block-items";
 import type { BlockListState, PowerUp } from "../use-block-list";
 import { CARD_CHOICE, EditorDialog, Field, IconCircle, PILL_INK, PILL_QUIET, ROW } from "./ui";
@@ -62,7 +62,7 @@ export function scheduleText({ showAt, hideAt }: Record<string, string>): string
   return parts.length ? parts.join(" ") : null;
 }
 
-const LOCK_NAMES: Record<LinkLock, string> = { code: "Code", password: "Password", birthdate: "Date of birth", sensitive: "Sensitive content" };
+const LOCK_NAMES: Record<LinkLock, string> = { code: "Code", password: "Password", birthdate: "Date of birth", sensitive: "Sensitive content", email: "Email and name" };
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -253,6 +253,7 @@ const LOCKS: { id: LinkLock; text: string }[] = [
   { id: "password", text: SHARE_IT },
   { id: "birthdate", text: "Not checked against anything, and not stored." },
   { id: "sensitive", text: "Visitors confirm that it may contain content that isn't suitable for everyone." },
+  { id: "email", text: "Visitors confirm their email address, then join your Audience list." },
 ];
 
 /** What a lock on this kind of block leaves open. */
@@ -263,12 +264,13 @@ const LOCK_LIMITS: Partial<Record<EditableItem["type"], string>> = {
 };
 
 export function LockLink({ item, list, errors, cardSaves }: PowerUpProps) {
-  const { lock = "none", lockSecret = "", lockAge = "", lockNote = "" } = item.values;
+  const { lock = "none", lockSecret = "", lockAge = "", lockNote = "", lockName = "" } = item.values;
   const choose = (next: string) => {
     list.update(item.id, "lock", next);
     // What another kind of lock asked for doesn't stay behind.
     list.update(item.id, "lockSecret", "");
     list.update(item.id, "lockAge", "");
+    list.update(item.id, "lockName", "");
     if (next === "none") list.update(item.id, "lockNote", "");
   };
   const ageId = blockFieldId(item.id, "lockAge");
@@ -303,6 +305,21 @@ export function LockLink({ item, list, errors, cardSaves }: PowerUpProps) {
               <fieldset id={bodyId} disabled={!on} className="grid min-w-0 gap-3.5 px-3.5 pb-3.5">
                 <legend className="sr-only">{LOCK_NAMES[id]}</legend>
                 <p className="text-xs text-cl-ink-2">{text}</p>
+                {id === "email" && (
+                  <>
+                    <SubscribeNotes />
+                    <div className="grid gap-1.5">
+                      <label htmlFor={blockFieldId(item.id, "lockName")} className="font-medium">
+                        Name
+                      </label>
+                      <select id={blockFieldId(item.id, "lockName")} value={on ? lockName : ""} onChange={(e) => list.update(item.id, "lockName", e.target.value)} className={CONTROL}>
+                        <option value="">Required</option>
+                        <option value="optional">Optional</option>
+                        <option value="off">Don&apos;t ask</option>
+                      </select>
+                    </div>
+                  </>
+                )}
                 {(id === "code" || id === "password") && (
                   <Field
                     id={blockFieldId(item.id, "lockSecret")}

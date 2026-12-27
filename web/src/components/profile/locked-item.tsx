@@ -3,26 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 import { parseEmbed, withPlayerId } from "@/features/blocks/embeds";
 import type { LinkLock } from "@/features/blocks/link-options";
-import { LOCKED_NAMES, type LockedKind } from "@/features/blocks/title";
+import { LOCKED_NAMES, LOCKED_NOUNS, type LockedKind } from "@/features/blocks/title";
 import type { SongSize } from "@/features/blocks/definitions";
 import type { UnlockedContact, UnlockedImage, UnlockedPlayer, UnlockedText } from "@/features/links/content";
 import type { MarkdownLinkProps } from "@/lib/markdown";
 import { isMediaUrl } from "@/lib/validation/media";
 import { EmbedPlayer } from "./embed-player";
 import { LINK_ICON_COMPONENTS } from "./link-icons";
+import type { EmailAsk } from "./email-unlock";
 import { LockedLink, PASS_MARGIN } from "./locked-link";
 import { ShareMenu, type Shared } from "./page-share";
 import { ImageFigure } from "./picture";
 import type { Press } from "./press";
 import { ContactCard, TextCard } from "./sheet-blocks";
 
-const KINDS: Record<LockedKind, { noun: string; icon: keyof typeof LINK_ICON_COMPONENTS }> = {
-  video: { noun: "video", icon: "video" },
-  music: { noun: "song", icon: "music" },
-  image: { noun: "picture", icon: "image" },
-  text: { noun: "text", icon: "book" },
-  contact: { noun: "contact card", icon: "users" },
-};
+const ICONS: Record<LockedKind, keyof typeof LINK_ICON_COMPONENTS> = { video: "video", music: "music", image: "image", text: "book", contact: "users" };
 
 interface Props {
   kind: LockedKind;
@@ -32,6 +27,7 @@ interface Props {
   /** The title the server drew for this visitor, if the owner gave one. It stays after unlocking. */
   title?: string;
   lock: LinkLock;
+  email?: EmailAsk;
   age?: string;
   note?: string;
   /** In a grid, carousel or showcase collection. */
@@ -57,7 +53,7 @@ export function LockedItem(props: Props) {
   const [again, setAgain] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const Icon = LINK_ICON_COMPONENTS[KINDS[kind].icon];
+  const Icon = LINK_ICON_COMPONENTS[ICONS[kind]];
   const name = title ?? LOCKED_NAMES[kind];
 
   useEffect(() => {
@@ -92,11 +88,12 @@ export function LockedItem(props: Props) {
       ) : (
         <LockedLink
           ref={trigger}
-          noun={KINDS[kind].noun}
+          noun={LOCKED_NOUNS[kind]}
           profileId={profileId}
           blockId={blockId}
           title={name}
           lock={props.lock}
+          email={props.email}
           age={props.age}
           note={props.note}
           className={props.card ? "pp-btn pp-card" : "pp-btn"}

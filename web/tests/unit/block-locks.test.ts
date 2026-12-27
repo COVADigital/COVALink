@@ -5,6 +5,9 @@ import { BLOCK_EDITORS } from "@/components/editor/block-editors";
 import { LockLink } from "@/components/editor/content/power-ups";
 import { createItem, itemLabel, playerOptions, toBlockInput, toEditorItems, validateItem } from "@/components/editor/block-items";
 import { ProfileView, type ViewDocument } from "@/components/profile/profile-view";
+import { offerPass, takePass } from "@/components/profile/unlock-return";
+import { isLocalPath } from "@/features/audience/consent";
+import { collectsSubscribers } from "@/features/audience/tools";
 import { parseBlock, type Block } from "@/features/blocks/block";
 import { BLOCK_DEFINITIONS, versionToStore, type BlockType } from "@/features/blocks/definitions";
 import { assessStoredBlocks, resolveBlockList } from "@/features/blocks/input";
@@ -174,5 +177,41 @@ describe("the page before unlocking", () => {
     const page = html([group.block, block("music", { ...LOCK, collection: ID(9) })]);
     expect(page).toContain("Locked song");
     for (const marker of CONTENT.music.markers) expect(page, marker).not.toContain(marker);
+  });
+});
+
+describe("the email and name lock", () => {
+  const link = (extra: object) => parse("link", { url: "https://example.com/", title: "T", lock: "email", ...extra }, 1);
+
+  it("stores whether a name is asked for, only when it isn't required", () => {
+    const stored = (lockName: string) => (link({ lockName }) as { block: Block }).block.config as { lockName?: string };
+    expect(stored("")).not.toHaveProperty("lockName", "");
+    expect(stored("").lockName).toBeUndefined();
+    expect(stored("optional").lockName).toBe("optional");
+  });
+
+  it("refuses a rule that hides the block from everyone except one site", () => {
+    const rule = { on: "platform", op: "is_not", values: "instagram", then: "hide", title: "", url: "" };
+    expect(link({ rules: [rule] }).success).toBe(false);
+    expect(link({ rules: [{ ...rule, op: "is" }] }).success).toBe(true);
+    expect(link({ lock: "sensitive", rules: [rule] }).success).toBe(true);
+  });
+
+  it("counts as collecting subscribers", () => {
+    const block = { type: "video", visible: true, config: { lock: "email" } };
+    expect(collectsSubscribers({ blocks: [block], subscribeButton: false })).toBe(true);
+    expect(collectsSubscribers({ blocks: [{ ...block, visible: false }], subscribeButton: false })).toBe(false);
+  });
+
+  it("follows only a path on this site after confirming", () => {
+    for (const path of ["/alice", "/alice?unlock=1#unlock=a.1.b"]) expect(isLocalPath(path), path).toBe(true);
+    for (const path of ["//evil.example", "/\\evil.example", "https://evil.example", "/a\\b", "/\t/evil.example", "alice", "", undefined]) expect(isLocalPath(path), String(path)).toBe(false);
+  });
+
+  it("hands the pass from the address out once, and only to its own block", () => {
+    offerPass(ID(1), "pass");
+    expect(takePass(ID(2))).toBeNull();
+    expect(takePass(ID(1))).toBe("pass");
+    expect(takePass(ID(1))).toBeNull();
   });
 });

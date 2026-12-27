@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { isPublicNow } from "@/features/blocks/visibility";
+import { isPublicNow, lockOf } from "@/features/blocks/visibility";
 import { ownerVerified, subscribeStatus } from "@/features/audience/status";
 import { getCard } from "@/features/cards/service";
 import { getMessaging, openConversation } from "@/features/messaging/service";
@@ -16,17 +16,19 @@ import type { ProfileDocument } from "@/features/profiles/document";
  */
 export async function loadPageServices(live: Pick<LiveProfile, "id" | "ownerId">, published: ProfileDocument, now: number) {
   const hasSubscribe = published.settings.subscribeButton || published.blocks.some((b) => b.type === "subscribe" && isPublicNow(b, published.blocks, now));
+  // A block locked by email is on the page only while sign-ups work, like a Subscribe block.
+  const collects = hasSubscribe || published.blocks.some((b) => lockOf(b) === "email" && isPublicNow(b, published.blocks, now));
   const [card, messaging] = await Promise.all([getCard(live.id, published.header.displayName), getMessaging(live.id)]);
-  const verified = (messaging.enabled || hasSubscribe || card.shareBack) && (await ownerVerified(live.ownerId));
+  const verified = (messaging.enabled || collects || card.shareBack) && (await ownerVerified(live.ownerId));
   const messagesLive = messaging.enabled && verified && (await messagingStatus()).live;
   const browser = messagesLive && visitorToken((await cookies()).get(visitorCookieName())?.value);
   const conversation = browser ? await openConversation(live.id, browser) : undefined;
   // Sign-ups (Subscribe blocks, the Subscribe button and the card's share-back form) need email, a trusted client address, the admin setting and a verified owner.
-  const signupsLive = (hasSubscribe || card.shareBack) && verified && (await subscribeStatus()).live;
+  const signupsLive = (collects || card.shareBack) && verified && (await subscribeStatus()).live;
   return {
     card,
     signupsLive,
-    subscribeLive: hasSubscribe && signupsLive,
+    subscribeLive: collects && signupsLive,
     messages: messagesLive ? { ...introOf(messaging), conversation } : undefined,
   };
 }

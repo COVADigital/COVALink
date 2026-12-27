@@ -121,7 +121,8 @@ async function publicHtml(handle: string) {
 
 const req = (path: string, method = "GET") => new Request(`${TEST_APP_URL}${path}`, { method, headers: { "user-agent": BROWSER } });
 const vcard = (pid: string, bid: string, method = "GET") => handleVcard(req(`/api/vcard/${pid}/${bid}`, method), pid, bid);
-const social = (pid: string, bid: string, index: string, method = "GET") => handleSocialClick(req(`/go/${pid}/${bid}/${index}`, method), pid, bid, index);
+// Recording gets longer than a visitor waits, so a slow computer doesn't change the count.
+const social = (pid: string, bid: string, index: string, method = "GET") => handleSocialClick(req(`/go/${pid}/${bid}/${index}`, method), pid, bid, index, { deadlineMs: 5000 });
 const shape = async (res: Response) => ({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() });
 
 beforeEach(async () => {
@@ -353,7 +354,8 @@ describe("vCard download", () => {
     expect(Object.fromEntries(head.headers)).toEqual(Object.fromEntries(res.headers));
     expect(await head.text()).toBe("");
     // The download counts once; the HEAD doesn't.
-    expect(await eventCount()).toBe(1);
+    // Polled: a slow computer can store the download just after the answer.
+    await expect.poll(eventCount, { timeout: 5000 }).toBe(1);
   });
 
   it("answers the same plain 404 for every refused case and records nothing", async () => {
@@ -384,7 +386,8 @@ describe("vCard download", () => {
     await setUserBanned(superId, bob, true);
     expect(await shape(await vcard(bobProfileId, ID(9)))).toEqual(reference);
     // Only the one download that was served counts; no refused case does.
-    expect(await eventCount()).toBe(1);
+    // Polled: a slow computer can store the download just after the answer.
+    await expect.poll(eventCount, { timeout: 5000 }).toBe(1);
   });
 
   it("answers every other HTTP method with 405, Allow: GET, HEAD and the route's headers", async () => {

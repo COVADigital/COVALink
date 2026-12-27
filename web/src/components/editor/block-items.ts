@@ -160,8 +160,8 @@ export function duplicateItem(item: EditableItem): EditableItem {
 export function playerOptions(link: EditableItem, left?: EditableItem): Pick<EditableItem, "visible" | "rules"> & { values: FieldValues } {
   const restricted = left && (!left.visible || left.values.showAt || left.values.hideAt || left.rules?.some((r) => r.then === "hide"));
   const rules = (link.rules ?? []).filter((r) => r.then === "hide" || r.title).map((r) => ({ ...r, url: "" }));
-  const { showAt = "", hideAt = "", animation = "", lock, lockSecret = "", lockAge = "", lockNote = "" } = link.values;
-  const locked: FieldValues = lock && lock !== "none" ? { lock, lockSecret, lockAge, lockNote } : {};
+  const { showAt = "", hideAt = "", animation = "", lock, lockSecret = "", lockAge = "", lockNote = "", lockName = "" } = link.values;
+  const locked: FieldValues = lock && lock !== "none" ? { lock, lockSecret, lockAge, lockNote, lockName } : {};
   // A player has no surface to shimmer.
   return { visible: link.visible && !restricted, values: { showAt, hideAt, animation: animation === "shimmer" ? "none" : animation, ...locked }, ...(rules.length ? { rules } : {}) };
 }
@@ -186,7 +186,7 @@ export function itemConfig(item: EditableItem): Record<string, unknown> {
   const config = formConfig(item);
   // Only a link and a pre-save start with these fields. Elsewhere, one switched off again is left out, or it would read as a change.
   const defaults: object = BLOCK_DEFINITIONS[item.type].defaults();
-  for (const key of ["animation", "priority", "showAt", "hideAt", "lock", "lockSecret", "lockAge", "lockNote"]) if (!(key in defaults) && (config[key] === "none" || config[key] === "")) delete config[key];
+  for (const key of ["animation", "priority", "showAt", "hideAt", "lock", "lockSecret", "lockAge", "lockNote", "lockName"]) if (!(key in defaults) && (config[key] === "none" || config[key] === "")) delete config[key];
   return config;
 }
 
@@ -196,8 +196,8 @@ export const powerUpsFor = (item: EditableItem): PowerUps => powerUpsOf(item.typ
 function formConfig(item: EditableItem): Record<string, unknown> {
   const rules = item.rules?.length ? { rules: item.rules } : {};
   if (item.type === "image") {
-    const { src = "", alt = "", decorative, caption = "", href = "", aspect = "auto", showAt, hideAt, animation, lock, lockSecret, lockAge, lockNote } = item.values;
-    const options = Object.fromEntries(Object.entries({ showAt, hideAt, animation, lock, lockSecret, lockAge, lockNote }).filter(([, v]) => v));
+    const { src = "", alt = "", decorative, caption = "", href = "", aspect = "auto", showAt, hideAt, animation, lock, lockSecret, lockAge, lockNote, lockName } = item.values;
+    const options = Object.fromEntries(Object.entries({ showAt, hideAt, animation, lock, lockSecret, lockAge, lockNote, lockName }).filter(([, v]) => v));
     return { src, alt, decorative: decorative === "true", caption, href, aspect, ...options, ...rules };
   }
   if (item.type === "link") return { ...item.values, rules: item.rules ?? [] };

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CardWelcome } from "@/components/profile/card-welcome";
 import { ProfileView } from "@/components/profile/profile-view";
+import { UnlockReturn } from "@/components/profile/unlock-return";
 import { ViewBeacon } from "@/components/profile/view-beacon";
 import { visitorOf } from "@/features/blocks/visitor";
 import { resolveHandleParam } from "@/features/profiles/handle";
@@ -76,6 +77,7 @@ export default async function PublicProfilePage({ params }: PageProps<"/[handle]
         intro={intro}
         footer={footer}
       />
+      <UnlockReturn />
       {/* Analytics: one view beacon after hydration; link blocks go through /go. */}
       <ViewBeacon profileId={live.id} />
     </>

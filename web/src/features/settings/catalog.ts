@@ -115,7 +115,7 @@ export const SETTING_SPECS = [
     group: "audience",
     label: "Subscribe blocks",
     description:
-      "Let profile owners collect visitors' email addresses with a Subscribe block. Visitors confirm by email, so it needs email delivery. Turning it off hides every Subscribe block; collected contacts are kept.",
+      "Let profile owners collect visitors' email addresses with a Subscribe block. Visitors confirm by email, so it needs email delivery. Turning it off hides every Subscribe block and every block locked by email; collected contacts are kept.",
     kind: "boolean",
     security: false,
   },

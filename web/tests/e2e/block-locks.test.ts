@@ -81,6 +81,10 @@ beforeAll(async () => {
   // One click each, so the media kit has them among its most popular.
   for (const n of [1, 2, 3, 30]) await testSql()`insert into analytics_events (profile_id, type, block_id, device) values (${profileId}, 'click', ${ID(n)}, 'mobile')`;
   await testSql()`update profiles set media_kit = ${testSql().json({ ready: true, shared: true })} where id = ${profileId}`;
+
+  const { id: redirecting } = await svc.createProfile(ownerId, { handle: "lockedaway", label: "Away", displayName: "Away" });
+  const away = { id: ID(1), type: "link", visible: true, config: { url: "https://outside.example.com/", title: "Away", priority: "redirect" } };
+  await svc.publishProfile(ownerId, redirecting, { expectedRevision: 0, patch: { header: { displayName: "Away", bio: "" }, seo: { noindex: false }, blocks: [away] } });
 });
 
 describe("a page of locked blocks", () => {
@@ -106,6 +110,13 @@ describe("a page of locked blocks", () => {
     for (const marker of markers().filter((m) => m !== "youtube" && m !== "YouTube" && m !== "spotify" && m !== "Spotify")) expect(body, marker).not.toContain(marker);
     expect(body).not.toContain("YouTube video");
     expect(body).not.toContain("Spotify player");
+  });
+
+  it("shows a redirecting page to a visitor coming back to unlock", async () => {
+    expect((await get("/lockedaway")).status).toBe(307);
+    const back = await get("/lockedaway?unlock=1");
+    expect(back.status).toBe(200);
+    expect(back.headers.get("location")).toBeNull();
   });
 
   it("opens the picture's link and the contact download only with the pass from unlocking", async () => {

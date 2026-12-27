@@ -5,8 +5,12 @@ import { z } from "zod";
 import { db } from "@/db";
 import { attemptsUsed, consumeAttempt, countAttempt, purgeAttempts, refundAttempt } from "@/features/account/throttle";
 import { readBounded } from "@/features/analytics/beacon";
+import { publishedBlock } from "@/features/analytics/click";
 import { isBot } from "@/features/analytics/classify";
-import { isPublicNow } from "@/features/blocks/visibility";
+import type { NameAsk } from "@/features/blocks/link-options";
+import { LOCKED_NOUNS } from "@/features/blocks/title";
+import { isPublicNow, lockOf } from "@/features/blocks/visibility";
+import { issueReturnPass, issueTicket, TICKET_PATTERN, ticketBlock } from "@/features/links/pass";
 import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
@@ -15,8 +19,8 @@ import { ipv6Site, trustedClientAddress } from "@/lib/security/client-address";
 import { isSameOrigin } from "@/lib/security/origin";
 import { canonicalPhone, hasControlChars, hasControlCharsExceptLf } from "@/features/blocks/contact-points";
 import { getCard } from "@/features/cards/service";
-import { cardConsentText, consentText, plainName } from "./consent";
-import { confirmSignup, previewSignup, recordSignup, removeSignup } from "./service";
+import { cardConsentText, consentText, plainName, unlockConsentText } from "./consent";
+import { confirmedContact, confirmedContactId, confirmSignup, previewSignup, recordSignup, removeSignup } from "./service";
 import { ownerVerified, subscribeStatus } from "./status";
 
 /**
@@ -33,7 +37,7 @@ export const limitKey = (value: string) => {
  * same-origin JSON with a small body. `POST /api/subscribe` answers every
  * accepted request with the same 202, whether the address was new, pending,
  * already confirmed, a honeypot hit, a bot, over the per-recipient limit, the card's share-back or the Subscribe
- * button is off, the block is gone, its owner's email isn't verified, or the server can't tell
+ * button is off, the block is gone or no longer locked by email, its owner's email isn't verified, or the server can't tell
  * visitors apart (no trusted client address), so it can't be used to
  * learn who is subscribed. Only the client, site, profile, owner and installation-wide
  * rate limits answer 429, and none of them depends on the address.
@@ -82,24 +86,23 @@ export function recipientKey(email: string) {
 
 export const emailField = z.string().max(320).trim().toLowerCase().pipe(z.email().max(254));
 
+/** A name as a visitor types it. */
+const nameField = z.string().max(200).refine((v) => !hasControlChars(v)).trim();
+
 /**
- * A Subscribe block (`b`, its id), the page's Subscribe button (`c: "button"`) or the business card's share-back form
- * (`c: "card"`: a name, and optionally a phone and a note).
+ * A Subscribe block (`b`, its id), a block locked by email (`c: "unlock"`, its id, and a name where the lock asks for
+ * one), the page's Subscribe button (`c: "button"`) or the business card's share-back form (`c: "card"`: a name, and
+ * optionally a phone and a note).
  */
 const subscribeSchema = z.union([
   z.object({ p: z.uuid(), b: z.uuid(), email: emailField, hp: z.string().max(200) }).strict(),
   z.object({ p: z.uuid(), c: z.literal("button"), email: emailField, hp: z.string().max(200) }).strict(),
+  z.object({ p: z.uuid(), c: z.literal("unlock"), b: z.uuid(), name: nameField.pipe(z.string().max(100)).optional(), email: emailField, hp: z.string().max(200) }).strict(),
   z
     .object({
       p: z.uuid(),
       c: z.literal("card"),
-      name: z
-        .string()
-        .max(200)
-        .refine((v) => !hasControlChars(v))
-        .trim()
-        .min(1)
-        .max(100),
+      name: nameField.pipe(z.string().min(1).max(100)),
       email: emailField,
       // Optional; stored canonical. Unlike the email, it isn't verified.
       phone: z
@@ -123,7 +126,10 @@ const subscribeSchema = z.union([
 
 export const tokenSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), preview: z.literal(true).optional() }).strict();
 
-/** How emails and the confirm page name a profile: `host/handle`, never owner-typed text. */
+/** `/confirm` also takes the ticket emailed to someone already on the list. */
+const confirmSchema = tokenSchema.extend({ token: z.string().max(200).refine((t) => /^[A-Za-z0-9_-]{43}$/.test(t) || TICKET_PATTERN.test(t)) });
+
+/** How emails and the confirm page name a profile: `host/handle`, never owner-typed text. (An email lock's consent line, on the confirm page only, has the display name.) */
 export const pageName = (handle: string) => `${new URL(env().APP_URL).host}/${handle}`;
 
 export const json = (status: number, body?: object, extra?: Record<string, string>) =>
@@ -240,9 +246,9 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
   const accepted = json(202, { ok: true });
   const { p: profileId, hp, email } = parsed.data;
   const blockId = "b" in parsed.data ? parsed.data.b : null;
-  const source = "b" in parsed.data ? "block" : parsed.data.c;
-  const visitorName = "name" in parsed.data ? plainName(parsed.data.name) : undefined;
-  const details = "name" in parsed.data ? { phone: parsed.data.phone || undefined, note: parsed.data.note || undefined } : {};
+  const source = "c" in parsed.data ? parsed.data.c : "block";
+  let visitorName = "name" in parsed.data ? plainName(parsed.data.name ?? "") || undefined : undefined;
+  const details = "c" in parsed.data && parsed.data.c === "card" ? { phone: parsed.data.phone || undefined, note: parsed.data.note || undefined } : {};
 
   if (hp || isBot(request.headers.get("user-agent"))) return accepted;
   // Sign-ups need a per-visitor limit, so without a trusted client address (TRUST_PROXY off) none are taken.
@@ -258,8 +264,15 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
   // The card's form is open only while its share-back switch is on; its consent line names the card. Like the checks
   // above these only read, so a request that can't sign anyone up writes nothing.
   const card = source === "card" ? await getCard(live.id, published.header.displayName) : null;
+  let locked: { noun: string; ask: NameAsk } | undefined;
   if (source === "button") {
     if (!published.settings.subscribeButton) return accepted;
+  } else if (source === "unlock") {
+    const block = published.blocks.find((b) => b.id === blockId);
+    if (!block || lockOf(block) !== "email" || !isPublicNow(block, published.blocks, Date.now())) return accepted;
+    locked = { noun: nounOf(block.type), ask: (block.config as { lockName?: NameAsk }).lockName ?? "required" };
+    if (locked.ask === "off") visitorName = undefined;
+    else if (locked.ask === "required" && !visitorName) return json(400);
   } else if (blockId) {
     const block = published.blocks.find((b) => b.id === blockId);
     if (!block || block.type !== "subscribe" || !isPublicNow(block, published.blocks, Date.now())) return accepted;
@@ -275,46 +288,137 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
   const page = pageName(live.handle);
   try {
     const name = plainName(card ? card.displayName : published.header.displayName);
-    const consent = card ? cardConsentText(name) : consentText(name);
+    const consent = locked ? unlockConsentText(name, locked.ask) : card ? cardConsentText(name) : consentText(name);
     const tokens = await recordSignup({ profileId: live.id, source, blockId, name: visitorName, ...details, email, consentText: consent, rotate: send });
+    const defer = deps.defer ?? afterResponse;
+    // True once the mail server took it. One it certainly refused also gives the recipient's quota back; a timeout or
+    // dropped connection may come after the server took the email, so that keeps the quota (the email may have arrived).
+    const deliver = async (msg: MailMessage) => {
+      try {
+        await (deps.send ?? sendMail)(msg);
+        return true;
+      } catch (err) {
+        logger.error({ kind: "subscribe-confirm", error: scrubMailError(err) }, "Email delivery failed");
+        if (mailRefused(err)) await refundAll();
+        return false;
+      }
+    };
     if (tokens && send) {
       const confirmUrl = tokenLink("/auth/subscribe/confirm", tokens.confirmToken);
       const removeUrl = tokenLink("/auth/subscribe/remove", tokens.removeToken);
+      const subject = locked ? `Confirm your email to open a locked ${locked.noun}` : "Confirm your subscription";
       const content = actionEmail({
-        heading: "Confirm your subscription",
-        // A card sign-up lists what it shares but echoes none of what the visitor typed (name, phone, note), so the
-        // form can't deliver chosen text or a callback number to an arbitrary inbox. The confirm page shows the details.
-        body: card
-          ? `Someone, hopefully you, asked to share contact details with the owner of the COVALink page ${page} after scanning their business card: this email address, a name${details.phone ? ", a phone number" : ""}${details.note ? " and a note" : ""}. Open the link to review them, then confirm to share them. The link works for 48 hours.`
-          : `Someone, hopefully you, asked to join the email list of the COVALink page ${page}. Confirm to share your email address with its owner. The link works for 48 hours.`,
-        actionLabel: "Confirm subscription",
+        heading: subject,
+        // A card or locked-block sign-up lists what it shares but echoes none of what the visitor typed (name, phone,
+        // note), so the form can't deliver chosen text or a callback number to an arbitrary inbox. The confirm page
+        // shows the details.
+        body: locked
+          ? `Someone, hopefully you, asked to open a locked ${locked.noun} on the COVALink page ${page}. Confirming shares your email address${visitorName ? " and name" : ""} with the page's owner and joins their email list. Open the link to review this, then confirm. The link works for 48 hours.`
+          : card
+            ? `Someone, hopefully you, asked to share contact details with the owner of the COVALink page ${page} after scanning their business card: this email address, a name${details.phone ? ", a phone number" : ""}${details.note ? " and a note" : ""}. Open the link to review them, then confirm to share them. The link works for 48 hours.`
+            : `Someone, hopefully you, asked to join the email list of the COVALink page ${page}. Confirm to share your email address with its owner. The link works for 48 hours.`,
+        actionLabel: locked ? "Confirm and open" : "Confirm subscription",
         url: confirmUrl,
         footer: { text: "Not you, or changed your mind?", label: "Remove my email", url: removeUrl },
       });
-      const msg = { to: email, subject: "Confirm your subscription", ...content };
+      const msg = { to: email, subject, ...content };
       const { replace } = tokens;
       // After the response, so it can't depend on SMTP. An email that isn't accepted leaves the earlier link (and what it
-      // confirms) working; one the server certainly refused also gives the recipient's quota back. A timeout or dropped
-      // connection may come after the server took the email, so that keeps the quota (the email may have arrived).
-      (deps.defer ?? afterResponse)(async () => {
-        try {
-          await (deps.send ?? sendMail)(msg);
-        } catch (err) {
-          logger.error({ kind: "subscribe-confirm", error: scrubMailError(err) }, "Email delivery failed");
-          if (mailRefused(err)) await refundAll();
-          return;
-        }
+      // confirms) working.
+      defer(async () => {
+        if (!(await deliver(msg))) return;
         // The email is out, so its link must work: one retry covers a passing database error (the update is idempotent).
         await replace
           ?.()
           .catch(() => replace())
           .catch((e: unknown) => logger.error({ err: e instanceof Error ? e.name : "unknown", profileId }, "Switching a sign-up to its new link failed"));
       });
+    } else if (locked && send) {
+      // Already on the list (`tokens` is null): the email only opens the block. Looked up and sent after the response,
+      // so the answer takes as long as for a new address.
+      const { noun } = locked;
+      defer(async () => {
+        try {
+          const contactId = await confirmedContactId(live.id, email);
+          if (!contactId) return;
+          const content = actionEmail({
+            heading: `Open the locked ${noun}`,
+            body: `Someone, hopefully you, asked to open a locked ${noun} on the COVALink page ${page}. You're already on its email list, so confirming only opens the ${noun} and changes nothing about your subscription. The link works for 48 hours.`,
+            actionLabel: `Open the ${noun}`,
+            url: tokenLink("/auth/subscribe/confirm", issueTicket(contactId, live.id, blockId!)),
+          });
+          await deliver({ to: email, subject: `Open the locked ${noun}`, ...content });
+        } catch (err) {
+          logger.error({ err: err instanceof Error ? err.name : "unknown", profileId }, "Emailing a contact their unlock link failed");
+        }
+      });
     }
   } catch (err) {
     logger.error({ err: err instanceof Error ? err.name : "unknown", profileId }, "Recording a sign-up failed");
   }
   return accepted;
+}
+
+/** A lockable block's noun; a block that is gone, or can no longer be locked, is just a block. */
+const nounOf = (type: string | undefined) => (LOCKED_NOUNS as Record<string, string | undefined>)[type ?? ""] ?? "block";
+
+/**
+ * The block someone confirmed for, as it is now. `available`: on the page, still locked by email, and sign-ups work.
+ * `returnTo` is where confirming sends them: the profile with a return pass, the block if its lock has changed, or
+ * nowhere when it is off the page.
+ */
+async function unlockTarget(profileId: string, blockId: string) {
+  const found = await publishedBlock(profileId, blockId);
+  if (!found) return { noun: nounOf(undefined), available: false, returnTo: () => undefined };
+  const { live, block } = found;
+  const email = lockOf(block) === "email";
+  const available = email && (await subscribeStatus()).live && (await ownerVerified(live.ownerId));
+  const returnTo = () => {
+    if (!email) return `/${live.handle}#profile-block-${block.id}`;
+    return available ? `/${live.handle}?unlock=1#unlock=${block.id}.${issueReturnPass(live.id, { id: block.id, config: { lock: "email" } })}` : undefined;
+  };
+  return { noun: nounOf(block.type), available, returnTo };
+}
+
+/** The contact and block a ticket still stands for: signed for them, unexpired, and the contact still on the list. */
+async function ticketHolder(ticket: string) {
+  const contactId = TICKET_PATTERN.exec(ticket)![1];
+  if (!z.uuid().safeParse(contactId).success) return null;
+  const contact = await confirmedContact(contactId);
+  const blockId = contact && ticketBlock(ticket, contactId, contact.profileId);
+  return blockId ? { ...contact, blockId } : null;
+}
+
+/** What confirming the token would do, without doing it. Null when it's unknown, used or expired. */
+async function previewToken(token: string) {
+  if (TICKET_PATTERN.test(token)) {
+    const holder = await ticketHolder(token);
+    if (!holder) return null;
+    const { noun, available } = await unlockTarget(holder.profileId, holder.blockId);
+    return { page: pageName(holder.handle), name: null, phone: null, note: null, unlock: { noun, available, member: true } };
+  }
+  const found = await previewSignup(token);
+  if (!found) return null;
+  const shown = { page: pageName(found.handle), name: found.name, phone: found.phone, note: found.note };
+  if (found.source !== "unlock") return shown;
+  const { noun, available } = await unlockTarget(found.profileId, found.blockId!);
+  return { ...shown, unlock: { noun, available, member: false, consent: found.consentText } };
+}
+
+/** Confirms. Null when the token is unknown, used or expired; `returnTo` only for an email lock. */
+async function confirmToken(token: string): Promise<{ returnTo?: string } | null> {
+  if (TICKET_PATTERN.test(token)) {
+    const holder = await ticketHolder(token);
+    return holder && { returnTo: (await unlockTarget(holder.profileId, holder.blockId)).returnTo() };
+  }
+  const row = await confirmSignup(token);
+  if (!row) return null;
+  if (row.source !== "unlock") return {};
+  // The sign-up counts whatever happens next: the token is used.
+  const returnTo = await unlockTarget(row.profileId, row.blockId!)
+    .then((t) => t.returnTo())
+    .catch((e: unknown) => void logger.error({ err: e instanceof Error ? e.name : "unknown" }, "Finding a confirmed visitor's block failed"));
+  return { returnTo: returnTo || undefined };
 }
 
 /**
@@ -324,20 +428,16 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
 export async function handleSubscribeToken(request: Request, action: "confirm" | "remove"): Promise<Response> {
   const read = await readJson(request);
   if ("refusal" in read) return read.refusal;
-  const parsed = tokenSchema.safeParse(read.body);
+  const parsed = (action === "confirm" ? confirmSchema : tokenSchema).safeParse(read.body);
   if (!parsed.success || (parsed.data.preview && action !== "confirm")) return json(400, { ok: false });
+  const { token, preview } = parsed.data;
   // A database error answers 503, which the page offers to retry; 410 means the lookup ran and found no usable token.
   const failed = (err: unknown) => {
     logger.error({ err: err instanceof Error ? err.name : "unknown", action }, "Subscribe link lookup failed");
     return "failed" as const;
   };
-  if (parsed.data.preview) {
-    const found = await previewSignup(parsed.data.token).catch(failed);
-    if (found === "failed") return json(503, { ok: false });
-    if (!found) return json(410, { ok: false });
-    return json(200, { ok: true, page: pageName(found.handle), name: found.name, phone: found.phone, note: found.note });
-  }
-  const ok = await (action === "confirm" ? confirmSignup : removeSignup)(parsed.data.token).catch(failed);
-  if (ok === "failed") return json(503, { ok: false });
-  return json(ok ? 200 : 410, { ok });
+  const found = await (preview ? previewToken(token) : action === "confirm" ? confirmToken(token) : removeSignup(token).then((ok) => (ok ? {} : null))).catch(failed);
+  if (found === "failed") return json(503, { ok: false });
+  if (!found) return json(410, { ok: false });
+  return json(200, { ok: true, ...found });
 }

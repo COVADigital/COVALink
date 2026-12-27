@@ -19,9 +19,11 @@ export const LINK_ICONS = [
 ] as const;
 export type LinkIcon = (typeof LINK_ICONS)[number];
 
-export const LINK_LOCKS = ["code", "password", "birthdate", "sensitive"] as const;
+export const LINK_LOCKS = ["code", "password", "birthdate", "sensitive", "email"] as const;
 export type LinkLock = (typeof LINK_LOCKS)[number];
 export const LOCK_AGES = ["13", "16", "18", "21"] as const;
+/** Whether an email lock also asks for a name. Stored only when it isn't "required". */
+export type NameAsk = "required" | "optional" | "off";
 
 export const MAX_LINK_RULES = 10;
 export type LinkAnimation = (typeof LINK_ANIMATIONS)[number];
@@ -140,17 +142,22 @@ export const lockFields = {
   /** The code or password to type. Shared with visitors by the owner, so it is a gate, not an account credential. */
   lockSecret: z.string().max(64, "Use at most 64 characters").transform(blank).optional(),
   lockAge: option(LOCK_AGES, "Choose an age"),
+  lockName: option(["optional", "off"]),
   lockNote: z.string().trim().max(200, "Use at most 200 characters").transform(blank).optional(),
 };
 
 type LockOptions = { [K in keyof typeof lockFields]?: z.output<(typeof lockFields)[K]> };
 
 /** Everything a lock needs, and no pop-up that opens by itself while it is locked. */
-export function lockRules(c: LockOptions & { priority?: string }, ctx: z.RefinementCtx, noun: string) {
+export function lockRules(c: LockOptions & { priority?: string; rules?: { on: string; op: string; then: string }[] }, ctx: z.RefinementCtx, noun: string) {
   const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
   if (c.lock === "code" && !/^\d{6,8}$/.test(c.lockSecret ?? "")) issue("lockSecret", "Enter a code of 6 to 8 digits");
   if (c.lock === "password" && (c.lockSecret ?? "").trim().length < 8) issue("lockSecret", "Enter at least 8 characters");
   if (c.lock === "birthdate" && !c.lockAge) issue("lockAge", "Choose an age");
+  // The site a visitor came from isn't known once they come back from their email, so such a rule would hide the block from everyone.
+  if (c.lock === "email" && c.rules?.some((r) => r.on === "platform" && r.op === "is_not" && r.then === "hide")) {
+    issue("lock", `A rule hides this ${noun} from everyone except those from one site, which isn't known after the email. Remove that rule or choose another lock.`);
+  }
   if (c.lock && c.priority) issue("priority", noun === "link" ? "A locked link can't receive all visitors. Remove the lock or the priority." : `A locked ${noun} can't open by itself. Remove the lock or the priority.`);
 }
 

@@ -7,10 +7,23 @@ vi.mock("next/cache", async (importOriginal) => ({
   cacheLife: vi.fn(),
 }));
 
+// The test environment has no SMTP; the email lock's tests decide whether sign-ups "work".
+const status = vi.hoisted(() => ({ live: true }));
+vi.mock("@/features/audience/status", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/audience/status")>()),
+  subscribeStatus: async () => ({ emailReady: status.live, visitorsKnown: true, subscribeEnabled: true, live: status.live }),
+}));
+
+import { loadPageServices } from "@/app/[handle]/page-services";
+import { blocksFor } from "@/components/profile/blocks";
 import { handleClick } from "@/features/analytics/click";
+import { listContacts } from "@/features/audience/service";
+import { handleSubscribe, handleSubscribeToken, SUBSCRIBE_LIMITS } from "@/features/audience/subscribe";
 import { kitStats } from "@/features/media-kit/stats";
-import { issuePass, PASS_SECONDS } from "@/features/links/pass";
+import { hasPass, hasReturnPass, issuePass, issueReturnPass, issueTicket, PASS_SECONDS, RETURN_SECONDS, TICKET_SECONDS } from "@/features/links/pass";
 import { handleUnlock } from "@/features/links/unlock";
+import { checkLiveProfile } from "@/features/profiles/live-check";
+import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import { processImage } from "@/features/media/pipeline";
 import { storeAsset } from "@/features/media/service";
 import * as svc from "@/features/profiles/service";
@@ -21,6 +34,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { signUp } from "../support/auth-http";
 import { resetDatabase, testSql } from "../support/db";
+import type { MailMessage } from "@/lib/mail";
 import * as img from "../support/images";
 import { TEST_APP_URL, TEST_SETUP_TOKEN } from "../support/test-env";
 
@@ -44,10 +58,11 @@ const publish = async (...blocks: object[]) => {
 const unlock = (n: number, answer = "246810") =>
   handleUnlock(
     new Request(`${TEST_APP_URL}/api/unlock`, { method: "POST", headers: { origin: TEST_APP_URL, "content-type": "application/json", "user-agent": BROWSER, "x-forwarded-for": "198.51.100.7" }, body: JSON.stringify({ p: profileId, b: ID(n), answer }) }),
-    { trustProxy: true },
+    { trustProxy: true, deadlineMs: 5000 },
   );
 const request = (url: string, method = "GET") => new Request(url, { method, headers: { "user-agent": BROWSER } });
-const go = (n: number, k?: string, method = "GET") => handleClick(request(`${TEST_APP_URL}/go/${profileId}/${ID(n)}${k === undefined ? "" : `?k=${k}`}`, method), profileId, ID(n));
+// Recording gets longer than a visitor waits, so a slow computer doesn't change the count.
+const go = (n: number, k?: string, method = "GET") => handleClick(request(`${TEST_APP_URL}/go/${profileId}/${ID(n)}${k === undefined ? "" : `?k=${k}`}`, method), profileId, ID(n), { deadlineMs: 5000 });
 const vcard = (n: number, k?: string, method = "GET") => handleVcard(request(`${TEST_APP_URL}/api/vcard/${profileId}/${ID(n)}${k === undefined ? "" : `?k=${k}`}`, method), profileId, ID(n));
 const clicks = async () => Number((await testSql()`select count(*)::int as n from analytics_events where type = 'click'`)[0].n);
 const passOf = (href: string) => new URL(href, TEST_APP_URL).searchParams.get("k")!;
@@ -149,5 +164,249 @@ describe("a locked picture's link and a locked contact card's download", () => {
       expect((await go(1, mine[1], method)).status).toBe(404);
       expect((await vcard(2, mine[2], method)).status).toBe(404);
     }
+  });
+});
+
+describe("the email and name lock", () => {
+  const EMAIL = { lock: "email" };
+  const SERVICES = [{ service: "spotify", url: "https://open.spotify.com/album/abc123", label: "Pre-Save" }];
+  const TYPES = {
+    link: { url: "https://outside.example.com/secret", title: "Owner words" },
+    presave: { title: "Night Drive", artist: "Ana", releaseAt: "2099-01-01T00:00:00Z", releaseZone: "UTC", services: SERVICES },
+    video: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Owner words" },
+    music: { url: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC" },
+    image: { src: "", alt: "A lighthouse", decorative: false, caption: "", href: "", aspect: "auto" },
+    text: { markdown: "Words", card: true, title: "Owner words" },
+    contact: { label: "My details", firstName: "Ana" },
+  };
+  const link = (extra: object = {}) => block(1, "link", { ...TYPES.link, ...EMAIL, ...extra });
+
+  let sent: MailMessage[] = [];
+  let refuses = false;
+  let ip = 0;
+  const deliveries: Promise<void>[] = [];
+  const deps = {
+    trustProxy: true,
+    send: async (m: MailMessage) => {
+      if (refuses) throw Object.assign(new Error("Message rejected"), { responseCode: 550 });
+      sent.push(m);
+    },
+    defer: (task: () => Promise<void>) => void deliveries.push(task()),
+  };
+  const post = (path: string, body: unknown) =>
+    new Request(`${TEST_APP_URL}${path}`, { method: "POST", headers: { origin: TEST_APP_URL, "content-type": "application/json", "user-agent": BROWSER, "x-forwarded-for": `198.51.101.${++ip % 250}` }, body: JSON.stringify(body) });
+  /** The sign-up, its delivery, and what it sent. */
+  const signup = async (n: number, email: string, extra: object = { name: "Vera Visitor" }) => {
+    const before = sent.length;
+    const res = await handleSubscribe(post("/api/subscribe", { p: profileId, c: "unlock", b: ID(n), email, hp: "", ...extra }), deps);
+    await Promise.all(deliveries.splice(0));
+    return { status: res.status, body: await res.text(), mail: sent.slice(before) };
+  };
+  const tokenOf = (m: MailMessage) => decodeURIComponent(/\/auth\/subscribe\/confirm#token=([^\s]+)/.exec(m.text)![1]);
+  const confirm = async (token: string, preview?: true) => {
+    const res = await handleSubscribeToken(post("/api/subscribe/confirm", { token, ...(preview && { preview }) }), "confirm");
+    return { status: res.status, ...((await res.json()) as { returnTo?: string; name?: string | null; unlock?: { available: boolean; member: boolean; noun: string; consent?: string } }) };
+  };
+  const passFrom = (returnTo: string) => /#unlock=[0-9a-f-]{36}\.(.+)$/.exec(returnTo)![1];
+  const open = async (n: number, proof: object) => {
+    const res = await handleUnlock(post("/api/unlock", { p: profileId, b: ID(n), ...proof }), { trustProxy: true, deadlineMs: 5000 });
+    return { status: res.status, body: await res.text() };
+  };
+  /** Signed up and confirmed: where confirming sends the visitor. */
+  const returned = async (n: number, email: string) => (await confirm(tokenOf((await signup(n, email)).mail[0]))).returnTo!;
+  const contacts = async () => (await testSql()`select email, status, source, block_id, name, consent_text, confirmed_at from audience_contacts order by email`) as unknown as Record<string, unknown>[];
+
+  beforeEach(async () => {
+    Object.assign(status, { live: true });
+    sent = [];
+    refuses = false;
+    await testSql()`update users set email_verified = true where id = ${alice}`;
+  });
+
+  it("opens every lockable type after the visitor confirms, and never for an invented address", async () => {
+    const types = Object.entries({ ...TYPES, image: { ...TYPES.image, src } });
+    await publish(...types.map(([type, config], i) => block(i + 1, type, { ...config, ...EMAIL })));
+    for (const [i, [type]] of types.entries()) {
+      const n = i + 1;
+      const email = `${type}@example.com`;
+      const asked = await signup(n, email);
+      expect([type, asked.status]).toEqual([type, 202]);
+      expect(asked.body).toBe('{"ok":true}');
+      const { returnTo } = await confirm(tokenOf(asked.mail[0]));
+      expect(returnTo).toMatch(new RegExp(`^/alice\\?unlock=1#unlock=${ID(n)}\\.`));
+      for (const proof of [{}, { answer: "anything" }, { pass: `9999999999.${"A".repeat(43)}` }]) expect((await open(n, proof)).status, type).toBe(403);
+      expect((await open(n, { pass: passFrom(returnTo!) })).status, type).toBe(200);
+      expect((await contacts()).find((c) => c.email === email)).toMatchObject({ status: "confirmed", source: "unlock", block_id: ID(n), name: "Vera Visitor" });
+    }
+    expect((await listContacts(alice, profileId))[0].source).toBe("unlock");
+  });
+
+  it("counts one click for one opening and none for confirming", async () => {
+    await publish(link());
+    const returnTo = await returned(1, "v@example.com");
+    expect(await clicks()).toBe(0);
+    expect(JSON.parse((await open(1, { pass: passFrom(returnTo) })).body)).toEqual({ url: "https://outside.example.com/secret" });
+    expect(await clicks()).toBe(1);
+  });
+
+  it("answers the same for every address and gives no address away before a pass", async () => {
+    await publish(link(), block(2, "link", TYPES.link));
+    const asked = [await signup(1, "new@example.com"), await signup(1, "new@example.com")];
+    await confirm(tokenOf(asked[1].mail[0]));
+    asked.push(await signup(1, "new@example.com")); // Confirmed, and now over the hourly quota.
+    asked.push(await signup(1, "new@example.com"));
+    asked.push(await signup(2, "other@example.com"), await signup(9, "other@example.com")); // Not locked by email, and not there.
+    for (const answer of asked) expect([answer.status, answer.body]).toEqual([202, '{"ok":true}']);
+    expect(asked.map((a) => a.mail.length)).toEqual([1, 1, 1, 0, 0, 0]);
+    expect(await contacts()).toHaveLength(1);
+    expect(JSON.stringify(sent)).not.toContain("outside.example.com");
+    expect((await open(1, {})).status).toBe(403);
+  });
+
+  it("asks for a name as the lock says, and stores the wording shown", async () => {
+    await publish(link(), block(2, "link", { ...TYPES.link, ...EMAIL, lockName: "optional" }), block(3, "link", { ...TYPES.link, ...EMAIL, lockName: "off" }));
+    expect((await signup(1, "a@example.com", {})).status).toBe(400);
+    expect((await signup(1, "a@example.com", { name: "  " })).status).toBe(400);
+    for (const n of [1, 2, 3]) expect((await signup(n, "a@example.com", { name: "Two\nlines" })).status).toBe(400);
+    expect(await contacts()).toEqual([]);
+    expect((await signup(2, "b@example.com", {})).status).toBe(202);
+    expect((await signup(3, "c@example.com", { name: "Unasked" })).status).toBe(202);
+    expect((await signup(1, "d@example.com", { name: "Dee" })).status).toBe(202);
+    const by = async (email: string) => (await contacts()).find((c) => c.email === email)!;
+    expect(await by("b@example.com")).toMatchObject({ name: null, consent_text: "By continuing, you join Alice's email list and share your email address and your name if you give it. You can leave at any time." });
+    expect(await by("c@example.com")).toMatchObject({ name: null, consent_text: "By continuing, you join Alice's email list and share your email address. You can leave at any time." });
+    expect(await by("d@example.com")).toMatchObject({ name: "Dee", consent_text: "By continuing, you join Alice's email list and share your email address and name. You can leave at any time." });
+  });
+
+  it("emails nothing the owner or the visitor typed, and says that confirming joins the list", async () => {
+    await publish(link());
+    const [first] = (await signup(1, "v@example.com")).mail;
+    expect(first.text).toContain("joins their email list");
+    expect(first.text).toContain("Remove my email");
+    const preview = await confirm(tokenOf(first), true);
+    expect(preview).toMatchObject({ name: "Vera Visitor", unlock: { noun: "link", available: true, member: false } });
+    expect(preview.unlock!.consent).toContain("you join Alice's email list");
+    await confirm(tokenOf(first));
+    const [second] = (await signup(1, "v@example.com")).mail;
+    for (const m of [first, second]) for (const typed of ["Alice", "Vera", "Owner words", "outside.example.com"]) expect(m.subject + m.text + m.html, typed).not.toContain(typed);
+  });
+
+  it("sends someone already on the list a different email, which opens the block and changes nothing", async () => {
+    await publish(link());
+    await confirm(tokenOf((await signup(1, "v@example.com")).mail[0]));
+    const before = await contacts();
+    const [mail] = (await signup(1, "v@example.com", { name: "Another Name" })).mail;
+    expect(mail.text).toContain("You're already on its email list");
+    expect(mail.text).not.toContain("/auth/subscribe/remove");
+    const ticket = tokenOf(mail);
+    expect(await confirm(ticket, true)).toMatchObject({ name: null, unlock: { member: true, available: true } });
+    const { returnTo } = await confirm(ticket);
+    expect((await open(1, { pass: passFrom(returnTo!) })).status).toBe(200);
+    expect(await contacts()).toEqual(before);
+    // The remove endpoint takes no ticket, and a removed contact's ticket is dead.
+    expect((await handleSubscribeToken(post("/api/subscribe/remove", { token: ticket }), "remove")).status).toBe(400);
+    await testSql()`delete from audience_contacts`;
+    expect((await confirm(ticket)).status).toBe(410);
+    expect((await confirm(ticket, true)).status).toBe(410);
+  });
+
+  it("keeps the recipient's quota for the email to someone on the list, and gives it back when refused", async () => {
+    await publish(link());
+    await confirm(tokenOf((await signup(1, "v@example.com")).mail[0]));
+    refuses = true;
+    for (let i = 0; i < SUBSCRIBE_LIMITS.perRecipient + 1; i++) expect((await signup(1, "v@example.com")).status).toBe(202);
+    refuses = false;
+    const counts = [];
+    for (let i = 0; i < SUBSCRIBE_LIMITS.perRecipient; i++) counts.push((await signup(1, "v@example.com")).mail.length);
+    // One unit went on the first confirmation email.
+    expect(counts).toEqual([1, 1, 0]);
+  });
+
+  it("refuses tokens that are forged, expired, for something else or for an earlier lock", async () => {
+    await publish(link(), block(2, "link", { ...TYPES.link, ...EMAIL }), block(3, "link", { ...TYPES.link, ...LOCK }));
+    const first = { id: ID(1), config: EMAIL };
+    const now = Date.now();
+    const pass = issueReturnPass(profileId, first, now);
+    expect(hasReturnPass(pass, profileId, first, now)).toBe(true);
+    const code = { id: ID(3), config: LOCK };
+    const bad = [
+      issueReturnPass(profileId, first, now - (RETURN_SECONDS + 5) * 1000),
+      issueReturnPass(ID(99), first, now),
+      issueReturnPass(profileId, { id: ID(2), config: EMAIL }, now),
+      issueReturnPass(profileId, { id: ID(1), config: { lock: "code" } }, now),
+      issuePass(profileId, first, now),
+    ];
+    for (const other of bad) expect((await open(1, { pass: other })).status, other).toBe(403);
+    // Neither kind stands in for the other, and a return pass opens no code lock.
+    expect(hasPass(pass, profileId, first, now)).toBe(false);
+    expect((await open(3, { pass: issueReturnPass(profileId, code, now) })).status).toBe(403);
+    expect((await open(1, { answer: "246810" })).status).toBe(403);
+
+    await confirm(tokenOf((await signup(1, "v@example.com")).mail[0]));
+    const [{ id }] = (await testSql()`select id from audience_contacts`) as unknown as { id: string }[];
+    for (const ticket of [
+      issueTicket(id, profileId, ID(1), now - (TICKET_SECONDS + 5) * 1000),
+      issueTicket(id, ID(99), ID(1), now),
+      issueTicket(ID(98), profileId, ID(1), now),
+      issueTicket(id, profileId, ID(1), now).replace(ID(1), ID(2)),
+    ])
+      expect((await confirm(ticket)).status, ticket).toBe(410);
+  });
+
+  it("sends the visitor no pass for a block that changed, left the page or can't collect sign-ups", async () => {
+    await publish(link());
+    const token = async (email: string) => tokenOf((await signup(1, email)).mail[0]);
+    const tokens: string[] = [];
+    for (const n of ["a", "b", "c", "d", "e"]) tokens.push(await token(`${n}@example.com`));
+    const after = async (i: number) => {
+      const preview = await confirm(tokens[i], true);
+      expect(preview.unlock).toMatchObject({ available: false });
+      const done = await confirm(tokens[i]);
+      expect(done.status).toBe(200);
+      return done.returnTo;
+    };
+    await publish(link({ lock: "code", lockSecret: "246810" }));
+    expect(await after(0)).toBe(`/alice#profile-block-${ID(1)}`);
+    await publish({ ...link(), visible: false });
+    expect(await after(1)).toBeUndefined();
+    await publish({ ...link(), archived: true, visible: false });
+    expect(await after(2)).toBeUndefined();
+    await publish(link());
+    status.live = false;
+    expect(await after(3)).toBeUndefined();
+    expect((await open(1, { pass: issueReturnPass(profileId, { id: ID(1), config: EMAIL }) })).status).toBe(403);
+    status.live = true;
+    await testSql()`update profiles set is_published = false where id = ${profileId}`;
+    expect(await after(4)).toBeUndefined();
+    // The sign-ups count all the same.
+    expect((await contacts()).map((c) => c.status)).toEqual(Array(5).fill("confirmed"));
+  });
+
+  it.each([
+    ["no email server or the operator's switch is off", async () => void (status.live = false)],
+    ["the owner's email isn't verified", async () => void (await testSql()`update users set email_verified = false where id = ${alice}`)],
+  ])("leaves the block off the page, and closed, while %s", async (_why, breakIt) => {
+    await publish(link(), block(2, "video", { ...TYPES.video, ...EMAIL }));
+    const shown = async () => {
+      const live = (await getLiveProfileById(profileId))!;
+      const published = (await getPublishedDocument(live))!;
+      const { subscribeLive } = await loadPageServices(live, published, Date.now());
+      return blocksFor(published.blocks, { now: Date.now(), subscribeLive }).length;
+    };
+    expect(await shown()).toBe(2);
+    const [early] = (await signup(1, "early@example.com")).mail;
+    await breakIt();
+    expect(await shown()).toBe(0);
+    expect((await signup(1, "v@example.com")).mail).toEqual([]);
+    // Neither an email from before nor a pass opens it now.
+    expect((await confirm(tokenOf(early))).returnTo).toBeUndefined();
+    expect((await open(1, { pass: issueReturnPass(profileId, { id: ID(1), config: EMAIL }) })).status).toBe(403);
+    expect((await contacts()).map((c) => c.email)).toEqual(["early@example.com"]);
+  });
+
+  it("doesn't redirect a visitor coming back, so another site never gets their pass", async () => {
+    await publish(block(1, "link", { ...TYPES.link, priority: "redirect" }), block(2, "video", { ...TYPES.video, ...EMAIL }));
+    expect(await checkLiveProfile("alice", new Headers())).toEqual({ redirect: `/go/${profileId}/${ID(1)}` });
+    expect(await checkLiveProfile("alice", new Headers(), true)).toEqual({});
   });
 });

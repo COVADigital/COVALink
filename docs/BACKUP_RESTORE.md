@@ -174,6 +174,8 @@ Each later migration is added to this table with its release, and whether the pr
 
 `0017_shop_views` widens two checks on the analytics table to allow shop views and clicks that name a part of a block or a top-bar button, and adds a nullable column for that part. Nothing is removed, so an image built before it still runs after it. The older image ignores shop views, and counts the extra click rows as ordinary clicks on their block or not at all. It doesn't know the product block (see the next section). Reversing the migration by hand isn't supported or recommended: it needs every shop view row and every click row without a block or with a part deleted first, and a restore of the backup taken before the upgrade is simpler.
 
+`0020_unlock_source` widens two checks on the contacts table to allow sign-ups from a block locked by email. No data changes, and an image built before it still runs after it. That older image leaves blocks locked by email off public pages, shows an empty **From** for these contacts, and refuses to save a profile whose saved draft holds such a lock (an unfinished draft isn't protected, as below). Don't reverse the migration by hand.
+
 ### Profile content written by a newer release
 
 Profile content is stored as versioned blocks, so it can be newer than the code without a migration. An older release leaves stored content unchanged and skips any block it doesn't know:

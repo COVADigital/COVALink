@@ -2,7 +2,7 @@
 
 /** What the rules look at: the draft as the editor shows it. */
 export interface ToolPage {
-  blocks: readonly { type: string; visible: boolean; archived?: unknown }[];
+  blocks: readonly { type: string; visible: boolean; archived?: unknown; config?: object }[];
   subscribeButton: boolean;
   messages: boolean;
 }
@@ -20,7 +20,8 @@ export function toolPage(profile: {
 
 /** A block that is archived or switched off isn't on the page. */
 const has = (page: Pick<ToolPage, "blocks">, ...types: string[]) => page.blocks.some((b) => types.includes(b.type) && b.visible && !b.archived);
-export const collectsSubscribers = (page: Omit<ToolPage, "messages">) => page.subscribeButton || has(page, "subscribe");
+const locksByEmail = (page: Pick<ToolPage, "blocks">) => page.blocks.some((b) => (b.config as { lock?: string } | undefined)?.lock === "email" && b.visible && !b.archived);
+export const collectsSubscribers = (page: Omit<ToolPage, "messages">) => page.subscribeButton || has(page, "subscribe") || locksByEmail(page);
 
 /** The button's label and where it goes, under the profile's dashboard address. */
 type Target = [label: string, path: string];
@@ -32,7 +33,7 @@ const TOOLS = [
     id: "subscribe",
     title: "Collect subscribers",
     text: "Let visitors leave their email address. Each one confirms it before joining your list.",
-    target: (page: ToolPage) => setUp(collectsSubscribers(page), "?open=add", has(page, "subscribe") ? "?open=content" : "?open=header"),
+    target: (page: ToolPage) => setUp(collectsSubscribers(page), "?open=add", has(page, "subscribe") || locksByEmail(page) ? "?open=content" : "?open=header"),
   },
   {
     id: "messages",
@@ -41,7 +42,7 @@ const TOOLS = [
     target: (page: ToolPage) => setUp(page.messages, "/messages/configure", "/messages"),
   },
   { id: "card", title: "Business card", text: "A card with a QR code that brings the people you meet to your page.", target: (): Target => ["Open", "/card"] },
-  { id: "lock", title: "Lock a link", text: "Ask for a code, a password or an age before a link opens.", target: (): Target => ["Open editor", "?open=content"] },
+  { id: "lock", title: "Lock a link", text: "Ask for a code, a password, an email address or an age before a link opens.", target: (): Target => ["Open editor", "?open=content"] },
   {
     id: "shop",
     title: "Add a shop",
