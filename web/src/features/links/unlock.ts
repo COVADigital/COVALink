@@ -4,12 +4,13 @@ import { z } from "zod";
 import { attemptsUsed, countAttempt, purgeAttempts, refundAttempt } from "@/features/account/throttle";
 import { readBounded } from "@/features/analytics/beacon";
 import { linkDestination, publishedBlock, recordClick, type ClickDeps } from "@/features/analytics/click";
+import { ownerVerified, subscribeStatus } from "@/features/audience/status";
 import { limitKey } from "@/features/audience/subscribe";
 import type { BlockConfig } from "@/features/blocks/definitions";
 import { serviceKey } from "@/features/blocks/presave";
 import { itemClickPath } from "@/features/analytics/paths";
 import { unlockedContent } from "./content";
-import { issuePass, PASS_SECONDS } from "./pass";
+import { hasReturnPass, issuePass, PASS_SECONDS } from "./pass";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { ipv6Site, trustedClientAddress } from "@/lib/security/client-address";
@@ -26,6 +27,8 @@ import { isSameOrigin } from "@/lib/security/origin";
  * including dates of birth, are never stored or logged.
  *
  * An IPv6 /48 has a limit of its own, because one sender can hold many /64s.
+ * An email lock takes no typed answer: only the pass from the confirm page, and only while sign-ups work.
+ *
  * The link limit also stops guessing from many addresses. The cost is that
  * such an attack can close one link for everyone until the window ends.
  */
@@ -34,7 +37,7 @@ export const MAX_UNLOCK_BYTES = 1024;
 export const UNLOCK_LIMITS = { windowSeconds: 900, perClient: 10, perSite: 20, perLink: 150 };
 
 const unlockSchema = z
-  .object({ p: z.uuid(), b: z.uuid(), r: z.number().int().min(0).max(99).optional(), answer: z.string().max(64).optional() })
+  .object({ p: z.uuid(), b: z.uuid(), r: z.number().int().min(0).max(99).optional(), answer: z.string().max(64).optional(), pass: z.string().max(64).optional() })
   .strict();
 
 const json = (status: number, body?: object) =>
@@ -67,12 +70,16 @@ export async function handleUnlock(request: Request, deps: Partial<ClickDeps & {
   }
   const parsed = unlockSchema.safeParse(body);
   if (!parsed.success) return json(400);
-  const { p, b, r, answer = "" } = parsed.data;
+  const { p, b, r, answer = "", pass } = parsed.data;
 
   const found = await publishedBlock(p, b);
   if (!found) return json(404);
   const { live, block } = found;
-  const attempt = (config: LockConfig) => check(config, answer, `${live.id}:${block.id}`, request, deps.trustProxy);
+  const attempt = async (config: LockConfig) => {
+    if (config.lock !== "email") return check(config, answer, `${live.id}:${block.id}`, request, deps.trustProxy);
+    const open = hasReturnPass(pass, live.id, { id: block.id, config }) && (await subscribeStatus()).live && (await ownerVerified(live.ownerId));
+    return open ? "open" : "wrong";
+  };
   const refused = (result: "wrong" | "busy") => json(result === "busy" ? 429 : 403);
   switch (block.type) {
     case "presave": {

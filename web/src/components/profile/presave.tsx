@@ -7,6 +7,7 @@ import type { LinkIcon, LinkLock } from "@/features/blocks/link-options";
 import { isMediaUrl } from "@/lib/validation/media";
 import { Countdown } from "./countdown";
 import { LINK_ICON_COMPONENTS } from "./link-icons";
+import type { EmailAsk } from "./email-unlock";
 import { LockedLink, PASS_MARGIN } from "./locked-link";
 import type { Shared } from "./page-share";
 import { Picture } from "./picture";
@@ -45,6 +46,7 @@ export interface PreSaveProps {
   services: PreSaveService[];
   thankYou?: string;
   lock?: LinkLock;
+  email?: EmailAsk;
   lockAge?: string;
   lockNote?: string;
   autoOpen: boolean;
@@ -144,6 +146,7 @@ export function PreSave(props: PreSaveProps) {
           blockId={blockId}
           title={title}
           lock={lock}
+          email={props.email}
           age={props.lockAge}
           note={props.lockNote}
           ref={trigger}

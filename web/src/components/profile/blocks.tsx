@@ -15,7 +15,8 @@ import { vcardDataUrl, vcardFileNames, vcardPath } from "@/features/blocks/vcard
 import { stillUrl } from "@/features/media/layout.mjs";
 import { Markdown, type MarkdownLinkProps } from "@/lib/markdown";
 import { isMediaUrl } from "@/lib/validation/media";
-import { consentText } from "@/features/audience/consent";
+import { consentText, unlockConsentText } from "@/features/audience/consent";
+import type { LinkLock, NameAsk } from "@/features/blocks/link-options";
 import { faceName, isLockedKind, lockedTitle, type LockedKind } from "@/features/blocks/title";
 import { lockOf, matchingRule, personalize, shownTo, type Visitor } from "@/features/blocks/visibility";
 import { powerUpsOf } from "@/features/blocks/power-ups";
@@ -139,6 +140,12 @@ function WithShare({ blockId, name, image, path, ctx, children }: { blockId: str
   );
 }
 
+/** What an email lock's form asks, and the consent line it shows: the same wording the server stores. */
+function emailAsk(config: { lock?: LinkLock; lockName?: NameAsk }, ctx: RenderContext) {
+  const name = config.lockName ?? "required";
+  return config.lock === "email" ? { name, consent: unlockConsentText(ctx.displayName ?? "", name) } : undefined;
+}
+
 /** The picture, icon and text inside a link. A card always shows a picture area, so a grid stays even. */
 function LinkFace({ config, card }: { config: BlockConfig<"link">; card: boolean }) {
   const Icon = config.icon ? LINK_ICON_COMPONENTS[config.icon] : null;
@@ -185,6 +192,7 @@ const LinkRenderer = ({ block, config: stored, ctx, card: inCards = false }: Blo
       rule={rule}
       title={config.title}
       lock={config.lock}
+      email={emailAsk(config, ctx)}
       age={config.lockAge}
       note={config.lockNote}
       className={className}
@@ -249,6 +257,7 @@ const PreSaveRenderer = ({ block, config, ctx, card = false }: BlockRendererProp
         // A locked one's message comes with the unlock, not with the page.
         thankYou={config.lock && ctx.mode === "public" ? undefined : config.thankYou}
         lock={config.lock}
+        email={emailAsk(config, ctx)}
         lockAge={config.lockAge}
         lockNote={config.lockNote}
         autoOpen={ctx.autoOpenId === block.id}
@@ -519,6 +528,7 @@ function Locked({ block, ctx, card = false, songSize }: { block: Extract<Block, 
       blockId={block.id}
       title={lockedTitle(block)}
       lock={lock!}
+      email={emailAsk(block.config, ctx)}
       age={lockAge}
       note={lockNote}
       card={card}
@@ -564,7 +574,8 @@ export function blocksFor(blocks: readonly Block[], ctx: Pick<RenderContext, "no
   return blocks.filter((b) => {
     if (b.type === "product" && !productOnPage(b, blocks, ctx.now)) return false;
     if (!shownTo(b, blocks, ctx.visitor, ctx.now)) return false;
-    if (b.type === "subscribe") return Boolean(ctx.subscribeLive);
+    // A block locked by email is on the page only while sign-ups work, like a Subscribe block.
+    if (b.type === "subscribe" || lockOf(b) === "email") return Boolean(ctx.subscribeLive);
     return b.type !== "message" || Boolean(ctx.message);
   });
 }

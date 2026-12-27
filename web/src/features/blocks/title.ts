@@ -7,6 +7,9 @@ import { isReleased } from "./presave";
 export type LockedKind = "video" | "music" | "image" | "text" | "contact";
 export const isLockedKind = (type: Block["type"]): type is LockedKind => ["video", "music", "image", "text", "contact"].includes(type);
 
+/** What a locked block's dialog and emails call it. */
+export const LOCKED_NOUNS: Record<LockedKind | "link" | "presave", string> = { link: "link", presave: "pre-save", video: "video", music: "song", image: "picture", text: "text", contact: "contact card" };
+
 /** What a locked block without a title of its own is called. Never taken from its content. */
 export const LOCKED_NAMES: Record<LockedKind, string> = { video: "Locked video", music: "Locked song", image: "Locked picture", text: "Locked text", contact: "Contact card" };
 

@@ -5,10 +5,5 @@ export const metadata: Metadata = { title: "Confirm your subscription", robots: 
 
 /** The token arrives in the link fragment and is posted only after a click. Headers: `tokenPageHeaders`. */
 export default function SubscribeConfirmPage() {
-  return (
-    <>
-      <h1 className="mb-1 text-xl font-semibold tracking-tight">Confirm your subscription</h1>
-      <SubscribeToken action="confirm" />
-    </>
-  );
+  return <SubscribeToken action="confirm" />;
 }

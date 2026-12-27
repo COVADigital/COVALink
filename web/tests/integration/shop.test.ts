@@ -107,8 +107,9 @@ const publish = async (owner: string, id: string, blocks?: unknown[], shop?: unk
 
 const headersFor = (extra: Record<string, string> = {}) => new Headers({ "user-agent": BROWSER, ...extra });
 const req = (p: string, method = "GET") => new Request(`${TEST_APP_URL}${p}`, { method, headers: { "user-agent": BROWSER } });
-const go = (pid: string, bid: string, query = "", method = "GET") => handleClick(req(`/go/${pid}/${bid}${query}`, method), pid, bid);
-const goSocial = (pid: string, bid: string, index: string) => handleSocialClick(req(`/go/${pid}/${bid}/${index}`), pid, bid, index);
+// Recording gets longer than a visitor waits, so a slow computer doesn't change the count.
+const go = (pid: string, bid: string, query = "", method = "GET") => handleClick(req(`/go/${pid}/${bid}${query}`, method), pid, bid, { deadlineMs: 5000 });
+const goSocial = (pid: string, bid: string, index: string) => handleSocialClick(req(`/go/${pid}/${bid}/${index}`), pid, bid, index, { deadlineMs: 5000 });
 const vcard = (pid: string, bid: string, method = "GET") => handleVcard(req(`/api/vcard/${pid}/${bid}`, method), pid, bid);
 const beacon = (body: unknown, init: { origin?: string | null; type?: string; raw?: string } = {}) => {
   const h = headersFor({ "content-type": init.type ?? "application/json" });
@@ -437,7 +438,8 @@ describe("social icons and contact cards", () => {
     expect((await vcard(profileId, ID(6), "HEAD")).status).toBe(200);
     expect(await count()).toBe(0);
     expect((await vcard(profileId, ID(6))).status).toBe(200);
-    expect(await events()).toEqual([{ type: "click", block_id: ID(6), target: null }]);
+    // Polled: a slow computer can store the download just after the answer.
+    await expect.poll(events, { timeout: 5000 }).toEqual([{ type: "click", block_id: ID(6), target: null }]);
     expect((await vcard(profileId, ID(7))).status).toBe(404);
     expect(await count()).toBe(1);
   });

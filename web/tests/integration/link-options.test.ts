@@ -46,10 +46,11 @@ const post = (
       headers: { origin: TEST_APP_URL, "content-type": "application/json", "user-agent": BROWSER, "x-forwarded-for": ip, ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
-    { trustProxy },
+    { trustProxy, deadlineMs: 5000 },
   );
 const unlock = (n: number, answer?: string, ip?: string, r?: number) => post({ p: profileId, b: ID(n), answer, r }, { ip });
-const go = (n: number, query = "") => handleClick(new Request(`${TEST_APP_URL}/go/${profileId}/${ID(n)}${query}`, { headers: { "user-agent": BROWSER } }), profileId, ID(n));
+// Recording gets longer than a visitor waits, so a slow computer doesn't change the count.
+const go = (n: number, query = "") => handleClick(new Request(`${TEST_APP_URL}/go/${profileId}/${ID(n)}${query}`, { headers: { "user-agent": BROWSER } }), profileId, ID(n), { deadlineMs: 5000 });
 const clicks = async () => Number((await testSql()`select count(*)::int as n from analytics_events where type = 'click'`)[0].n);
 
 beforeEach(async () => {

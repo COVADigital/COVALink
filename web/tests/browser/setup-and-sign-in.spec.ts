@@ -58,6 +58,8 @@ test("setup form creates the administrator via the server action", async ({ page
 
 test("keyboard navigation reaches the login fields with a visible focus indicator", async ({ page }) => {
   await page.goto("/login");
+  // The form streams in and can appear after the page has loaded; until then Tab has nowhere to go.
+  await expect(page.locator("#email")).toBeVisible();
   for (let i = 0; i < 6 && !(await page.locator("#email").evaluate((el) => el === document.activeElement)); i++) {
     await page.keyboard.press("Tab");
   }

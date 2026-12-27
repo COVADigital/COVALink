@@ -336,7 +336,7 @@ const imageFields = {
  * Alt text is required unless the image is decorative; a decorative image has
  * exactly empty alt text and no link, so a link always has a name.
  */
-function imageRules(c: { alt: string; decorative: boolean; href?: string; showAt?: string; hideAt?: string; lock?: "code" | "password" | "birthdate" | "sensitive"; lockSecret?: string; lockAge?: "13" | "16" | "18" | "21" }, ctx: z.RefinementCtx) {
+function imageRules(c: { alt: string; decorative: boolean; href?: string; showAt?: string; hideAt?: string; lock?: "code" | "password" | "birthdate" | "sensitive" | "email"; lockSecret?: string; lockAge?: "13" | "16" | "18" | "21" }, ctx: z.RefinementCtx) {
   openWindow("image")(c, ctx);
   lockRules(c, ctx, "picture");
   if (c.decorative) {

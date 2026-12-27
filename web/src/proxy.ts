@@ -21,6 +21,7 @@ import { env } from "@/lib/env";
  *    indexed existence lookup, as Next.js recommends for request-time 404s.
  *    A prioritized link answers with a redirect to it (307), which depends on
  *    the visitor and the time, so it must not be cached.
+ *    `?unlock=1` (a visitor back from confirming their email) is never redirected.
  *    The page repeats the live check and renders only published content.
  */
 export async function proxy(request: NextRequest) {
@@ -64,7 +65,7 @@ async function publicProfileGate(request: NextRequest) {
   if (APP_SEGMENTS.has(segment)) return NextResponse.next();
   const resolved = resolveHandleParam(segment);
   if (resolved.kind === "redirect") return NextResponse.redirect(new URL(`/${resolved.handle}`, request.url), 308);
-  const live = resolved.kind === "not_found" ? null : await checkLiveProfile(resolved.handle, request.headers);
+  const live = resolved.kind === "not_found" ? null : await checkLiveProfile(resolved.handle, request.headers, request.nextUrl.searchParams.get("unlock") === "1");
   if (!live) return notFound(request);
   if (!live.redirect) return NextResponse.next();
   return NextResponse.redirect(new URL(live.redirect, request.url), { status: 307, headers: { "cache-control": "no-store" } });

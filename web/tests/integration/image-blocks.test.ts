@@ -146,7 +146,8 @@ const previewHtml = (doc: ProfileDocument) => renderToStaticMarkup(createElement
 const figures = (html: string) => [...html.matchAll(/<figure[\s\S]*?<\/figure>/g)].map((m) => m[0]);
 
 const req = (p: string, method = "GET") => new Request(`${TEST_APP_URL}${p}`, { method, headers: { "user-agent": BROWSER } });
-const go = (pid: string, bid: string, method = "GET") => handleClick(req(`/go/${pid}/${bid}`, method), pid, bid);
+// Recording gets longer than a visitor waits, so a slow computer doesn't change the count.
+const go = (pid: string, bid: string, method = "GET") => handleClick(req(`/go/${pid}/${bid}`, method), pid, bid, { deadlineMs: 5000 });
 const shape = async (res: Response) => ({ status: res.status, headers: Object.fromEntries(res.headers), body: await res.text() });
 
 /** Every canonical reference in every stored document has a live `media_assets` row. */

@@ -11,6 +11,8 @@ export const hashToken = (token: string) => createHash("sha256").update(token, "
 const newToken = () => randomBytes(32).toString("base64url");
 const pendingCutoff = () => new Date(Date.now() - PENDING_TTL_HOURS * 3600_000);
 
+export type ContactSource = "block" | "card" | "button" | "unlock";
+
 /**
  * Records a sign-up as pending with fresh confirm and remove tokens, and
  * returns them so the caller can email the links. An address that is already
@@ -22,11 +24,11 @@ const pendingCutoff = () => new Date(Date.now() - PENDING_TTL_HOURS * 3600_000);
  */
 export async function recordSignup(input: {
   profileId: string;
-  /** Where they signed up: a Subscribe block, the business card's share-back form, or the page's Subscribe button. */
-  source: "block" | "card" | "button";
-  /** The Subscribe block's id; null for the other two. */
+  /** Where they signed up: a Subscribe block, the business card's share-back form, the page's Subscribe button, or a block locked by email. */
+  source: ContactSource;
+  /** The Subscribe or locked block's id; null for the other two. */
   blockId: string | null;
-  /** What a card sign-up shared besides the email. */
+  /** What a card or locked-block sign-up shared besides the email. */
   name?: string;
   phone?: string;
   note?: string;
@@ -86,38 +88,61 @@ export async function recordSignup(input: {
   });
 }
 
-/** Confirms the pending sign-up the token belongs to. False when it's unknown, used or expired. */
-export async function confirmSignup(token: string): Promise<boolean> {
-  const rows = await db
+const openSignup = (token: string) =>
+  and(eq(audienceContacts.confirmTokenHash, hashToken(token)), eq(audienceContacts.status, "pending"), gt(audienceContacts.createdAt, pendingCutoff()));
+
+/** Confirms the pending sign-up the token belongs to, and says where it came from. Null when it's unknown, used or expired. */
+export async function confirmSignup(token: string): Promise<{ profileId: string; source: ContactSource; blockId: string | null } | null> {
+  const [row] = await db
     .update(audienceContacts)
     .set({ status: "confirmed", confirmTokenHash: null, confirmedAt: new Date() })
-    .where(
-      and(
-        eq(audienceContacts.confirmTokenHash, hashToken(token)),
-        eq(audienceContacts.status, "pending"),
-        gt(audienceContacts.createdAt, pendingCutoff()),
-      ),
-    )
-    .returning({ id: audienceContacts.id });
-  return rows.length > 0;
+    .where(openSignup(token))
+    .returning({ profileId: audienceContacts.profileId, source: audienceContacts.source, blockId: audienceContacts.blockId });
+  return row ?? null;
 }
 
 /**
- * What confirming the token would share, for the confirm page: the profile's handle and, for a card sign-up, the
- * name, phone and note. Null when the token is unknown, used or expired. Only the inbox holder has the token.
+ * What confirming the token would share, for the confirm page: the profile's handle, the name, phone and note, and
+ * what an email lock's page needs. Null when the token is unknown, used or expired. Only the inbox holder has the token.
  */
-export async function previewSignup(token: string): Promise<{ handle: string; name: string | null; phone: string | null; note: string | null } | null> {
+export async function previewSignup(token: string) {
   const [row] = await db
-    .select({ handle: profiles.handle, name: audienceContacts.name, phone: audienceContacts.phone, note: audienceContacts.note })
+    .select({
+      handle: profiles.handle,
+      name: audienceContacts.name,
+      phone: audienceContacts.phone,
+      note: audienceContacts.note,
+      profileId: audienceContacts.profileId,
+      source: audienceContacts.source,
+      blockId: audienceContacts.blockId,
+      consentText: audienceContacts.consentText,
+    })
     .from(audienceContacts)
     .innerJoin(profiles, eq(profiles.id, audienceContacts.profileId))
-    .where(
-      and(
-        eq(audienceContacts.confirmTokenHash, hashToken(token)),
-        eq(audienceContacts.status, "pending"),
-        gt(audienceContacts.createdAt, pendingCutoff()),
-      ),
-    )
+    .where(openSignup(token))
+    .limit(1);
+  return row ?? null;
+}
+
+const confirmed = eq(audienceContacts.status, "confirmed");
+
+/** The id of an address already on the profile's list. */
+export async function confirmedContactId(profileId: string, email: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: audienceContacts.id })
+    .from(audienceContacts)
+    .where(and(eq(audienceContacts.profileId, profileId), eq(audienceContacts.email, email), confirmed))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/** The profile and handle of a contact still on a list. */
+export async function confirmedContact(id: string): Promise<{ profileId: string; handle: string } | null> {
+  const [row] = await db
+    .select({ profileId: audienceContacts.profileId, handle: profiles.handle })
+    .from(audienceContacts)
+    .innerJoin(profiles, eq(profiles.id, audienceContacts.profileId))
+    .where(and(eq(audienceContacts.id, id), confirmed))
     .limit(1);
   return row ?? null;
 }
@@ -137,7 +162,7 @@ export interface AudienceContact {
   name: string | null;
   phone: string | null;
   note: string | null;
-  source: "block" | "card" | "button";
+  source: ContactSource;
   status: "pending" | "confirmed";
   /** The latest sign-up for this address. */
   createdAt: Date;
@@ -163,7 +188,7 @@ export async function listContacts(ownerId: string, profileId: string): Promise<
       name: onceConfirmed(audienceContacts.name),
       phone: onceConfirmed(audienceContacts.phone),
       note: onceConfirmed(audienceContacts.note),
-      source: sql<"block" | "card" | "button">`case when ${audienceContacts.status} = 'confirmed' then ${audienceContacts.source} else ${audienceContacts.lastSource} end`,
+      source: sql<ContactSource>`case when ${audienceContacts.status} = 'confirmed' then ${audienceContacts.source} else ${audienceContacts.lastSource} end`,
       status: audienceContacts.status,
       createdAt: audienceContacts.lastSignupAt,
       confirmedAt: audienceContacts.confirmedAt,

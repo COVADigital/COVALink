@@ -37,7 +37,7 @@ ${
     ? `
 ## Subscribing
 
-If you give your email address to a page's owner, we send you an email first and share the address with the owner only after you confirm. Every message has a link to remove your address.
+If you give your email address to a page's owner, or your email address and name to open a locked part of a page, we send you an email first and share them with the owner only after you confirm. Confirming adds you to the owner's email list. The email that asks you to confirm has a link to remove your address.
 `
     : ""
 }${

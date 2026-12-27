@@ -45,6 +45,8 @@ function useScrollSpy(ids: string): string | null {
   useEffect(() => {
     const list = ids ? ids.split(",") : [];
     if (list.length === 0) return;
+    // The page streams in, so the browser may have looked for the address's #section before it was there.
+    if (window.scrollY === 0 && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     let frame = 0;
     const update = () => {
       frame = 0;

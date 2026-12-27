@@ -5,10 +5,5 @@ export const metadata: Metadata = { title: "Remove your email", robots: { index:
 
 /** The token arrives in the link fragment and is posted only after a click. Headers: `tokenPageHeaders`. */
 export default function SubscribeRemovePage() {
-  return (
-    <>
-      <h1 className="mb-1 text-xl font-semibold tracking-tight">Remove your email</h1>
-      <SubscribeToken action="remove" />
-    </>
-  );
+  return <SubscribeToken action="remove" />;
 }
