@@ -139,7 +139,7 @@ describe("handle resolution with real HTTP status codes", () => {
     ["accented", "/zo%C3%AB"],
     ["emoji", "/%F0%9F%99%82"],
     ["double @", "/@@alice"],
-    ["reserved-looking file", "/robots.txt"],
+    ["file-like", "/favicon.png"],
   ])("returns a real 404 for %s", async (_label, path) => {
     const { res, html } = await get(path);
     expect(res.status).toBe(404);

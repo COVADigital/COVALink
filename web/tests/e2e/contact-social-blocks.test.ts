@@ -117,8 +117,9 @@ describe("public rendering", () => {
     expect(html).toContain('<ul class="pp-social" data-style="pill" aria-label="Social links">');
     expect(html).toContain(`<a class="pp-social-link" href="/go/${profileId}/${ID(1)}/0" aria-label="GitHub profile" rel="noopener nofollow ugc">`);
     expect(html).toContain(`href="/go/${profileId}/${ID(1)}/1" aria-label="Mastodon profile"`);
-    // Social destinations are only behind /go.
-    expect(html).not.toContain("github.com/zoe");
+    // Every social link goes through /go; the address itself is only told to search engines.
+    expect(html.replace(/<script[\s\S]*?<\/script>/g, "")).not.toContain("github.com/zoe");
+    expect(html).toMatch(/<script type="application\/ld\+json">[^<]*"sameAs":\["https:\/\/github\.com\/zoe"/);
     expect(html).toContain('<a class="pp-btn" href="mailto:zoe@example.com?subject=Hi%20%26%20welcome%3F">');
     expect(html).toContain('<a class="pp-btn" href="tel:+15550100100">');
     expect(html).toContain(`<a class="pp-btn" href="/api/vcard/${profileId}/${ID(4)}" download="Zoe-odz.vcf">`);

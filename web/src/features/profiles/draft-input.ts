@@ -3,11 +3,12 @@ import { COLLECTION_LAYOUTS } from "@/features/blocks/definitions";
 import { draftBlockSchema, MAX_BLOCKS, type BlockInput } from "@/features/blocks/input";
 import { draftThemeSchema, PRESET_IDS, type ThemeInput } from "@/features/themes/schema";
 import { optionalImageSrcSchema } from "@/lib/validation/media";
+import { aboutTextSchema, shareImageSchema, SUBJECTS } from "./discoverability";
 import { followersInputSchema, followersSchema } from "./followers";
 
 /**
  * The only profile-content fields a client may change: the header, SEO
- * settings, the footer branding, Subscribe button and shop settings, the follower total, the block list and the theme. `.strict()` rejects any
+ * settings, the About text, share picture and subject, the footer branding, Subscribe button and shop settings, the follower total, the block list and the theme. `.strict()` rejects any
  * other key, so unrelated settings can't be written through this contract;
  * the server merges the patch into the stored draft. `blocks` is
  * checked by `resolveBlockList` against the stored blocks. `theme` is
@@ -57,6 +58,10 @@ export const draftPatchSchema = z
     showBranding: z.boolean().optional(),
     subscribeButton: z.boolean().optional(),
     aboutAccount: z.boolean().optional(),
+    // Empty removes the text, `null` the picture.
+    about: aboutTextSchema.optional(),
+    shareImage: shareImageSchema.nullable().optional(),
+    subject: z.enum(SUBJECTS).optional(),
     shop: shopInputSchema.optional(),
     // `null` removes the total.
     followers: followersInputSchema.nullable().optional(),
@@ -93,6 +98,10 @@ export const savablePatchSchema = z
     showBranding: z.boolean().optional(),
     subscribeButton: z.boolean().optional(),
     aboutAccount: z.boolean().optional(),
+    about: z.string().max(TEXT_MAX).optional(),
+    // Chosen from the library, so never kept as anything but an upload's address.
+    shareImage: shareImageSchema.nullable().optional(),
+    subject: z.enum(SUBJECTS).optional(),
     shop: shopInputSchema.optional(),
     // The editor's dialog never holds an invalid total, so there is nothing to keep as typed.
     followers: followersInputSchema.nullable().optional(),
@@ -117,6 +126,9 @@ export const incompleteDraftSchema = z.object({
   showBranding: z.boolean().optional(),
   subscribeButton: z.boolean().optional(),
   aboutAccount: z.boolean().optional(),
+  about: z.string().max(TEXT_MAX).optional(),
+  shareImage: shareImageSchema.nullable().optional(),
+  subject: z.enum(SUBJECTS).optional(),
   shop: shopInputSchema.optional(),
   followers: followersSchema.nullable().optional(),
   blocks: z.array(draftBlockSchema).max(MAX_BLOCKS).optional(),

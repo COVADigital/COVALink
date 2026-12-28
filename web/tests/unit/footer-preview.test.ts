@@ -20,6 +20,13 @@ describe("the editor preview's footer", () => {
     expect(previewFooter({ ...doc, settings: { ...doc.settings, aboutAccount: false } }, false, NOW).about).toBeUndefined();
   });
 
+  it("shows the owner's own text first, only while the pop-up is on", () => {
+    const doc = createDefaultDocument("Fiona");
+    const settings = { ...doc.settings, about: "I bake." };
+    expect(previewFooter({ ...doc, settings }, false, NOW).about?.paragraphs[0]).toEqual({ text: "I bake." });
+    expect(JSON.stringify(previewFooter({ ...doc, settings: { ...settings, aboutAccount: false } }, false, NOW))).not.toContain("I bake.");
+  });
+
   it("names the page's display name and counts years up to now", () => {
     const site = { siteName: "Acme", pages: [], handle: "fiona", createdAt: Date.UTC(2023, 2, 5) };
     const data = previewFooter(createDefaultDocument("Fiona Fox"), false, NOW, site);

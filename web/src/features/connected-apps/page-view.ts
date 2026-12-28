@@ -140,6 +140,9 @@ export function viewPage(profile: OwnedProfile, clicks: Readonly<Record<string, 
     unfinishedDraft: profile.incomplete ? true : undefined,
     header: { displayName: header.displayName, bio: header.bio, photo: Boolean(header.avatarUrl) },
     seo: settings.seo,
+    // The switch hides the text from visitors; the owner's own app still reads the draft's.
+    about: { text: settings.about, shown: settings.aboutAccount, subject: settings.subject },
+    sharePicture: Boolean(settings.shareImage),
     look: {
       preset: theme.preset,
       headerLayout: theme.header?.layout ?? "classic",

@@ -679,6 +679,14 @@ try {
     return "1 CSP, 0 Set-Cookie";
   });
 
+  await check("robots.txt is served without a sitemap, which is 404 until an administrator turns it on", async () => {
+    const robots = await request(`${main.base}/robots.txt`);
+    assert(robots.status === 200 && robots.body.toString().includes("Disallow: /dashboard/") && !robots.body.toString().includes("Sitemap"), `robots ${robots.status} ${robots.body}`);
+    const sitemap = await request(`${main.base}/sitemap.xml`);
+    assert(sitemap.status === 404, `sitemap ${sitemap.status}`);
+    return "robots 200, sitemap 404";
+  });
+
   console.log("\n# Analytics");
   let analyticsProfile = "";
   await check("link blocks use /go; beacon and /go set no cookies; /go p95 < 500 ms after warm-up, every click stored", async () => {

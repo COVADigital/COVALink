@@ -8,7 +8,6 @@ import { Tabs as TabsPrimitive } from "radix-ui";
 import { createContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ContextType, type CSSProperties, type ReactNode } from "react";
 import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { z } from "zod";
-import { FormField } from "@/components/auth/form-field";
 import { AppearanceEditor, useAppearance, type AppearanceInfo } from "@/components/editor/appearance-editor";
 import { AudienceContext, audienceLive } from "@/components/editor/block-editors";
 import { ContentPanel } from "@/components/editor/content/content-panel";
@@ -24,6 +23,7 @@ import { EnhanceTakeover } from "@/components/editor/enhance/enhance-takeover";
 import { newItems, readPage } from "@/components/editor/enhance/page-blocks";
 import type { Changes } from "@/components/editor/enhance/tips";
 import { HeaderPanel } from "@/components/editor/header/header-panel";
+import { CommunicationSettings, DiscoverabilitySettings } from "@/components/editor/settings-panel";
 import { useMediaLibrary } from "@/components/editor/media-picker";
 import { useBlockList } from "@/components/editor/use-block-list";
 import { WorkspaceDrawer, type WorkspaceLink } from "@/components/editor/workspace-nav";
@@ -49,14 +49,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import type { EditableBlockType } from "@/features/blocks/definitions";
 import { MAX_BLOCKS, type BlockInput } from "@/features/blocks/input";
 import type { Visitor } from "@/features/blocks/visibility";
 import { publishAction, revertDraftAction, saveDraftAction, setPagePurposeAction, unpublishAction } from "@/features/profiles/actions";
 import { DEFAULT_SHOP, type ProfileDocument, type ShopSettings } from "@/features/profiles/document";
+import { aboutTextSchema, SUBJECTS, type Subject } from "@/features/profiles/discoverability";
 import type { Followers } from "@/features/profiles/followers";
 import { suggestedBlocks, type Purpose } from "@/features/profiles/page-types";
 import type { MediaLibrary } from "@/features/media/types";
@@ -119,6 +118,10 @@ const formSchema = z.object({
   showBranding: z.boolean(),
   subscribeButton: z.boolean(),
   aboutAccount: z.boolean(),
+  about: aboutTextSchema,
+  // An uploaded picture's address, or empty. Set only from the library.
+  shareImage: z.string(),
+  subject: z.enum(SUBJECTS),
   // The shop switches (no editor control yet); sent only once changed.
   shop: shopInputSchema,
   // The total and its date, or both empty. Set only by a dialog that has checked them.
@@ -128,7 +131,7 @@ const formSchema = z.object({
 type Values = z.infer<typeof formSchema>;
 
 /** Form values of a stored draft, or of an unfinished one exactly as it was typed. */
-function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, shop, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "aboutAccount" | "shop" | "followers">, stored?: ProfileDocument["settings"]): Values {
+function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, about, shareImage, subject, shop, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "aboutAccount" | "about" | "shareImage" | "subject" | "shop" | "followers">, stored?: ProfileDocument["settings"]): Values {
   const total = followers === undefined ? stored?.followers : followers;
   return {
     displayName: header.displayName,
@@ -140,6 +143,10 @@ function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, sh
     showBranding: showBranding ?? stored?.showBranding ?? true,
     subscribeButton: subscribeButton ?? stored?.subscribeButton ?? false,
     aboutAccount: aboutAccount ?? stored?.aboutAccount ?? true,
+    about: about ?? stored?.about ?? "",
+    // A kept `null` means the picture was taken away.
+    shareImage: (shareImage === undefined ? stored?.shareImage : shareImage) ?? "",
+    subject: subject ?? stored?.subject ?? "person",
     shop: shop ?? stored?.shop ?? DEFAULT_SHOP,
     followers: total ? String(total.count) : "",
     followersAsOf: total?.asOf ?? "",
@@ -151,19 +158,22 @@ type LiveValues = Omit<Partial<Values>, "shop"> & { shop?: Partial<ShopSettings>
 
 const followersOf = ({ followers, followersAsOf }: LiveValues): Followers | null => (followers && followersAsOf ? { count: Number(followers), asOf: followersAsOf } : null);
 
-const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, aboutAccount: doc.settings.aboutAccount, shop: doc.settings.shop, followers: doc.settings.followers });
+const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, aboutAccount: doc.settings.aboutAccount, about: doc.settings.about, shareImage: doc.settings.shareImage, subject: doc.settings.subject, shop: doc.settings.shop, followers: doc.settings.followers });
 
 /**
  * `theme` is sent only when the appearance changed: an omitted theme keeps
  * the stored one exactly, so a content save never rewrites it.
  */
-function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; shop?: ShopSettings; followers?: Followers | null }): DraftPatchInput {
+function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; shop?: ShopSettings; followers?: Followers | null }): DraftPatchInput {
   return {
     header: { displayName: v.displayName, bio: v.bio, avatarUrl: v.avatarUrl || undefined },
     seo: { title: v.seoTitle || undefined, description: v.seoDescription || undefined, noindex: v.noindex },
     ...(extra.showBranding !== undefined ? { showBranding: extra.showBranding } : {}),
     ...(extra.subscribeButton !== undefined ? { subscribeButton: extra.subscribeButton } : {}),
     ...(extra.aboutAccount !== undefined ? { aboutAccount: extra.aboutAccount } : {}),
+    ...(extra.about !== undefined ? { about: extra.about } : {}),
+    ...(extra.shareImage !== undefined ? { shareImage: extra.shareImage } : {}),
+    ...(extra.subject !== undefined ? { subject: extra.subject } : {}),
     ...(extra.shop !== undefined ? { shop: extra.shop } : {}),
     ...(extra.followers !== undefined ? { followers: extra.followers } : {}),
     ...(extra.blocks ? { blocks: extra.blocks } : {}),
@@ -176,7 +186,18 @@ function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; 
 function previewDocument(base: ProfileDocument, v: LiveValues, blocks: Block[], theme: ThemeConfig): ViewDocument {
   return {
     ...base,
-    settings: { ...base.settings, showBranding: v.showBranding ?? base.settings.showBranding, subscribeButton: v.subscribeButton ?? base.settings.subscribeButton, aboutAccount: v.aboutAccount ?? base.settings.aboutAccount, shop: { ...base.settings.shop, ...v.shop }, followers: followersOf(v) ?? undefined },
+    settings: {
+      ...base.settings,
+      showBranding: v.showBranding ?? base.settings.showBranding,
+      subscribeButton: v.subscribeButton ?? base.settings.subscribeButton,
+      aboutAccount: v.aboutAccount ?? base.settings.aboutAccount,
+      about: v.about?.trim(),
+      shareImage: v.shareImage || undefined,
+      subject: v.subject ?? base.settings.subject,
+      seo: { title: v.seoTitle?.trim(), description: v.seoDescription?.trim(), noindex: v.noindex ?? base.settings.seo.noindex },
+      shop: { ...base.settings.shop, ...v.shop },
+      followers: followersOf(v) ?? undefined,
+    },
     header: {
       displayName: v.displayName?.trim() || "Your name",
       bio: v.bio?.trim() ?? "",
@@ -198,10 +219,9 @@ type Tab = (typeof TABS)[number];
 /** Below 75rem the editor and the preview take turns. */
 type View = "edit" | "preview";
 
-const card = "grid min-w-0 gap-4 rounded-cl-lg border border-cl-line bg-cl-surface p-4 ed-md:p-5";
 
 /** The header form is split over two sections; these fields are in Settings. */
-const SETTINGS_FIELDS: (keyof Values)[] = ["seoTitle", "seoDescription", "noindex"];
+const SETTINGS_FIELDS: (keyof Values)[] = ["seoTitle", "seoDescription", "noindex", "about", "shareImage", "subject"];
 /** What Cancel in the Header and Design sections puts back, with the theme. */
 const HEADER_FIELDS = ["displayName", "bio", "avatarUrl"] as const;
 const sectionOf = (errors: FieldErrors<Values>): Tab =>
@@ -280,17 +300,20 @@ export function ProfileEditor({
     formState: { errors, isDirty, dirtyFields, defaultValues },
   } = useForm<Values>({ resolver: zodResolver(formSchema), defaultValues: toValues(kept ?? headerOf(profile.draft), profile.draft.settings), shouldFocusError: false });
   const live = useWatch({ control });
-  const noindex = useWatch({ control, name: "noindex" });
   const showBranding = useWatch({ control, name: "showBranding" });
   const subscribeButton = useWatch({ control, name: "subscribeButton" });
   const aboutAccount = useWatch({ control, name: "aboutAccount" });
+  const { about, shareImage, subject } = live;
   const shop = useWatch({ control, name: "shop" });
   const changeShop = (patch: Partial<ShopSettings>) => setValue("shop", { ...shop, ...patch }, { shouldDirty: true });
-  // The footer and Subscribe button flags and the follower total are sent only once they were changed; otherwise the stored (or kept) ones stand.
+  // The settings beside SEO and the follower total are sent only once they were changed; otherwise the stored (or kept) ones stand.
   const settingsPatch = {
     ...(dirtyFields.showBranding ? { showBranding } : {}),
     ...(dirtyFields.subscribeButton ? { subscribeButton } : {}),
     ...(dirtyFields.aboutAccount ? { aboutAccount } : {}),
+    ...(dirtyFields.about ? { about: about ?? "" } : {}),
+    ...(dirtyFields.shareImage ? { shareImage: shareImage || null } : {}),
+    ...(dirtyFields.subject ? { subject } : {}),
     ...(dirtyFields.shop ? { shop } : {}),
     ...(dirtyFields.followers || dirtyFields.followersAsOf ? { followers: followersOf(live) } : {}),
   };
@@ -316,7 +339,7 @@ export function ProfileEditor({
   const avatar = live.avatarUrl ?? "";
   const avatarUploaded = isMediaUrl(avatar);
   // Uploaded images chosen here (saved or not) can't be deleted from the library.
-  const selectedInEditor = [avatar, appearance.theme?.background.imageUrl, appearance.theme?.header?.bannerUrl, appearance.theme?.header?.logoUrl, ...blocks.images].filter((u): u is string => isMediaUrl(u));
+  const selectedInEditor = [avatar, shareImage, appearance.theme?.background.imageUrl, appearance.theme?.header?.bannerUrl, appearance.theme?.header?.logoUrl, ...blocks.images].filter((u): u is string => isMediaUrl(u));
   const [metadataDirty, setMetadataDirty] = useState(false);
   const metadataReset = useRef<(() => void) | null>(null);
   const dirty = isDirty || blocks.dirty || appearance.dirty;
@@ -538,6 +561,11 @@ export function ProfileEditor({
     if (avatarError) {
       setError("avatarUrl", { type: "server", message: avatarError });
       show("header");
+    }
+    const shareError = problems.fieldErrors?.shareImage?.[0];
+    if (shareError) {
+      setError("shareImage", { type: "server", message: shareError });
+      show("settings");
     }
     const themeErrors = Object.keys(problems.fieldErrors ?? {}).filter((k) => k.startsWith("theme."));
     if (themeErrors.length) {
@@ -800,6 +828,18 @@ export function ProfileEditor({
       blocks.applyNext(changes.move, newItems(changes.add ?? []));
     }
     setTipsApplied(true);
+  }
+  /** Opens what a step of the strength checklist needs, outside Settings. */
+  function openStep(step: "picture" | "bio" | "links") {
+    if (step === "links") {
+      show("content");
+      setContentTab("links");
+      blocks.close();
+      return setAddRequests((n) => n + 1);
+    }
+    show("header");
+    // Once the section is visible.
+    requestAnimationFrame(() => document.getElementById(step === "bio" ? "bio" : "avatar-button")?.focus());
   }
   const draftBar = (
     <DraftBar
@@ -1070,31 +1110,24 @@ export function ProfileEditor({
             <TabsContent value="settings" forceMount className={sectionContent}>
               <SectionHeading title="Settings" />
               <fieldset disabled={busy} className="grid min-w-0 gap-5">
-                <section aria-labelledby="search-heading" className={card}>
-                  <h3 id="search-heading" className="text-sm font-semibold">
-                    Search and sharing
-                  </h3>
-                  <FormField
-                    id="seoTitle"
-                    label="Page title (optional)"
-                    hint="Defaults to your display name."
-                    error={errors.seoTitle?.message}
-                    form="header-form"
-                    {...register("seoTitle")}
-                  />
-                  <FormField
-                    id="seoDescription"
-                    label="Description (optional)"
-                    hint="Defaults to your bio."
-                    error={errors.seoDescription?.message}
-                    form="header-form"
-                    {...register("seoDescription")}
-                  />
-                  <div className="flex min-h-11 items-center gap-3">
-                    <Switch id="noindex" checked={noindex} onCheckedChange={(v) => setValue("noindex", v, { shouldDirty: true })} />
-                    <Label htmlFor="noindex">Hide from search engines</Label>
-                  </div>
-                </section>
+                <AudienceContext value={audience}>
+                  <CommunicationSettings subscribeButton={subscribeButton} onSubscribeButton={(v) => setValue("subscribeButton", v, { shouldDirty: true })} />
+                </AudienceContext>
+                <DiscoverabilitySettings
+                  page={page}
+                  now={now}
+                  address={{ origin: profile.origin, handle: profile.handle, siteName: profile.footerSite.siteName }}
+                  inputs={{ title: register("seoTitle"), description: register("seoDescription"), about: register("about") }}
+                  errors={{ title: errors.seoTitle?.message, description: errors.seoDescription?.message, about: errors.about?.message, shareImage: errors.shareImage?.message }}
+                  onHidden={(v) => setValue("noindex", v, { shouldDirty: true })}
+                  onShowAbout={(v) => setValue("aboutAccount", v, { shouldDirty: true })}
+                  onSubject={(v) => setValue("subject", v, { shouldDirty: true })}
+                  onShareImage={(v) => setValue("shareImage", v, { shouldDirty: true, shouldValidate: true })}
+                  list={blocks}
+                  media={{ library: media, selectedInEditor }}
+                  disabled={controlsOff}
+                  onStep={openStep}
+                />
               </fieldset>
               <MetadataGuard.Provider value={{ changed: setMetadataDirty, registerReset: (reset) => { metadataReset.current = reset; return () => { metadataReset.current = null; }; } }}>{manage}</MetadataGuard.Provider>
             </TabsContent>

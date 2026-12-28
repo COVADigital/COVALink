@@ -34,7 +34,7 @@ export function previewFooter(document: ViewDocument, shopOpen: boolean, now: nu
           handle,
           joined: joinedMonth(joined),
           paragraphs: aboutParagraphs(
-            { handle, displayName: document.header.displayName, joined, platforms: [...new Set(platforms.filter((n): n is string => !!n))], shopOpen },
+            { handle, displayName: document.header.displayName, about: document.settings.about, joined, platforms: [...new Set(platforms.filter((n): n is string => !!n))], shopOpen },
             siteName,
             new Date(now),
           ),

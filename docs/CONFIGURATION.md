@@ -78,3 +78,14 @@ A production server (`NODE_ENV=production`) checks its configuration before it s
 - `REQUIRE_EMAIL_VERIFICATION=true` comes with `SMTP_HOST` and `SMTP_FROM`.
 
 On Coolify, read the message in the `app` container's logs.
+
+## Search engines
+
+`/robots.txt` is always served. It asks crawlers to stay out of the dashboard, the administration pages, the API (except contact cards) and the sign-in links; public pages stay open to them.
+
+`/sitemap.xml` lists the public pages and open shops, so search engines find them without a link to each. It's off, and answers 404, until an administrator turns on **Sitemap** under **Administration > Settings**. While it's on:
+
+- Anyone can read it, so it shows every listed handle.
+- Pages hidden from search engines, unpublished pages, pages of banned accounts, and pages that send visitors straight to a link (also outside that link's schedule or rules) aren't in it.
+- The list is up to an hour old, and holds at most 50,000 addresses.
+- `/robots.txt` names it at the address in `APP_URL`.

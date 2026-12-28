@@ -39,7 +39,7 @@ describe("report input", () => {
 });
 
 describe("about this account text", () => {
-  const data = { handle: "alice", displayName: "Alice Ames", joined: new Date("2022-03-15T10:00:00Z"), platforms: ["Instagram", "YouTube"], shopOpen: true };
+  const data = { handle: "alice", displayName: "Alice Ames", about: undefined, joined: new Date("2022-03-15T10:00:00Z"), platforms: ["Instagram", "YouTube"], shopOpen: true };
 
   it("says how many years a member has been here, and when they joined", () => {
     expect(aboutParagraphs(data, "Link Hub", new Date("2026-12-22T00:00:00Z"))).toEqual([
@@ -47,6 +47,12 @@ describe("about this account text", () => {
       { text: "The social media accounts linked to from Alice Ames are:", items: ["Instagram", "YouTube"] },
       { text: "Besides social media accounts, alice has a Shop." },
     ]);
+  });
+
+  it("puts the owner's own text first, a paragraph for each line", () => {
+    const paragraphs = aboutParagraphs({ ...data, about: "I bake.\n\nAsk me anything." }, "Link Hub", new Date("2026-12-22T00:00:00Z"));
+    expect(paragraphs.slice(0, 2)).toEqual([{ text: "I bake." }, { text: "Ask me anything." }]);
+    expect(paragraphs[2].text).toContain("member of Link Hub");
   });
 
   it("counts whole years only, and says 1 year in the singular", () => {

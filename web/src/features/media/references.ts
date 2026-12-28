@@ -19,9 +19,9 @@ export interface MediaReference {
 /**
  * Fields shown as plain text, never as an image. Saving doesn't check them, so if they counted,
  * anyone could keep another user's image from being deleted by typing its address as their name.
- * An unfinished draft is kept under `incomplete`, with `seo` at its top.
+ * An unfinished draft is kept under `incomplete`, with `seo` and `about` at its top.
  */
-const TEXT_PATHS = new Set(["header.displayName", "header.bio", "settings.seo.title", "settings.seo.description", "seo.title", "seo.description"]);
+const TEXT_PATHS = new Set(["header.displayName", "header.bio", "settings.seo.title", "settings.seo.description", "settings.about", "seo.title", "seo.description", "about"]);
 const isText = (path: (string | number)[]) => TEXT_PATHS.has((path[0] === "incomplete" ? path.slice(1) : path).join("."));
 
 /** Iterative (no recursion limit), so arbitrarily deep stored JSON is still scanned completely. */
@@ -44,6 +44,9 @@ export function collectMediaReferences(raw: unknown): MediaReference[] {
 }
 
 export const AVATAR_PATH = "header.avatarUrl";
+export const SHARE_IMAGE_PATH = "settings.shareImage";
+/** Where an unfinished draft keeps the same picture. */
+export const KEPT_SHARE_IMAGE_PATH = "shareImage";
 export const BACKGROUND_PATH = "theme.background.imageUrl";
 export const BANNER_PATH = "theme.header.bannerUrl";
 export const LOGO_PATH = "theme.header.logoUrl";
@@ -88,13 +91,13 @@ function isEmbedCover(path: (string | number)[], doc: unknown): boolean {
 
 /**
  * The kind a reference must have at a known position, or null for any other
- * position: the images of the theme, and the `src` of an image block or the
+ * position: the share picture, the images of the theme, and the `src` of an image block or the
  * thumbnail of a link or pre-save and the photos of a product in `doc` (all share the background library). The avatar
  * may be either kind, because some header layouts draw it across the page.
  */
 export function expectedKind(path: (string | number)[], doc?: unknown): MediaKind | null {
   const p = path.join(".");
-  if (THEME_IMAGE_PATHS.includes(p)) return "background";
+  if (p === SHARE_IMAGE_PATH || p === KEPT_SHARE_IMAGE_PATH || THEME_IMAGE_PATHS.includes(p)) return "background";
   if (doc !== undefined && (imageBlockAt(path, doc) || isThumbnail(path, doc) || isProductPhoto(path, doc) || isEmbedCover(path, doc))) return "background";
   return null;
 }

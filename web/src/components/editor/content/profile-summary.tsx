@@ -323,7 +323,7 @@ export function ImageDialog({
 }
 
 /** The page's social icons: the first social block, or a new one at the top. */
-function SocialDialog({ list, onClose }: { list: BlockListState; onClose: () => void }) {
+export function SocialDialog({ list, onClose }: { list: BlockListState; onClose: () => void }) {
   const item = list.items.find((i) => i.type === "social" && !i.archived);
   // The list of icons, choosing a platform, or the position of the icon being edited.
   const [step, setStep] = useState<"list" | "pick" | number>(item ? "list" : "pick");

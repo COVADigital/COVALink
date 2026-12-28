@@ -7,8 +7,10 @@ import * as schema from "@/db/schema";
 import type { Block } from "@/features/blocks/block";
 import { BLOCK_TYPES } from "@/features/blocks/definitions";
 import { addressSupported } from "@/features/connected-apps/config";
-import { readBlocks, safeAddress, viewBlock } from "@/features/connected-apps/page-view";
+import { readBlocks, safeAddress, viewBlock, viewPage } from "@/features/connected-apps/page-view";
 import { appName, MAX_APP_NAME, returnsTo } from "@/features/connected-apps/request";
+import { createDefaultDocument } from "@/features/profiles/document";
+import type { OwnedProfile } from "@/features/profiles/service";
 import { appAuthPath, isBlockedAuthPath } from "@/lib/auth/blocked-paths";
 
 const block = (type: string, config: object, extra: object = {}) => ({ id: "b1", type, version: 1, visible: true, config, ...extra }) as unknown as Block;
@@ -31,6 +33,16 @@ describe("tables", () => {
       const columns = Object.keys(getTableColumns(table));
       for (const field of Object.keys(tables[name].fields)) expect(columns, `${name}.${field}`).toContain(field);
     }
+  });
+});
+
+describe("the page's settings", () => {
+  it("give the About text, whether visitors get it and the subject, and only whether there is a share picture", () => {
+    const draft = createDefaultDocument("Ann");
+    Object.assign(draft.settings, { about: "I bake.", aboutAccount: false, subject: "business", shareImage: "/media/7c9e6679-7425-40de-944b-e07fc1f90ae7.webp" });
+    const view = viewPage({ id: "p1", handle: "ann", draft } as unknown as OwnedProfile, {});
+    expect(view).toMatchObject({ about: { text: "I bake.", shown: false, subject: "business" }, sharePicture: true });
+    expect(JSON.stringify(view)).not.toContain("7c9e6679");
   });
 });
 

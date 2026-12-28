@@ -8,7 +8,23 @@ function truncate(text: string, max: number): string {
 }
 
 /**
- * Metadata for a public profile, derived only from the *published* document
+ * How a page introduces itself to search engines and link previews: the metadata, and the examples in the editor's
+ * Settings. The description is the owner's, else the bio, else the About text while visitors can open it.
+ */
+export function pageSummary({ header, settings }: Pick<ProfileDocument, "header" | "settings">, siteName: string) {
+  const image = settings.shareImage ?? header.avatarUrl;
+  return {
+    title: settings.seo.title || header.displayName,
+    description: settings.seo.description || truncate(header.bio || (settings.aboutAccount && settings.about) || `${header.displayName} on ${siteName}`, 160),
+    /** The share picture, else the profile picture; an animation as its first frame. */
+    image: image ? stillUrl(image) : undefined,
+    /** A chosen share picture is shown large; a profile picture stays small. */
+    large: Boolean(settings.shareImage),
+  };
+}
+
+/**
+ * Metadata for a public profile or its shop, derived only from the *published* document
  * (callers must never pass a draft). Canonical URL is the lowercase handle on
  * the configured APP_URL.
  */
@@ -17,23 +33,26 @@ export function buildProfileMetadata({
   handle,
   appUrl,
   siteName,
+  shop = false,
 }: {
   published: ProfileDocument;
   handle: string;
   appUrl: string;
   siteName: string;
+  shop?: boolean;
 }): Metadata {
   const { header, settings } = published;
-  const title = settings.seo.title ?? header.displayName;
-  const description = settings.seo.description ?? (header.bio ? truncate(header.bio, 160) : `${header.displayName} on ${siteName}`);
-  const canonical = new URL(`/${handle}`, appUrl).toString();
-  const images = header.avatarUrl ? [{ url: new URL(stillUrl(header.avatarUrl), appUrl).toString(), alt: header.displayName }] : undefined;
+  const summary = pageSummary(published, siteName);
+  const { description } = summary;
+  const title = shop ? `${header.displayName} · Shop` : summary.title;
+  const canonical = new URL(`/${handle}${shop ? "/shop" : ""}`, appUrl).toString();
+  const images = summary.image ? [{ url: new URL(summary.image, appUrl).toString(), alt: header.displayName }] : undefined;
   return {
     title: { absolute: title },
     description,
     alternates: { canonical },
     robots: settings.seo.noindex ? { index: false, follow: false } : { index: true, follow: true },
-    openGraph: { type: "profile", title, description, url: canonical, siteName, images },
-    twitter: { card: "summary", title, description, images: images?.map((i) => i.url) },
+    openGraph: { type: shop ? "website" : "profile", title, description, url: canonical, siteName, images },
+    twitter: { card: summary.large ? "summary_large_image" : "summary", title, description, images: images?.map((i) => i.url) },
   };
 }
