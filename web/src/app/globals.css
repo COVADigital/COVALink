@@ -2368,6 +2368,258 @@
   @keyframes pp-tilt { 0%, 100% { transform: perspective(600px) rotateX(0); } 40% { transform: perspective(600px) rotateX(14deg); } }
   @keyframes pp-flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
   @keyframes pp-shimmer { to { background-position: -50% 0; } }
+  /*
+   * Privacy choices: the banner, the pop-up behind Cookies, and the question before a player after a refusal. Fixed
+   * colors, like the pop-ups. Accept and Reject look the same wherever both are offered.
+   */
+  .pp-consent {
+    --pp-consent-max: min(50dvh, 20rem);
+    position: fixed;
+    z-index: 40;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    border-radius: 24px 24px 0 0;
+    background: #fff;
+    color: #18181b;
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    text-align: left;
+    box-shadow: 0 0 40px rgb(0 0 0 / 0.24);
+  }
+  .pp-consent > form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-height: var(--pp-consent-max, 20rem);
+    padding: 1rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom));
+  }
+  /* Only the words scroll when the window is low; the buttons stay in view. */
+  .pp-consent-text {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .pp-consent-text h2 {
+    margin: 0 2.5rem 0.25rem 0;
+    font-size: 1rem;
+    font-weight: 650;
+  }
+  .pp-consent-text p,
+  .pp-choices p,
+  .pp-play-text {
+    margin: 0;
+  }
+  .pp-consent a,
+  .pp-choices-note a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .pp-consent-problem {
+    margin: 0;
+    font-weight: 600;
+    color: #b91c1c;
+  }
+  .pp-consent-problem:empty {
+    display: none;
+  }
+  .pp-consent-actions {
+    display: grid;
+    flex: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  .pp-consent-actions > * {
+    display: grid;
+    place-items: center;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid #18181b;
+    border-radius: 999px;
+    background: #18181b;
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .pp-consent-actions > .pp-consent-choose,
+  .pp-consent-actions > .pp-choices-save,
+  .pp-consent-actions > a {
+    grid-column: 1 / -1;
+  }
+  .pp-consent-actions > .pp-consent-choose,
+  .pp-consent-actions > a,
+  .pp-choices .pp-consent-actions > button:not(.pp-choices-save) {
+    background: #fff;
+    color: #18181b;
+  }
+  .pp-consent-choose[data-waiting] {
+    visibility: hidden;
+  }
+  .pp-consent-close {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.5rem;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: inherit;
+    cursor: pointer;
+  }
+  .pp-consent-close svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  .pp-consent :focus-visible {
+    outline: 2px solid #18181b;
+    outline-offset: 2px;
+  }
+  /* The words scroll in a box that would cut an outline around it. */
+  .pp-consent .pp-consent-text:focus-visible {
+    outline-offset: -2px;
+  }
+  /* A low window: one row of buttons leaves room for the words. */
+  @media (max-height: 30rem) {
+    .pp-consent > form {
+      gap: 0.5rem;
+      padding-top: 0.5rem;
+    }
+    .pp-consent .pp-consent-actions {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .pp-consent .pp-consent-actions > button {
+      grid-column: auto;
+      padding-inline: 0.25rem;
+    }
+  }
+  @media (min-width: 40rem) {
+    .pp-consent {
+      right: auto;
+      bottom: 1.5rem;
+      left: 1.5rem;
+      width: 21rem;
+      border-radius: 24px;
+    }
+  }
+  /* The message about a lost unlock stays at the foot of the window, so the banner sits above it. */
+  :root:has(.pp-unlock-missing p) .pp-consent {
+    bottom: 6.5rem;
+  }
+  /* While the banner shows, the page can be scrolled clear of it and a focused link never stops under it. */
+  :root:has(.pp-consent) {
+    scroll-padding-bottom: calc(min(50dvh, 20rem) + 2rem);
+  }
+  .pp-consent ~ .pp-root .pp-container {
+    padding-bottom: calc(min(50dvh, 20rem) + 3.5rem);
+  }
+  @media print {
+    .pp-consent {
+      display: none;
+    }
+    .pp-consent ~ .pp-root .pp-container {
+      padding-bottom: 2rem;
+    }
+  }
+  @media (forced-colors: active) {
+    .pp-consent {
+      border: 1px solid CanvasText;
+    }
+  }
+  /* Focused by script once the banner is answered: reading goes on here, and nothing is there to press. */
+  .pp-container:focus {
+    outline: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* The shorthand names its keyframes: without a name the CSS build turns it into `animation: none`. */
+    .pp-consent { animation: pp-consent-in 0.35s ease-out both; }
+  }
+  @keyframes pp-consent-in { from { transform: translateY(calc(100% + 1.5rem)); } }
+  .pp-choices {
+    display: grid;
+    gap: 1rem;
+    color: #3f3f46;
+  }
+  .pp-choices ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pp-choices li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid #e4e4e7;
+  }
+  .pp-choices li strong {
+    display: block;
+    color: #18181b;
+    font-weight: 600;
+  }
+  .pp-choices li label {
+    cursor: pointer;
+  }
+  .pp-choices li :is(label, div) > span,
+  .pp-choices-note {
+    font-size: 0.8125rem;
+  }
+  .pp-choices-always {
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  /* A checkbox drawn as a switch, 44 px to press. */
+  .pp-choices-switch {
+    position: relative;
+    width: 3rem;
+    height: 2.75rem;
+    margin: 0;
+    border-radius: 12px;
+    appearance: none;
+    cursor: pointer;
+  }
+  .pp-choices-switch::before,
+  .pp-choices-switch::after {
+    content: "";
+    position: absolute;
+    border-radius: 999px;
+  }
+  .pp-choices-switch::before {
+    inset: 0.5rem 0;
+    background: #71717a;
+  }
+  .pp-choices-switch::after {
+    top: 0.75rem;
+    left: 0.25rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    background: #fff;
+  }
+  .pp-choices-switch:checked::before {
+    background: #18181b;
+  }
+  .pp-choices-switch:checked::after {
+    left: 1.5rem;
+  }
+  @media (forced-colors: active) {
+    .pp-choices-switch {
+      width: 1.5rem;
+      appearance: auto;
+    }
+    .pp-choices-switch::before,
+    .pp-choices-switch::after {
+      content: none;
+    }
+  }
   /* Subscribe block: the field uses the page colors; the button is a theme button. */
   .pp-subscribe {
     display: grid;

@@ -6,6 +6,7 @@ import { profiles, retiredShortLinkSlugs, shortLinkClicks, shortLinks, users } f
 import { isBot, isPrefetch } from "@/features/analytics/classify";
 import { isOwnerRequest } from "@/features/analytics/owner";
 import { addDays, formatDay, utcToday } from "@/features/analytics/range";
+import { choicesOf } from "@/features/privacy/server";
 import { isReservedHandle } from "@/features/profiles/handle";
 import { getSetting } from "@/features/settings/service";
 import { env } from "@/lib/env";
@@ -210,7 +211,7 @@ export async function handleShortLink(request: Request, rawSlug: string): Promis
 }
 
 async function countClick(headers: Headers, link: { id: string; ownerId: string }) {
-  if (isPrefetch(headers) || isBot(headers.get("user-agent"))) return;
+  if (isPrefetch(headers) || isBot(headers.get("user-agent")) || choicesOf(headers).stats === "no") return;
   if (await isOwnerRequest(headers, link.ownerId, env().BETTER_AUTH_SECRET)) return;
   const day = formatDay(new Date());
   await db

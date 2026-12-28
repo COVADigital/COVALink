@@ -97,7 +97,8 @@ describe("a page of locked blocks", () => {
     if (res.status === 307) res = await get(res.headers.get("location")!.replace(BASE, ""), "GET", headers);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("RSC" in headers ? "text/x-component" : "text/html");
-    const body = await res.text();
+    // Without the privacy banner, whose own words name YouTube and Spotify.
+    const body = (await res.text()).replace(/<section class="pp-consent"[\s\S]*?<\/section>/, "");
     for (const face of ["Locked video", "Locked song", "Locked text", "My details", "Songs showcase"]) expect(body).toContain(face);
     // A picture has no title, so its button's words are added in the browser and by the HTML render.
     if (!("RSC" in headers)) expect(body).toContain("Locked picture");

@@ -33,7 +33,7 @@ export function Glossary() {
                 </div>
               ))}
             </dl>
-            <p className="mt-5 text-xs text-cl-ink-2">Bots, link previews and your own visits while signed in aren&apos;t counted. No cookies, IP addresses or browser details are stored.</p>
+            <p className="mt-5 text-xs text-cl-ink-2">Bots, link previews and your own visits while signed in aren&apos;t counted. Visitors who turned off visit statistics aren&apos;t counted. No cookies, IP addresses or browser details are stored.</p>
           </div>
         </EditorDialog>
       )}

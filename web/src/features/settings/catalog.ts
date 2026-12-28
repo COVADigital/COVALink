@@ -61,6 +61,15 @@ export const SETTING_SPECS = [
     security: false,
   },
   {
+    key: "site.cookieBanner",
+    group: "site",
+    label: "Privacy choices banner",
+    description:
+      "Ask visitors on their first visit about videos and music from other sites and about visit statistics. Turned off, the choices stay behind Cookies at the foot of profile and shop pages. If your Cookies or Privacy page is already published, update its text to mention these choices.",
+    kind: "boolean",
+    security: false,
+  },
+  {
     key: "registration.enabled",
     group: "registration",
     label: "Public sign-up",

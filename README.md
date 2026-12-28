@@ -13,7 +13,7 @@ COVALink is free and open-source software. It gives everyone the features that h
 - **Shop:** a page of products that link out to outside stores, with photos, prices and click counts. Products can also sit among your links, and each can say it may earn a commission. Nothing is sold inside COVALink.
 - **Themes:** ten presets plus colors, gradients, uploaded background images, button styles and self-hosted fonts. Publishing is refused if a theme doesn't meet WCAG AA contrast.
 - **Media:** avatar, background and image uploads, short GIF and WebP animations included, checked by content and re-encoded to WebP with all metadata removed. Visitors who ask for reduced motion see a still image.
-- **Analytics:** privacy-conscious view and click counts for each profile, including every button visitors press, with no cookies and no stored IP addresses, plus a QR code for each profile.
+- **Analytics:** privacy-conscious view and click counts for each profile, including every button visitors press, counted without cookies or stored IP addresses, and not at all for visitors who turn it off, plus a QR code for each profile.
 - **Connected apps:** optionally, people can let their own AI app read the profiles they choose, through the Model Context Protocol. Off until the administrator turns it on.
 - **Administration:** user management, roles, installation settings, an audit log and a system status page.
 - **Operations:** a hardened container image, health and readiness checks, start-up configuration validation, and consistent backup and restore scripts.

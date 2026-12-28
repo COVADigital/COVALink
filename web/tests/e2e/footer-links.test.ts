@@ -84,7 +84,8 @@ describe("/legal/*", () => {
     await saveLegalPage(ownerId, "cookies", "No cookies.");
     await publishLegalPage(ownerId, "cookies");
     const html = await (await page("/footerpage")).text();
-    expect(html).toContain('href="/legal/cookies"');
+    // A link in the HTML, so it works without JavaScript; a button for the privacy choices once the page is interactive.
+    expect(html).toMatch(/<a[^>]+href="\/legal\/cookies"[^>]*>Cookies<\/a>/);
     expect(html).not.toContain('href="/legal/privacy"');
     expect(html).toContain("Report");
     expect(html).toContain("About this account");

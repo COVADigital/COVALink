@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProfileView, type ProfileViewName } from "@/components/profile/profile-view";
 import { sendPress } from "@/components/profile/press";
 import type { Block } from "@/features/blocks/block";
@@ -129,7 +129,20 @@ describe("the shop view", () => {
 });
 
 describe("counting a press", () => {
+  const choose = (cookie: string) => {
+    vi.stubGlobal("document", { cookie });
+    vi.stubGlobal("window", { location: { protocol: "http:" } });
+  };
+  beforeEach(() => choose(""));
   afterEach(() => vi.unstubAllGlobals());
+
+  it("sends nothing for a visitor who turned visit statistics off", () => {
+    const fetch = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+    vi.stubGlobal("fetch", fetch);
+    choose("covalink-choices=1.yn");
+    sendPress({ profileId: PROFILE, target: "share" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
 
   it("posts only the profile, the block and the target to the view beacon", () => {
     const fetch = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));

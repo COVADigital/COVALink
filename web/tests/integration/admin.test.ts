@@ -95,7 +95,7 @@ describe("authorized reads (every service checks the actor itself)", () => {
     expect(forAdmin.get("site.name")).toMatchObject({ editable: true, value: "COVALink" });
     expect(forSuper.get("registration.inviteOnly")).toMatchObject({ editable: true });
     expect([...forAdmin.keys()].sort()).toEqual(
-      ["analytics.retentionDays", "audience.presaveDailyLimit", "audience.presaveNotifyEnabled", "audience.subscribeEnabled", "connectedApps.enabled", "media.quotaMb", "media.uploadsPerHour", "mediaKit.readProfiles", "messaging.enabled", "profiles.maxPerUser", "registration.enabled", "registration.inviteOnly", "shortLinks.enabled", "site.contactEmail", "site.feedbackUrl", "site.name", "site.sitemapEnabled"].sort(),
+      ["analytics.retentionDays", "audience.presaveDailyLimit", "audience.presaveNotifyEnabled", "audience.subscribeEnabled", "connectedApps.enabled", "media.quotaMb", "media.uploadsPerHour", "mediaKit.readProfiles", "messaging.enabled", "profiles.maxPerUser", "registration.enabled", "registration.inviteOnly", "shortLinks.enabled", "site.contactEmail", "site.cookieBanner", "site.feedbackUrl", "site.name", "site.sitemapEnabled"].sort(),
     );
   });
 });

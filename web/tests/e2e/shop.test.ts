@@ -123,6 +123,8 @@ describe("who gets a shop page", () => {
 describe("the shop page", () => {
   it("serves the open shop with the page headers, no cookies and no embed allowance", async () => {
     const { res, html } = await get("/shopon/shop");
+    // The privacy banner, which brings a visitor without JavaScript back to the shop.
+    expect(html).toContain('name="back" value="/shopon/shop"');
     expect(res.status).toBe(200);
     const csp = res.headers.get("content-security-policy")!;
     expect(csp).toContain("frame-src 'none'");

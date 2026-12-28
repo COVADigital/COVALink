@@ -145,7 +145,8 @@ describe("published blocks over HTTP", () => {
     // (The text block shows "[x](javascript:alert(1))" as escaped plain text, so only an href would be a problem.)
     // A v1 image is legacy and never rendered (image v2 is covered by image-blocks, video and music by embed-blocks).
     for (const forbidden of [/<iframe/i, /youtube/i, /spotify/i, /img\.example\.com/, /Tampered/, /future\.example\.com/, /href="javascript:/i]) {
-      expect(html).not.toMatch(forbidden);
+      // Without the privacy banner, whose own words name YouTube and Spotify.
+      expect(html.replace(/<section class="pp-consent"[\s\S]*?<\/section>/, "")).not.toMatch(forbidden);
     }
   });
 

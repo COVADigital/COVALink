@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { analyticsEvents } from "@/db/schema";
+import { choicesOf } from "@/features/privacy/server";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { trustedClientAddress } from "@/lib/security/client-address";
@@ -13,8 +14,8 @@ import { visitorHash } from "./visitor";
 
 /**
  * Analytics ingestion: one function for views and clicks.
- * Filters run cheapest first: prefetch and bot (headers only), then the
- * owner check (only when a session cookie is present). An accepted event is
+ * Filters run cheapest first: prefetch, bot and the visitor's privacy choice
+ * (headers only), then the owner check (only when a session cookie is present). An accepted event is
  * written in a transaction holding a per-profile advisory lock, so repeat
  * suppression and the per-visitor and per-profile limits can't be raced by
  * parallel requests. Rejected events aren't stored, so the limits bound
@@ -23,7 +24,7 @@ import { visitorHash } from "./visitor";
  * hashes.
  */
 
-export type EventOutcome = "recorded" | "prefetch" | "bot" | "owner" | "repeat" | "rate_limited" | "error";
+export type EventOutcome = "recorded" | "prefetch" | "bot" | "declined" | "owner" | "repeat" | "rate_limited" | "error";
 
 /** Accepted events per rolling minute. */
 export const INGEST_LIMITS = { perVisitor: 20, perProfile: 300, global: 3000 } as const;
@@ -58,6 +59,7 @@ export async function recordEvent(input: EventInput, options: IngestOptions = {}
   if (isPrefetch(headers)) return "prefetch";
   const userAgent = headers.get("user-agent");
   if (isBot(userAgent)) return "bot";
+  if (choicesOf(headers).stats === "no") return "declined";
   const e = env();
   const limits = options.limits ?? INGEST_LIMITS;
   try {

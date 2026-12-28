@@ -35,6 +35,12 @@ export function isValidHandle(handle: string): boolean {
   return HANDLE_PATTERN.test(handle) && !isReservedHandle(handle);
 }
 
+/** `/{handle}` or `/{handle}/shop` exactly, so an address taken from a request can only lead to a page of this site. */
+export function isPublicPagePath(path: string): boolean {
+  const found = /^\/([a-z0-9_-]{2,30})(\/shop)?$/.exec(path);
+  return found !== null && isValidHandle(found[1]);
+}
+
 export type HandleResolution = { kind: "ok"; handle: string } | { kind: "redirect"; handle: string } | { kind: "not_found" };
 
 /** Longest raw route segment worth inspecting; anything longer is a 404 without further work. */
