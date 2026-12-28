@@ -28,16 +28,17 @@ export interface LegalPageState {
 
 /** The site's own settings the templates are filled from. */
 export async function getTemplateContext(): Promise<TemplateContext> {
-  const [siteName, contactEmail, messaging, subscribe, shortLinks, connectedApps, retentionDays] = await Promise.all([
+  const [siteName, contactEmail, messaging, subscribe, presaveNotify, shortLinks, connectedApps, retentionDays] = await Promise.all([
     getSetting("site.name"),
     getSetting("site.contactEmail"),
     getSetting("messaging.enabled"),
     getSetting("audience.subscribeEnabled"),
+    getSetting("audience.presaveNotifyEnabled"),
     getSetting("shortLinks.enabled"),
     connectedAppsOn(),
     getSetting("analytics.retentionDays"),
   ]);
-  return { siteName, host: new URL(env().APP_URL).host, contactEmail, messaging, subscribe, shortLinks, connectedApps, retentionDays };
+  return { siteName, host: new URL(env().APP_URL).host, contactEmail, messaging, subscribe, presaveNotify, shortLinks, connectedApps, retentionDays };
 }
 
 /** One page for the editor or the public route. Unpublished pages are returned too: check `published`. */

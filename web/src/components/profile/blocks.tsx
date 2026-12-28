@@ -21,6 +21,7 @@ import { faceName, isLockedKind, lockedTitle, type LockedKind } from "@/features
 import { lockOf, matchingRule, personalize, shownTo, type Visitor } from "@/features/blocks/visibility";
 import { powerUpsOf } from "@/features/blocks/power-ups";
 import { releaseDay, serviceKey, serviceName } from "@/features/blocks/presave";
+import { takesSignups } from "@/features/presave-notify/rules";
 import { shownCover } from "@/features/media/cover-fields";
 import { productOnPage } from "@/features/shop/products";
 import { Carousel } from "./carousel";
@@ -78,6 +79,10 @@ export interface RenderContext {
    * true (email is configured and the operator allows them), inert in the preview.
    */
   subscribeLive?: boolean;
+  /** Set while pre-saves can offer Get Notified. `news`: the page can have an email list too. */
+  notify?: { news: boolean };
+  /** The pre-saves taking those sign-ups now. `ProfileBlocks` sets it. */
+  notifyIds?: ReadonlySet<string>;
   /** What Message blocks open. Without it they aren't drawn. */
   message?: MessagePlace;
   /** Who is looking, for link rules. Without it (the preview, until "View as" sets one) no rule applies. */
@@ -263,6 +268,8 @@ const PreSaveRenderer = ({ block, config, ctx, card = false }: BlockRendererProp
         autoOpen={ctx.autoOpenId === block.id}
         newTab={ctx.openLinksInNewTab}
         share={sharedPlace(ctx, block.id, name)}
+        // Never the postal address: it belongs in the release email only.
+        notify={ctx.notifyIds?.has(block.id) ? { news: ctx.notify?.news ? consentText(ctx.displayName ?? "") : undefined } : undefined}
       />
     </WithShare>
   );
@@ -596,7 +603,8 @@ export function ProfileBlocks({ blocks, ctx, part = "all" }: { blocks: readonly 
   if (drawn.length === 0) return null;
   // One pop-up at most: the first in page order, a collection's blocks in its place.
   const inOrder = top.flatMap((b) => (b.type === "collection" ? shown.filter((l) => collectionOf(l) === b.id) : [b]));
-  const drawnCtx = ctx.mode === "public" ? { ...ctx, autoOpenId: inOrder.find(opensOnArrival)?.id } : ctx;
+  const notifyIds = ctx.notify && new Set(shown.flatMap((b) => (b.type === "presave" && takesSignups(b, blocks, ctx.now) ? [b.id] : [])));
+  const drawnCtx = { ...ctx, notifyIds, ...(ctx.mode === "public" && { autoOpenId: inOrder.find(opensOnArrival)?.id }) };
   return (
     <div className="pp-blocks">
       {drawn.map((block) => (

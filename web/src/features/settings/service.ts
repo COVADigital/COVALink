@@ -70,6 +70,9 @@ const SETTINGS = {
   },
   // Off: the Subscribe block isn't offered, rendered or accepted. Existing contacts stay.
   "audience.subscribeEnabled": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
+  // Off: Get Notified isn't offered or accepted and no release email goes out. Cleaning up addresses goes on.
+  "audience.presaveNotifyEnabled": { schema: z.boolean(), default: () => false, capability: "settings.manage" },
+  "audience.presaveDailyLimit": { schema: z.number().int().min(1).max(100_000), default: () => 500, capability: "settings.manage" },
   // Off: Message buttons and blocks are hidden and no messages are accepted either way. Existing conversations stay readable.
   "messaging.enabled": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
   // Off: short links stop redirecting and no new ones can be made. Existing links and their counts stay.

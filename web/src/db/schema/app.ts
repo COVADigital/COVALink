@@ -326,9 +326,9 @@ export const audienceContacts = pgTable(
     email: text("email").notNull(),
     status: text("status", { enum: ["pending", "confirmed"] }).notNull(),
     consentText: text("consent_text").notNull(),
-    // Where they signed up: a Subscribe block, the page's Subscribe button, the business card's share-back form (features/cards), or a block locked by email.
-    source: text("source", { enum: ["block", "card", "button", "unlock"] }).notNull().default("block"),
-    // Not a foreign key: blocks live inside the profile document. Set only for `block` and `unlock` sign-ups.
+    // Where they signed up: a Subscribe block, the page's Subscribe button, the business card's share-back form (features/cards), a block locked by email, or a pre-save's Get Notified form (features/presave-notify).
+    source: text("source", { enum: ["block", "card", "button", "unlock", "presave"] }).notNull().default("block"),
+    // Not a foreign key: blocks live inside the profile document. Set only for `block`, `unlock` and `presave` sign-ups.
     blockId: uuid("block_id"),
     // What a card sign-up shared besides the email (an email lock: only a name); Subscribe blocks ask only for the email.
     name: text("name"),
@@ -343,7 +343,7 @@ export const audienceContacts = pgTable(
     // The latest sign-up for this address, which the owner's list shows for a pending row. Kept apart from the link's
     // own fields so a repeat that sends no email (recipient over quota) looks the same to the owner without changing them.
     lastSignupAt: timestamp("last_signup_at", { withTimezone: true }).notNull().defaultNow(),
-    lastSource: text("last_source", { enum: ["block", "card", "button", "unlock"] }).notNull().default("block"),
+    lastSource: text("last_source", { enum: ["block", "card", "button", "unlock", "presave"] }).notNull().default("block"),
   },
   (t) => [
     unique("audience_contacts_profile_email_key").on(t.profileId, t.email),
@@ -351,10 +351,10 @@ export const audienceContacts = pgTable(
     // For the sweep of expired pending sign-ups across all profiles.
     index("audience_contacts_pending_last_signup_idx").on(t.lastSignupAt).where(sql`${t.status} = 'pending'`),
     check("audience_contacts_status_valid", sql`${t.status} in ('pending', 'confirmed')`),
-    check("audience_contacts_last_source_valid", sql`${t.lastSource} in ('block', 'card', 'button', 'unlock')`),
+    check("audience_contacts_last_source_valid", sql`${t.lastSource} in ('block', 'card', 'button', 'unlock', 'presave')`),
     check(
       "audience_contacts_source_valid",
-      sql`(${t.source} in ('block', 'unlock') and ${t.blockId} is not null) or (${t.source} in ('card', 'button') and ${t.blockId} is null)`,
+      sql`(${t.source} in ('block', 'unlock', 'presave') and ${t.blockId} is not null) or (${t.source} in ('card', 'button') and ${t.blockId} is null)`,
     ),
     check("audience_contacts_name_length", sql`${t.name} is null or char_length(${t.name}) between 1 and 100`),
     check("audience_contacts_phone_format", sql`${t.phone} is null or ${t.phone} ~ '^[+]?[0-9]{4,15}$'`),
@@ -365,6 +365,57 @@ export const audienceContacts = pgTable(
       sql`(${t.status} = 'pending' and ${t.confirmTokenHash} is not null and ${t.confirmedAt} is null) or (${t.status} = 'confirmed' and ${t.confirmTokenHash} is null and ${t.confirmedAt} is not null)`,
     ),
     check("audience_contacts_token_format", sql`${t.removeTokenHash} ~ '^[0-9a-f]{64}$' and (${t.confirmTokenHash} is null or ${t.confirmTokenHash} ~ '^[0-9a-f]{64}$')`),
+  ],
+);
+
+/**
+ * One visitor waiting for one pre-save's release email (features/presave-notify): `pending` until they confirm through
+ * the emailed link, then `waiting`, `sending` while one server holds it, and at last a finished state. The address is
+ * cleared in the same statement that finishes a row. The release date isn't copied here: the sender reads it from the
+ * published page.
+ */
+export const presaveNotices = pgTable(
+  "presave_notices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    profileId: uuid("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    // Not a foreign key: blocks live inside the profile document.
+    blockId: uuid("block_id").notNull(),
+    // Stored lowercase. Null once the row is finished.
+    email: text("email"),
+    // Set only when this sign-up put the address on the audience list, so leaving takes it off again.
+    contactId: uuid("contact_id").references(() => audienceContacts.id, { onDelete: "set null" }),
+    state: text("state", { enum: ["pending", "waiting", "sending", "sent", "failed", "uncertain", "expired"] })
+      .notNull()
+      .default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    // The latest sign-up while pending; the 48 hours run from it.
+    createdAt,
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    // Nulls are distinct, so finished rows never stand in the way of a new sign-up. Also serves the counts by block.
+    unique("presave_notices_profile_block_email_key").on(t.profileId, t.blockId, t.email),
+    index("presave_notices_waiting_idx").on(t.nextAttemptAt, t.id).where(sql`${t.state} = 'waiting'`),
+    index("presave_notices_lease_idx").on(t.leaseUntil).where(sql`${t.state} = 'sending'`),
+    index("presave_notices_pending_idx").on(t.createdAt).where(sql`${t.state} = 'pending'`),
+    index("presave_notices_finished_idx").on(t.finishedAt).where(sql`${t.finishedAt} is not null`),
+    index("presave_notices_contact_idx").on(t.contactId).where(sql`${t.contactId} is not null`),
+    check("presave_notices_state_valid", sql`${t.state} in ('pending', 'waiting', 'sending', 'sent', 'failed', 'uncertain', 'expired')`),
+    check("presave_notices_email_cleared", sql`(${t.email} is null) = (${t.state} in ('sent', 'failed', 'uncertain', 'expired'))`),
+    check("presave_notices_email_format", sql`${t.email} is null or (char_length(${t.email}) <= 254 and ${t.email} = lower(${t.email}))`),
+    check("presave_notices_attempts_range", sql`${t.attempts} between 0 and 5`),
+    check("presave_notices_lease_consistency", sql`(${t.leaseUntil} is not null) = (${t.state} = 'sending')`),
+    check("presave_notices_finished_consistency", sql`(${t.finishedAt} is not null) = (${t.state} in ('sent', 'failed', 'uncertain', 'expired'))`),
+    check(
+      "presave_notices_confirmed_consistency",
+      sql`(${t.state} <> 'pending' or ${t.confirmedAt} is null) and (${t.state} not in ('waiting', 'sending') or ${t.confirmedAt} is not null)`,
+    ),
   ],
 );
 

@@ -80,6 +80,8 @@ export function LockedLink({
   const [until, setUntil] = useState(0);
   /** Email lock: the pass of a request that never got an answer, for another try. */
   const [unsent, setUnsent] = useState<string | null>(null);
+  /** How many times the dialog has been closed, for an answer that comes back after that. */
+  const closes = useRef(0);
   const ask = ASK[lock];
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -93,6 +95,9 @@ export function LockedLink({
     const reveal = () => {
       if (proof.pass && !dialog.current?.open) dialog.current?.showModal();
     };
+    // Closing the dialog while it waits is a Cancel.
+    const before = dialog.current?.open ? closes.current : null;
+    const cancelled = () => before !== null && before !== closes.current;
     setSending(true);
     setMessage("");
     try {
@@ -103,6 +108,7 @@ export function LockedLink({
         credentials: "same-origin",
         cache: "no-store",
       });
+      if (cancelled()) return;
       // The server couldn't answer: the pass is still good.
       if (proof.pass && res.status >= 500) throw new Error("no answer");
       if (res.ok) {
@@ -137,6 +143,7 @@ export function LockedLink({
         );
       reveal();
     } catch {
+      if (cancelled()) return;
       setUnsent(proof.pass ?? null);
       setMessage("That didn't work. Check your connection and try again.");
       reveal();
@@ -173,6 +180,7 @@ export function LockedLink({
         className="pp-unlock"
         aria-labelledby={`${id}-title`}
         onClose={() => {
+          closes.current += 1;
           setAnswer("");
           setMessage("");
           setExpired(false);
@@ -215,7 +223,8 @@ export function LockedLink({
             </span>
           )}
           <div className="pp-unlock-actions">
-            <button type="button" onClick={() => dialog.current?.close()}>
+            {/* A refused retry takes away the button that had the focus. */}
+            <button ref={lock === "email" && message && !unsent ? (b) => b?.focus() : undefined} type="button" onClick={() => dialog.current?.close()}>
               Cancel
             </button>
             {url ? (

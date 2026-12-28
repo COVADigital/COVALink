@@ -27,7 +27,7 @@ import { changesFor, findTips, newColors, recolored, TIP_TEXT, type Changes, typ
 const BIO_LIMIT = 300;
 
 /** What the page's Subscribe and Message parts are drawn from, so the previews match what visitors get. */
-type PageServices = Pick<ComponentProps<typeof ProfileView>, "subscribeLive" | "messages" | "share">;
+type PageServices = Pick<ComponentProps<typeof ProfileView>, "subscribeLive" | "notify" | "messages" | "share">;
 
 const TIP_ICONS: Record<TipId, LucideIcon> = {
   photo: UserRoundPen,

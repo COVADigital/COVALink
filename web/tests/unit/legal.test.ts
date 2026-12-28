@@ -3,7 +3,7 @@ import { parseLegalText, safeHref } from "@/features/legal/format";
 import { LEGAL_PAGES, legalPageOfKey, legalSummary, legalValueSchema, MAX_LEGAL_BODY } from "@/features/legal/model";
 import { legalTemplate, type TemplateContext } from "@/features/legal/templates";
 
-const CONTEXT: TemplateContext = { siteName: "Link Hub", host: "links.example.com", contactEmail: "help@example.com", messaging: true, subscribe: true, shortLinks: true, connectedApps: true, retentionDays: 90 };
+const CONTEXT: TemplateContext = { siteName: "Link Hub", host: "links.example.com", contactEmail: "help@example.com", messaging: true, subscribe: true, presaveNotify: true, shortLinks: true, connectedApps: true, retentionDays: 90 };
 
 describe("site page text", () => {
   it("parses headings, paragraphs and lists", () => {

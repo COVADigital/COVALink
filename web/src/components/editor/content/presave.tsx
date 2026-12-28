@@ -4,12 +4,13 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, Disc3, Plus, Search, Trash } from "lucide-react";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useContext, useId, useMemo, useState, type ReactNode } from "react";
 import { ServiceLogo } from "@/components/profile/service-logo";
 import { Switch } from "@/components/ui/switch";
 import { isTimeZone, parseReleaseId, serviceKey, serviceName, presaveScreen } from "@/features/blocks/presave";
 import { getService, MAX_PRESAVE_SERVICES, PRESAVE_SERVICES } from "@/features/blocks/presave-services";
-import { blockFieldId, type BlockEditorProps } from "../block-editors";
+import { notifyNote } from "@/features/presave-notify/rules";
+import { AudienceContext, blockFieldId, type BlockEditorProps } from "../block-editors";
 import type { EditableItem, FieldValues, ServiceRow } from "../block-items";
 import type { BlockListState, PreSaveTab } from "../use-block-list";
 import { LayoutChoice } from "./layout-choice";
@@ -220,6 +221,51 @@ function ReleaseInfo({ item, list, errors }: { item: EditableItem; list: BlockLi
         </select>
       </label>
       {errors.releaseZone && <p className="text-xs text-cl-danger">{errors.releaseZone}</p>}
+      <GetNotified item={item} list={list} errors={errors} now={today} />
+    </div>
+  );
+}
+
+/** Visitors ask for one email at release: the switch, the address that email must carry, and how many people wait. */
+function GetNotified({ item, list, errors, now }: { item: EditableItem; list: BlockListState; errors: Errors; now: number }) {
+  const { site, dailyLimit, counts: all } = useContext(AudienceContext).notify;
+  const { notify, notifyAddress = "", releaseAt = "", hideAt, collection } = item.values;
+  const on = notify === "true";
+  const counts = all[item.id];
+  const id = blockFieldId(item.id, "notify");
+  const note = notifyNote({ notify: on, notifyAddress, releaseAt, hideAt }, counts, { site, dailyLimit, now, parentHideAt: list.items.find((i) => i.id === collection)?.values.hideAt });
+  const tally = counts && ([["waiting", counts.waiting], ["sent", counts.sent], ["not sent", counts.failed], ["may have arrived", counts.uncertain]] as const).flatMap(([name, n]) => (n ? [`${n} ${name}`] : []));
+  return (
+    <div className="grid gap-3 rounded-xl border border-cl-line px-3.5 py-3">
+      <div className="flex min-h-11 items-center gap-4">
+        <label htmlFor={id} className="grid flex-1 gap-0.5">
+          <span className="font-medium">Get Notified</span>
+          <span className="text-xs text-cl-ink-2">Visitors can ask for one email when it&apos;s out.</span>
+        </label>
+        <Switch id={id} checked={on} aria-describedby={`${id}-note`} onCheckedChange={(next) => list.update(item.id, "notify", next ? "true" : "false")} />
+      </div>
+      {(on || errors.notifyAddress) && (
+        <Field
+          id={blockFieldId(item.id, "notifyAddress")}
+          label="Postal address"
+          limit={200}
+          autoComplete="off"
+          hint="Shown in every release email. A PO box works."
+          value={notifyAddress}
+          error={errors.notifyAddress}
+          onChange={(e) => list.update(item.id, "notifyAddress", e.target.value)}
+          onBlur={() => list.touch(item.id, "notifyAddress")}
+        />
+      )}
+      {/* Present from the start, so a change in it is read out. */}
+      <p id={`${id}-note`} role="status" className="text-xs text-cl-ink-2 empty:hidden">
+        {note}
+      </p>
+      {tally && tally.length > 0 && (
+        <p className="text-xs text-cl-ink-2" data-testid="notify-counts">
+          {tally.join(" · ")}
+        </p>
+      )}
     </div>
   );
 }

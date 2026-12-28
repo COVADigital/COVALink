@@ -86,7 +86,7 @@ async function ask(page: Page, title: string, email: string, name?: string) {
   await dialog.getByLabel("Email address").fill(email);
   await expect(dialog).toContainText("you join Uma's email list");
   await dialog.getByLabel("Email address").press("Enter");
-  await expect(dialog.getByRole("status")).toContainText("Check your email and open the link to unlock this");
+  await expect(dialog.getByRole("status")).toContainText("Check your email to unlock this");
   await expect(dialog.getByRole("status")).toBeFocused();
   await expect(dialog.getByLabel("Email address")).toHaveCount(0);
   return dialog;

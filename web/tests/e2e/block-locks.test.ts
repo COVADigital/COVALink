@@ -82,9 +82,12 @@ beforeAll(async () => {
   for (const n of [1, 2, 3, 30]) await testSql()`insert into analytics_events (profile_id, type, block_id, device) values (${profileId}, 'click', ${ID(n)}, 'mobile')`;
   await testSql()`update profiles set media_kit = ${testSql().json({ ready: true, shared: true })} where id = ${profileId}`;
 
-  const { id: redirecting } = await svc.createProfile(ownerId, { handle: "lockedaway", label: "Away", displayName: "Away" });
   const away = { id: ID(1), type: "link", visible: true, config: { url: "https://outside.example.com/", title: "Away", priority: "redirect" } };
-  await svc.publishProfile(ownerId, redirecting, { expectedRevision: 0, patch: { header: { displayName: "Away", bio: "" }, seo: { noindex: false }, blocks: [away] } });
+  const byEmail = { id: ID(2), type: "link", visible: true, config: { url: "https://outside.example.com/list", title: "Members", lock: "email" } };
+  for (const [handle, list] of [["away", [away]], ["lockedaway", [away, byEmail]]] as const) {
+    const { id } = await svc.createProfile(ownerId, { handle, label: "Away", displayName: "Away" });
+    await svc.publishProfile(ownerId, id, { expectedRevision: 0, patch: { header: { displayName: "Away", bio: "" }, seo: { noindex: false }, blocks: [...list] } });
+  }
 });
 
 describe("a page of locked blocks", () => {
@@ -112,8 +115,8 @@ describe("a page of locked blocks", () => {
     expect(body).not.toContain("Spotify player");
   });
 
-  it("shows a redirecting page to a visitor coming back to unlock", async () => {
-    expect((await get("/lockedaway")).status).toBe(307);
+  it("shows a redirecting page to a visitor coming back to unlock, only where a block is locked by email", async () => {
+    for (const path of ["/lockedaway", "/away", "/away?unlock=1"]) expect((await get(path)).status, path).toBe(307);
     const back = await get("/lockedaway?unlock=1");
     expect(back.status).toBe(200);
     expect(back.headers.get("location")).toBeNull();

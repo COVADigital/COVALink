@@ -97,6 +97,7 @@ export function ProfileView({
   mode,
   clickTrackingProfileId,
   subscribeLive,
+  notify,
   messages,
   share,
   visitor,
@@ -115,6 +116,8 @@ export function ProfileView({
   clickTrackingProfileId?: string;
   /** Whether Subscribe blocks and the Subscribe button are shown (RenderContext). */
   subscribeLive?: boolean;
+  /** Whether pre-saves offer Get Notified (RenderContext). */
+  notify?: { news: boolean };
   /** The owner's message settings, only while messages can be sent. */
   messages?: MessageIntro;
   /** The live page's address: shows the buttons at the top and the share menus on links. */
@@ -166,6 +169,7 @@ export function ProfileView({
     socialLook: document.theme.social,
     displayName: document.header.displayName,
     subscribeLive,
+    notify,
     message,
     visitor,
     now,

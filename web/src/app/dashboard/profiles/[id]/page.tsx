@@ -17,6 +17,8 @@ import { stillUrl } from "@/features/media/layout.mjs";
 import { listMedia } from "@/features/media/service";
 import { getActiveProfile } from "@/features/profiles/active";
 import { getPublishedLegalPages } from "@/features/legal/service";
+import { noticeCounts } from "@/features/presave-notify/service";
+import { notifySite } from "@/features/presave-notify/status";
 import { getOwnedProfile } from "@/features/profiles/service";
 import { can } from "@/lib/auth/permissions";
 import { getSetting } from "@/features/settings/service";
@@ -75,6 +77,14 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
   const admin = can(user.role, "admin.access");
   const [{ emailReady, visitorsKnown, subscribeEnabled }, { allowed: messagesAllowed }, unread] = await Promise.all([subscribeStatus(), messagingStatus(), menuUnread(user.id)]);
   const [siteName, contactEmail, pages] = await Promise.all([getSetting("site.name"), getSetting("site.contactEmail"), getPublishedLegalPages()]);
+  const [site, dailyLimit, counts] = await Promise.all([
+    notifySite(user.id),
+    getSetting("audience.presaveDailyLimit"),
+    noticeCounts(user.id, profile.id).catch((err) => {
+      logger.error({ err, profileId: profile.id }, "Loading release email counts failed");
+      return {};
+    }),
+  ]);
   const links = workspaceLinks(admin, active?.id ?? null, totalUnread(unread));
   const messaging = readMessaging(profile.messaging);
   // The editor builds its own shell (its top bar holds Save/Publish); other pages use AppShell.
@@ -135,6 +145,7 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
           messagesAllowed,
           messages: messaging.enabled ? introOf(messaging) : null,
           messagesHref: `/dashboard/profiles/${profile.id}/messages/configure`,
+          notify: { site, dailyLimit, counts },
         }}
         manage={
           <>

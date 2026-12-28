@@ -25,10 +25,11 @@ export interface MailMessage {
   html?: string;
   /** Shown as the sender's name instead of SMTP_FROM's; the address stays SMTP_FROM's. */
   fromName?: string;
+  headers?: Record<string, string>;
 }
 
 /** Which kind of message; the only detail that ever reaches a log line. */
-export type MailKind = "password-reset" | "email-verification" | "subscribe-confirm";
+export type MailKind = "password-reset" | "email-verification" | "subscribe-confirm" | "presave-confirm" | "presave-release";
 
 /** The bare address in `Name <address>`, or the whole value when it has no name. */
 export const senderAddress = (from: string) => /<([^<>]+)>\s*$/.exec(from)?.[1] ?? from.trim();
@@ -60,6 +61,11 @@ export async function sendMail(msg: MailMessage): Promise<void> {
   await getTransporter().sendMail({ from: fromName ? { name: fromName, address: senderAddress(from) } : from, ...mail });
 }
 
+/** Connects and signs in to the mail server without sending anything; throws when either fails. */
+export async function verifyMail(): Promise<void> {
+  await getTransporter().verify();
+}
+
 /** True only when the mail server certainly didn't take the message: an SMTP 4xx or 5xx reply, or a failure before sending. */
 export function mailRefused(err: unknown): boolean {
   const { code, responseCode } = scrubMailError(err);
@@ -69,16 +75,33 @@ export function mailRefused(err: unknown): boolean {
   return code !== undefined && ["EDNS", "ETLS", "EAUTH", "ENOAUTH", "EENVELOPE"].includes(code);
 }
 
+export interface MailError {
+  name?: string;
+  code?: string;
+  responseCode?: number;
+  /** The socket's own code, like ECONNREFUSED. */
+  originalCode?: string;
+  /** The SMTP step that failed ("RCPT TO", "DATA"); "CONN" for socket trouble at any step, "API" before anything was sent. */
+  command?: string;
+  /** The reply's enhanced status code, like 5.1.1. */
+  enhanced?: string;
+}
+
 /**
  * Only fixed, non-identifying fields of a delivery error: SMTP and socket
  * errors can quote the recipient or the message, which carries a token.
  */
-export function scrubMailError(err: unknown): { name?: string; code?: string; responseCode?: number } {
-  const e = (err ?? {}) as { name?: unknown; code?: unknown; responseCode?: unknown };
+export function scrubMailError(err: unknown): MailError {
+  const e = (err ?? {}) as Record<"name" | "code" | "responseCode" | "originalCode" | "command" | "response", unknown>;
+  // Only the first line of the reply, and only its status code: the text after it can quote the recipient.
+  const enhanced = typeof e.response === "string" ? /^\d{3}[ -]([245]\.\d{1,3}\.\d{1,3})(?!\S)/.exec(e.response)?.[1] : undefined;
   return {
     ...(typeof e.name === "string" && /^[A-Za-z]{1,40}$/.test(e.name) && { name: e.name }),
     ...(typeof e.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) && { code: e.code }),
     ...(typeof e.responseCode === "number" && Number.isInteger(e.responseCode) && { responseCode: e.responseCode }),
+    ...(typeof e.originalCode === "string" && /^[A-Z0-9_]{1,40}$/.test(e.originalCode) && { originalCode: e.originalCode }),
+    ...(typeof e.command === "string" && /^[A-Z0-9 -]{1,40}$/.test(e.command) && { command: e.command }),
+    ...(enhanced && { enhanced }),
   };
 }
 
@@ -118,17 +141,21 @@ export function tokenLink(page: "/reset-password" | "/verify-email" | "/auth/sub
   return `${env().APP_URL.replace(/\/+$/, "")}${page}#token=${encodeURIComponent(token)}`;
 }
 
-/** `note`: replaces the closing line. `footer`: a second, quieter link under the button (the Subscribe email's "remove my email"). */
+/** A quiet line under the button: text, a link after it, or both. */
+type FooterLine = { text?: string; label?: string; url?: string };
+
+/** `note`: replaces the closing line. `footer`: quieter lines under it (the Subscribe email's "remove my email"). */
 export function actionEmail(opts: {
   heading: string;
   body: string;
   actionLabel: string;
   url: string;
   note?: string;
-  footer?: { text: string; label: string; url: string };
+  footer?: FooterLine | FooterLine[];
 }) {
   const note = opts.note ?? "If you didn't request this, you can ignore this email.";
-  const footerText = opts.footer ? `\n\n${opts.footer.text} ${opts.footer.label}: ${opts.footer.url}` : "";
+  const lines = [opts.footer ?? []].flat();
+  const footerText = lines.map((l) => `\n\n${[l.text, l.url && `${l.label}: ${l.url}`].filter(Boolean).join(" ")}`).join("");
   const text = `${opts.heading}\n\n${opts.body}\n\n${opts.actionLabel}: ${opts.url}\n\n${note}${footerText}`;
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;background:#f4f4f5;padding:32px">
@@ -136,10 +163,8 @@ export function actionEmail(opts: {
 <tr><td><h1 style="font-size:20px;margin:0 0 12px">${esc(opts.heading)}</h1>
 <p style="color:#3f3f46;line-height:1.5">${esc(opts.body)}</p>
 <p style="margin:24px 0"><a href="${esc(opts.url)}" style="background:#18181b;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;display:inline-block">${esc(opts.actionLabel)}</a></p>
-<p style="color:#71717a;font-size:13px">${esc(note)}</p>${
-    opts.footer
-      ? `<p style="color:#71717a;font-size:13px">${esc(opts.footer.text)} <a href="${esc(opts.footer.url)}" style="color:#3f3f46">${esc(opts.footer.label)}</a></p>`
-      : ""
-  }</td></tr></table></body></html>`;
+<p style="color:#71717a;font-size:13px">${esc(note)}</p>${lines
+    .map((l) => `<p style="color:#71717a;font-size:13px">${[l.text && esc(l.text), l.url && `<a href="${esc(l.url)}" style="color:#3f3f46">${esc(l.label ?? "")}</a>`].filter(Boolean).join(" ")}</p>`)
+    .join("")}</td></tr></table></body></html>`;
   return { text, html };
 }

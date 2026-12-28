@@ -9,6 +9,7 @@ export interface TemplateContext {
   contactEmail: string;
   messaging: boolean;
   subscribe: boolean;
+  presaveNotify: boolean;
   shortLinks: boolean;
   connectedApps: boolean;
   retentionDays: number;
@@ -39,6 +40,14 @@ ${
 ## Subscribing
 
 If you give your email address to a page's owner, or your email address and name to open a locked part of a page, we send you an email first and share them with the owner only after you confirm. Confirming adds you to the owner's email list. The email that asks you to confirm has a link to remove your address.
+`
+    : ""
+}${
+  c.presaveNotify
+    ? `
+## Release emails
+
+If you ask to be told when a release is out, we email you a link to confirm first. After you confirm, we keep your address to send one email when it's out, and delete it once that email has been handed over. We delete it after 48 hours if you don't confirm, within about a week after the release if the email couldn't be sent, and after 12 months at the latest. If you also choose to join the page's email list, the page's owner gets your address and it stays on that list until you leave it. Without that, the owner sees only how many people asked. Every email has a link that deletes your address.
 `
     : ""
 }${

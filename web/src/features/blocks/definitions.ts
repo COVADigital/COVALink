@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { OUTPUT_BOX } from "@/features/media/constants";
 import { isMediaUrl } from "@/lib/validation/media";
-import { linkUrlSchema, parseLinkUrl } from "@/lib/validation/url";
+import { hasWebAddress, linkUrlSchema, parseLinkUrl } from "@/lib/validation/url";
 import { canonicalPhone, EMAIL_MAX_LENGTH, hasControlChars, hasControlCharsExceptLf, SUBJECT_MAX_LENGTH } from "./contact-points";
 import { embedUrlProblem, parseEmbed, type EmbedKind } from "./embeds";
 import {
@@ -790,7 +790,9 @@ const presaveService = z.preprocess(currentService, presaveServiceRow);
  */
 const presaveBlock = define({
   type: "presave",
-  version: 1,
+  // v2 adds Get Notified. An earlier release leaves out a block that has it instead of refusing its fields.
+  version: 2,
+  storedVersion: (c) => (c.notify !== undefined || c.notifyAddress !== undefined ? 2 : 1),
   label: "Music Pre-save",
   description: "A countdown to your release with pre-save and pre-order buttons, then a music link.",
   category: "media",
@@ -821,6 +823,10 @@ const presaveBlock = define({
         .optional()
         .transform((v) => (v ? v : undefined)),
       releasedTitle: optionalPlainText(100),
+      /** Get Notified: visitors can ask for one email at the release (features/presave-notify). Stored only when true. */
+      notify: z.boolean().transform((v) => v || undefined).optional(),
+      /** The postal address in that email. It never leaves the server on the public page. */
+      notifyAddress: optionalPlainText(200).refine((v) => !v || !hasWebAddress(v), "Remove web and email addresses, and put a space after each full stop"),
       services: z
         .array(presaveService)
         .max(MAX_PRESAVE_SERVICES, `Use at most ${MAX_PRESAVE_SERVICES} services`)
@@ -844,6 +850,8 @@ const presaveBlock = define({
     releaseZone: "UTC",
     thankYou: "",
     releasedTitle: "",
+    notify: false,
+    notifyAddress: "",
     services: [],
     thumbnail: "",
     icon: "" as const,

@@ -24,6 +24,13 @@ export function parseWebUrl(raw: string): URL | null {
 }
 
 /**
+ * Whether one line of plain text holds something a mail program could turn into a link: a web or email address, with
+ * or without a scheme. Invisible characters inside one don't hide it. Errs towards yes ("Mr.Smith"), so a caller must have a way on.
+ */
+export const hasWebAddress = (text: string): boolean =>
+  /@|:\/\/|[\p{L}\p{N}-]\.\p{L}{2,}/u.test(text.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\bP\.\s?O\.\s?/gi, "PO "));
+
+/**
  * Stricter rules for outbound link destinations (link blocks, Markdown links).
  * `parseWebUrl` would normalize ambiguous spellings such as `//host`, `\\host`,
  * `https:\\host` or `https:host` into an absolute URL; for links we reject

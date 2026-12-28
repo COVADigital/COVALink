@@ -5,8 +5,8 @@ import { env } from "@/lib/env";
 /**
  * Signed tokens of the locks. The pass proves a visitor unlocked a block, so `/go` can open a pre-save's services or
  * a picture's link, and the contact card can be downloaded; it stops working when the block's lock changes. The
- * return pass and the ticket belong to the email lock. All are signed with the server's secret and expire. Nothing is
- * stored.
+ * return pass and the ticket belong to the email lock, the rest to a pre-save's Get Notified emails. All are signed with
+ * the server's secret and, apart from the ones that only remove an address, expire. Nothing is stored.
  */
 export const PASS_SECONDS = 3600;
 /** How long the pass in the confirm page's link to the profile works. */
@@ -17,7 +17,7 @@ export const TICKET_SECONDS = 48 * 3600;
 type Locked = { id: string; config: { lock?: string; lockSecret?: string; lockAge?: string } };
 
 /** Each purpose has a key of its own, so one kind of token can't be used as another, or as anything else signed with the server's secret. */
-function hmac(purpose: "unlock-pass" | "return-pass" | "email-ticket", parts: unknown[]) {
+function hmac(purpose: "unlock-pass" | "return-pass" | "email-ticket" | "notice-confirm" | "notice-cancel" | "contact-remove", parts: unknown[]) {
   const key = createHmac("sha256", env().BETTER_AUTH_SECRET).update(`covalink:${purpose}`).digest();
   return createHmac("sha256", key).update(JSON.stringify(parts)).digest("base64url");
 }
@@ -70,3 +70,33 @@ export function ticketBlock(ticket: string, contactId: string, profileId: string
   if (contact !== contactId || Number(expires) * 1000 < now) return null;
   return same(signature, ticketSignature(contactId, profileId, blockId, Number(expires))) ? blockId : null;
 }
+
+/** The shape of a Get Notified confirm token: `n.{noticeId}.{expires}.{news wording, or -}.{signature}`. */
+export const NOTICE_CONFIRM_PATTERN = /^n\.([0-9a-f-]{36})\.(\d{1,12})\.(-|[A-Za-z0-9_-]{2,1200})\.([A-Za-z0-9_-]{43})$/;
+/** The shape of a Get Notified cancel or unsubscribe token: `c.{noticeId}.{signature}`. */
+export const NOTICE_CANCEL_PATTERN = /^c\.([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/;
+
+/** Confirms a Get Notified sign-up. It carries the news wording the visitor agreed to, which isn't stored until they confirm. */
+export function issueNoticeConfirm(noticeId: string, news: string | undefined, now = Date.now()): string {
+  const expires = expiry(TICKET_SECONDS, now);
+  const wording = news ? Buffer.from(news, "utf8").toString("base64url") : "-";
+  return `n.${noticeId}.${expires}.${wording}.${hmac("notice-confirm", [noticeId, expires, wording])}`;
+}
+
+/** The sign-up and the news wording a confirm token stands for, or null when it's forged or has run out. */
+export function readNoticeConfirm(token: string, now = Date.now()): { id: string; news?: string } | null {
+  const [, id, expires, wording, signature] = NOTICE_CONFIRM_PATTERN.exec(token) ?? [];
+  if (!id || Number(expires) * 1000 < now || !same(signature, hmac("notice-confirm", [id, Number(expires), wording]))) return null;
+  return { id, news: wording === "-" ? undefined : Buffer.from(wording, "base64url").toString("utf8") };
+}
+
+/** Never expires: it can only remove, and works as long as the row it names. */
+export const issueNoticeCancel = (noticeId: string) => `c.${noticeId}.${hmac("notice-cancel", [noticeId])}`;
+
+export function readNoticeCancel(token: string): string | null {
+  const [, id, signature] = NOTICE_CANCEL_PATTERN.exec(token) ?? [];
+  return id && same(signature, hmac("notice-cancel", [id])) ? id : null;
+}
+
+/** The remove token of a contact that Get Notified added: made again from the contact's id, so the release email can link it. */
+export const contactRemoveToken = (contactId: string) => hmac("contact-remove", [contactId]);

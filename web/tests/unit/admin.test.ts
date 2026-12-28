@@ -157,7 +157,7 @@ describe("system status vocabulary", () => {
 });
 
 describe("settings catalog", () => {
-  it("covers exactly the fourteen installation settings, with security flags on registration and connected apps only", () => {
+  it("covers exactly the sixteen installation settings, with security flags on registration and connected apps only", () => {
     expect(SETTING_SPECS.map((s) => s.key)).toEqual([
       "site.name",
       "site.feedbackUrl",
@@ -169,6 +169,8 @@ describe("settings catalog", () => {
       "media.uploadsPerHour",
       "analytics.retentionDays",
       "audience.subscribeEnabled",
+      "audience.presaveNotifyEnabled",
+      "audience.presaveDailyLimit",
       "messaging.enabled",
       "shortLinks.enabled",
       "mediaKit.readProfiles",

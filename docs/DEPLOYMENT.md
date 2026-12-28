@@ -19,6 +19,8 @@ This guide installs COVALink on a Docker Compose host or on Coolify, by building
 - No service publishes a host port. Port 3000 is exposed only on the Compose network, for the reverse proxy.
 - PostgreSQL is reachable only by `migrate` and `app`.
 
+**A timer inside `app`** looks every minute for [release emails](EMAIL_DELIVERY.md#release-emails) that are due and deletes the addresses whose time is up. There is no worker container and nothing to schedule. It has no part in the health checks.
+
 **On Coolify:** Coolify adds its own resource network to every service, and its `.env` file reaches every service. So on Coolify, `db` and `migrate` also get outbound network access and secrets they don't use. No service publishes a host port there either, and only `app` gets a proxy route. The isolation in the table is what `compose.prod.yaml` declares and what a plain Compose host gets.
 
 **Hardening:** `migrate` and `app` both run as uid/gid 1000 with:
@@ -452,7 +454,7 @@ A restored backup can bring back events and salts the purge had already deleted,
 Email is optional. Without it, password recovery is unavailable, and `REQUIRE_EMAIL_VERIFICATION` must stay `false` (start-up validation enforces this). Keep the administrator's password in a secret store until email works. [EMAIL_DELIVERY.md](EMAIL_DELIVERY.md) covers configuring an SMTP provider and checking delivery.
 
 - **What sends mail:** password-reset links and, with `REQUIRE_EMAIL_VERIFICATION=true`, verification links. Both are valid for one hour, and a reset link works once.
-- **Restarts:** delivery runs just after the response, so a message queued just before the container stops can be lost. The person can request another link.
+- **Restarts:** delivery runs just after the response, so a message queued just before the container stops can be lost. The person can request another link. [Release emails](EMAIL_DELIVERY.md#release-emails) are kept in the database and go out after the restart, except one that was being handed over at that moment.
 - **Logs:** reset and verification tokens are never in request URLs. They travel in the link's `#fragment` and in request bodies, so proxy access logs don't contain them, and the app never logs them in production.
 
 ## 14. Checking video and music embeds in production

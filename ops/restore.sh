@@ -115,6 +115,16 @@ docker run --rm -i --network none -v "$volume:/data" --entrypoint sh "$HELPER_IM
 log "running the migrator"
 docker start -a "$migrate" || die "the migrator failed after the restore; the app was not started" 1
 
+# People who asked for a release email may have had it, or cancelled, since the backup. The app would write to them
+# again as soon as it starts, so their addresses go and the emails stay off until an administrator turns them on.
+log "clearing release email sign-ups and turning release emails off"
+sql "$db" "do \$\$ begin
+  if to_regclass('public.presave_notices') is not null then
+    delete from public.presave_notices where email is not null;
+  end if;
+  delete from public.system_settings where key = 'audience.presaveNotifyEnabled';
+end \$\$" || die "could not clear the release email sign-ups; the app was not started" 1
+
 # ---- 4. reconcile (the app is still stopped) ---------------------------------------
 log "media:gc dry run (one-off container on the migrator's network; the app is stopped):"
 gc_report=$(gc_dry_run "$migrate" "$volume") || die "the media:gc dry run failed; the app was not started" 1

@@ -765,12 +765,12 @@ try {
     assert(card.header("set-cookie").length === 0, "vCard sets a cookie");
     const text = card.body.toString("utf8");
     assert(text.startsWith("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Zoe\r\n") && text.includes("ORG:Smoke\\; Co\r\n") && text.endsWith("END:VCARD\r\n"), "vCard body");
-    const cardHead = await request(`${main.base}/api/vcard/${analyticsProfile}/${contactId}`, { method: "HEAD" });
+    const cardHead = await request(`${main.base}/api/vcard/${analyticsProfile}/${contactId}`, { method: "HEAD", headers: visitor });
     assert(cardHead.status === 200 && cardHead.body.length === 0 && cardHead.header("content-disposition").join() === 'attachment; filename="Zoe.vcf"', "vCard HEAD");
-    const missing = await request(`${main.base}/api/vcard/${analyticsProfile}/${emailId}`);
+    const missing = await request(`${main.base}/api/vcard/${analyticsProfile}/${emailId}`, { headers: visitor });
     assert(missing.status === 404 && missing.header("content-security-policy").length === 1 && missing.header("content-disposition").length === 0, `vCard of an email block ${missing.status}`);
-    assert(events() === before, "a vCard download was recorded");
-    return "social item /go 302 + 1 click (HEAD and out-of-range not counted); mailto link direct; vCard 200 with one content-type/disposition/nosniff/no-store/noindex/CSP each, no cookie; HEAD 200 empty; non-contact 404; downloads not counted";
+    assert(events() === before + 1, `${events() - before} events for one vCard download (expected 1)`);
+    return "social item /go 302 + 1 click (HEAD and out-of-range not counted); mailto link direct; vCard 200 with one content-type/disposition/nosniff/no-store/noindex/CSP each, no cookie; HEAD 200 empty; non-contact 404; 1 click for the download (HEAD and 404 not counted)";
   });
 
   await check("image blocks: uploaded image rendered with its stored size and no optimizer; linked image /go counted, HEAD not; no cookies", async () => {
@@ -1275,6 +1275,9 @@ try {
   console.log("\n# Backup and restore");
   const backups = path.join(work, "backups");
   mkdirSync(backups);
+  // Someone waiting for a release email, in the state the app's own clean-up leaves alone, and the emails turned on.
+  main.psql(`insert into presave_notices (profile_id, block_id, email, state, confirmed_at, lease_until) select id, gen_random_uuid(), 'waiting@example.com', 'sending', now(), now() + interval '1 day' from profiles limit 1`);
+  main.psql(`insert into system_settings (key, value) values ('audience.presaveNotifyEnabled', 'true')`);
   let backupDir = "";
   await check("authoritative backup: app stopped, dump + media + manifest, app ready again", async () => {
     const r = bashScript("backup.sh", ["--project", main.name, "--out", backups.replaceAll("\\", "/")]);
@@ -1350,6 +1353,13 @@ try {
     const rId = restore.container("app");
     assert(inspect(rId, "{{.Image}}") === imageId, "restore stack image differs");
     return "public page 200, avatar, animation and still bytes identical, sign-in 200";
+  });
+
+  await check("a restore emails nobody: waiting addresses are gone and release emails are off", () => {
+    const left = (stack) => stack.psql("select (select count(*) from presave_notices where email is not null) || '/' || (select count(*) from system_settings where key = 'audience.presaveNotifyEnabled')");
+    assert(left(main) === "1/1", `the backed-up stack has ${left(main)}`);
+    assert(left(restore) === "0/0", `the restored stack has ${left(restore)}`);
+    return "0 addresses, setting back to off";
   });
 
   await check("analytics events and salts survive backup and restore unchanged", () => {

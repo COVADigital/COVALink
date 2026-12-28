@@ -89,7 +89,7 @@ export async function handleUnlock(request: Request, deps: Partial<ClickDeps & {
       // No click yet: each service button is its own counted click, through `/go` with this pass.
       const pass = issuePass(live.id, block);
       const services = block.config.services.filter((s) => !s.hidden).map((s) => ({ key: serviceKey(s), href: `${itemClickPath(live.id, block.id, serviceKey(s))}?k=${pass}` }));
-      return json(200, { services, expiresIn: PASS_SECONDS, thankYou: block.config.thankYou });
+      return json(200, { services, pass, expiresIn: PASS_SECONDS, thankYou: block.config.thankYou });
     }
     case "link": {
       const url = block.config.lock ? linkDestination(block.config, r) : null;

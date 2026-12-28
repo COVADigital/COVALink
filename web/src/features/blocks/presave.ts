@@ -70,6 +70,6 @@ export type PreSaveTab = "details" | "release" | "services";
 /** The pre-save details tab a field is on; its title and release ID are on the block's first tab. */
 export function presaveScreen(field: string): PreSaveTab | undefined {
   if (field.startsWith("services")) return "services";
-  if (/^release(At|Zone)$/.test(field)) return "release";
+  if (/^(release(At|Zone)|notify(Address)?)$/.test(field)) return "release";
   if (/^(artist|thankYou|releasedTitle|thumbnail|icon)$/.test(field)) return "details";
 }
