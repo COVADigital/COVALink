@@ -52,6 +52,15 @@ export const SETTING_SPECS = [
     security: false,
   },
   {
+    key: "site.sitemapEnabled",
+    group: "site",
+    label: "Sitemap",
+    description:
+      "Give search engines a list of the public pages and open shops at /sitemap.xml. Anyone can read it, so it shows the handles of public pages, except those hidden from search engines. The list can be up to an hour old.",
+    kind: "boolean",
+    security: false,
+  },
+  {
     key: "registration.enabled",
     group: "registration",
     label: "Public sign-up",

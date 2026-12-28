@@ -17,10 +17,11 @@ function wholeYears(from: Date, to: Date): number {
 }
 
 /** The pop-up's paragraphs. Pure: the same data, site name and time always give the same text. */
-export function aboutParagraphs(data: Pick<AboutAccount, "handle" | "displayName" | "joined" | "platforms" | "shopOpen">, siteName: string, now: Date): AboutParagraph[] {
+export function aboutParagraphs(data: Pick<AboutAccount, "handle" | "displayName" | "about" | "joined" | "platforms" | "shopOpen">, siteName: string, now: Date): AboutParagraph[] {
   const name = data.displayName.trim() || data.handle;
   const years = wholeYears(data.joined, now);
   const out: AboutParagraph[] = [
+    ...(data.about ?? "").split("\n").filter((line) => line.trim()).map((text) => ({ text })),
     {
       text:
         years >= 1

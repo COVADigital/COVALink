@@ -1,0 +1,265 @@
+"use client";
+
+import { Check, ChevronRight, ImageIcon } from "lucide-react";
+import Link from "next/link";
+import { useContext, useState } from "react";
+import { AudienceContext, SubscribeNotes, type BlockEditorProps } from "@/components/editor/block-editors";
+import { ImageDialog, SocialDialog } from "@/components/editor/content/profile-summary";
+import { ChoiceGroup } from "@/components/editor/design/choice-tiles";
+import { SwitchRow } from "@/components/editor/design/fields";
+import { CONTROL, ImageRow, TextRow } from "@/components/editor/header/header-panel";
+import type { BlockListState } from "@/components/editor/use-block-list";
+import type { ViewDocument } from "@/components/profile/profile-view";
+import { countWords, MAX_ABOUT_WORDS, strengthOf, type StrengthStep, type Subject } from "@/features/profiles/discoverability";
+import { pageSummary } from "@/features/profiles/metadata";
+
+const CARD = "grid min-w-0 gap-5 rounded-cl-lg border border-cl-line bg-cl-surface p-4 ed-md:p-5";
+
+const STEPS: Record<StrengthStep, string> = {
+  picture: "Add a profile picture",
+  bio: "Add a short bio",
+  about: "Write your About text",
+  social: "Add a social account",
+  links: "Add at least 3 links",
+};
+const LEVELS = {
+  Low: { bars: 1, pill: "bg-cl-danger-wash text-cl-danger", bar: "bg-cl-danger" },
+  Medium: { bars: 2, pill: "bg-cl-warn-wash text-cl-warn", bar: "bg-cl-warn" },
+  Good: { bars: 3, pill: "bg-cl-ok-wash text-cl-ok", bar: "bg-cl-ok" },
+};
+
+/** Communication: the same Subscribe switch as in Header, and the way to the message settings. */
+export function CommunicationSettings({ subscribeButton, onSubscribeButton }: { subscribeButton: boolean; onSubscribeButton: (on: boolean) => void }) {
+  const { messagesAllowed, messagesHref } = useContext(AudienceContext);
+  return (
+    <section aria-labelledby="communication-heading" className="grid min-w-0 gap-3">
+      <h3 id="communication-heading" className="text-base font-semibold">
+        Communication
+      </h3>
+      <div className={CARD}>
+        <SwitchRow id="settings-subscribe-button" label="Subscribe button" hint="People confirm by email." checked={subscribeButton} onChange={onSubscribeButton} />
+        {subscribeButton && <SubscribeNotes />}
+        {messagesAllowed && (
+          <div className="border-t border-cl-line pt-3">
+            <Link href={messagesHref} className="flex min-h-11 items-center justify-between gap-4 rounded-lg text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-cl-accent">
+              Configure messages
+              <ChevronRight className="size-4 text-cl-ink-2" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Discoverability: how the page appears in search and when it is shared, the text about its owner, and what is left
+ * to do to be found. Everything is a field of the header form, so it saves and publishes with the page. The two
+ * examples use the page's own metadata, so they can't promise something else.
+ */
+export function DiscoverabilitySettings({
+  page,
+  now,
+  address,
+  inputs,
+  errors,
+  onHidden,
+  onShowAbout,
+  onSubject,
+  onShareImage,
+  list,
+  media,
+  disabled,
+  onStep,
+}: {
+  /** The page as the preview shows it. */
+  page: ViewDocument;
+  now: number;
+  address: { origin: string; handle: string; siteName: string };
+  /** The form's bindings of the text fields. */
+  inputs: { title: object; description: object; about: object };
+  errors: { title?: string; description?: string; about?: string; shareImage?: string };
+  onHidden: (hidden: boolean) => void;
+  onShowAbout: (show: boolean) => void;
+  onSubject: (subject: Subject) => void;
+  /** An uploaded picture, or "" for none. */
+  onShareImage: (url: string) => void;
+  list: BlockListState;
+  media: NonNullable<BlockEditorProps["media"]>;
+  disabled: boolean;
+  /** Opens the part of the editor where a step is done (those outside Settings). */
+  onStep: (step: "picture" | "bio" | "links") => void;
+}) {
+  const [open, setOpen] = useState<"picture" | "social" | null>(null);
+  const { seo, about = "", aboutAccount, subject, shareImage } = page.settings;
+  const { steps, level } = strengthOf(page, now);
+  const summary = pageSummary(page, address.siteName);
+  const host = new URL(address.origin).host;
+  const look = LEVELS[level];
+
+  function start(step: StrengthStep) {
+    if (step === "social") setOpen("social");
+    // Written but switched off: the switch is what is missing.
+    else if (step === "about") document.getElementById(about.trim() && !aboutAccount ? "about-account" : "about")?.focus();
+    else onStep(step);
+  }
+
+  function closeSocial() {
+    setOpen(null);
+    // Once an icon is added, the step that opened the dialog is no longer a button to go back to.
+    requestAnimationFrame(() => {
+      if (!document.getElementById("strength-social")) document.getElementById("strength-heading")?.focus();
+    });
+  }
+
+  const field = (id: string, error?: string) => ({
+    id,
+    form: "header-form",
+    "aria-invalid": error ? (true as const) : undefined,
+    "aria-describedby": `${error ? `${id}-error ` : ""}${id}-count`,
+  });
+
+  return (
+    <section aria-labelledby="search-heading" className="grid min-w-0 gap-3">
+      <h3 id="search-heading" className="text-base font-semibold">
+        Discoverability
+      </h3>
+      <div className={CARD}>
+        <SwitchRow id="noindex" label="Hide from search engines" checked={seo.noindex} onChange={onHidden} />
+
+        <div className="grid gap-5 border-t border-cl-line pt-5">
+          <TextRow id="seoTitle" label="Page title (optional)" used={(seo.title ?? "").length} limit={70} error={errors.title}>
+            <input {...field("seoTitle", errors.title)} autoComplete="off" className={`${CONTROL} h-11.5`} {...inputs.title} />
+          </TextRow>
+          <TextRow id="seoDescription" label="Description (optional)" used={(seo.description ?? "").length} limit={160} error={errors.description}>
+            <textarea {...field("seoDescription", errors.description)} rows={3} className={`${CONTROL} resize-y py-3`} {...inputs.description} />
+          </TextRow>
+          <ImageRow
+            id="share-image"
+            label="Share picture"
+            hint={shareImage ? undefined : "Without one, links show your profile picture."}
+            url={shareImage ?? null}
+            error={errors.shareImage}
+            onOpen={() => setOpen("picture")}
+          />
+          <div className="grid min-w-0 gap-4 rounded-2xl bg-cl-inset p-4">
+            {!seo.noindex && (
+              <figure className="grid min-w-0 gap-1.5" data-testid="search-example">
+                <figcaption className="text-xs font-medium text-cl-ink-2">In search results</figcaption>
+                <div className="grid w-full max-w-md min-w-0 gap-0.5 rounded-xl bg-cl-surface p-3.5">
+                  <p className="truncate text-xs text-cl-ink-2">
+                    {host} › {address.handle}
+                  </p>
+                  <p className="truncate text-base text-cl-accent">{summary.title}</p>
+                  <p className="line-clamp-2 text-sm wrap-anywhere text-cl-ink-2">{summary.description}</p>
+                </div>
+              </figure>
+            )}
+            <figure className="grid min-w-0 gap-1.5" data-testid="share-example">
+              <figcaption className="text-xs font-medium text-cl-ink-2">When shared</figcaption>
+              <div className={`w-full max-w-md min-w-0 overflow-hidden rounded-xl bg-cl-surface ${summary.large ? "grid" : "flex"}`}>
+                <div className={`grid shrink-0 place-items-center bg-cl-line text-cl-ink-2 ${summary.large ? "aspect-[1.91]" : "size-20"}`}>
+                  {summary.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- the owner's own image, as a link preview shows it
+                    <img src={summary.image} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
+                  ) : (
+                    <ImageIcon className="size-5" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="grid min-w-0 flex-1 content-center gap-0.5 p-3">
+                  <p className="truncate text-xs text-cl-ink-2">{host}</p>
+                  <p className="truncate text-sm font-medium">{summary.title}</p>
+                  <p className="truncate text-xs text-cl-ink-2">{summary.description}</p>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+
+        <div className="grid gap-5 border-t border-cl-line pt-5">
+          <TextRow id="about" label="About this account" used={countWords(about)} limit={MAX_ABOUT_WORDS} unit="words" error={errors.about}>
+            <textarea {...field("about", errors.about)} rows={5} className={`${CONTROL} min-h-27.5 resize-y py-3`} {...inputs.about} />
+          </TextRow>
+          <SwitchRow id="about-account" label="Show About this account" hint="A pop-up in your page's footer." checked={aboutAccount} onChange={onShowAbout} />
+          <ChoiceGroup
+            legend="This page is about"
+            name="page-subject"
+            variant="pills"
+            className="grid-cols-2"
+            testId="page-subject"
+            value={subject}
+            choices={[
+              { value: "person", label: "A person" },
+              { value: "business", label: "A business" },
+            ]}
+            onChange={onSubject}
+          />
+        </div>
+
+        <div className="grid gap-3 border-t border-cl-line pt-5" data-testid="strength">
+          <div className="flex min-h-6 flex-wrap items-center gap-2">
+            <h4 id="strength-heading" tabIndex={-1} className="rounded-sm text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-cl-accent">
+              Discoverability strength
+            </h4>
+            {!seo.noindex && (
+              <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${look.pill}`} data-testid="strength-level">
+                {level}
+              </span>
+            )}
+          </div>
+          {seo.noindex ? (
+            <p className="text-sm text-cl-ink-2">This page is hidden from search engines.</p>
+          ) : (
+            <div className="grid grid-cols-3 gap-2" aria-hidden="true">
+              {[1, 2, 3].map((n) => (
+                <span key={n} className={`h-2 rounded-full ${n <= look.bars ? look.bar : "bg-cl-line"}`} />
+              ))}
+            </div>
+          )}
+          <ul className="grid gap-2 text-sm">
+            {steps.map(({ id, done }) => (
+              <li key={id}>
+                {done ? (
+                  <p className="flex min-h-11 items-center gap-3 px-3.5 text-cl-ink-2">
+                    <span className="grid size-5 shrink-0 place-items-center rounded-full bg-cl-ok text-cl-surface" aria-hidden="true">
+                      <Check className="size-3" strokeWidth={3} />
+                    </span>
+                    <span className="line-through">{STEPS[id]}</span>
+                    <span className="sr-only">Done</span>
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    id={`strength-${id}`}
+                    disabled={disabled}
+                    onClick={() => start(id)}
+                    className="flex min-h-13 w-full items-center gap-3 rounded-2xl border border-cl-line px-3.5 text-left font-medium outline-none hover:border-cl-line-strong focus-visible:ring-2 focus-visible:ring-cl-accent disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span className="size-5 shrink-0 rounded-full border-2 border-cl-line-strong" aria-hidden="true" />
+                    <span className="flex-1">{STEPS[id]}</span>
+                    <ChevronRight className="size-4 text-cl-ink-2" aria-hidden="true" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {open === "picture" && (
+        <ImageDialog
+          title="Share picture"
+          id="share-picture"
+          kind="background"
+          value={shareImage ?? ""}
+          error={errors.shareImage}
+          onChange={onShareImage}
+          media={media}
+          disabled={disabled}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open === "social" && <SocialDialog list={list} onClose={closeSocial} />}
+    </section>
+  );
+}

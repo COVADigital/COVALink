@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CardWelcome } from "@/components/profile/card-welcome";
+import { JsonLd } from "@/components/profile/json-ld";
 import { ProfileView } from "@/components/profile/profile-view";
 import { UnlockReturn } from "@/components/profile/unlock-return";
 import { ViewBeacon } from "@/components/profile/view-beacon";
@@ -9,6 +10,7 @@ import { visitorOf } from "@/features/blocks/visitor";
 import { resolveHandleParam } from "@/features/profiles/handle";
 import { buildProfileMetadata } from "@/features/profiles/metadata";
 import { getLiveProfile, getPublishedDocument } from "@/features/profiles/public";
+import { structuredData } from "@/features/profiles/structured-data";
 import { getSetting } from "@/features/settings/service";
 import { env } from "@/lib/env";
 import { loadFooter } from "./footer-data";
@@ -61,8 +63,10 @@ export default async function PublicProfilePage({ params }: PageProps<"/[handle]
   const saveContact = card.saveContact && !!card.contact;
   const intro =
     shareBack || saveContact ? <CardWelcome profileId={live.id} name={card.displayName} shareBack={shareBack} saveContact={saveContact} /> : null;
+  const data = structuredData({ published, handle: live.handle, appUrl: env().APP_URL, now });
   return (
     <>
+      {data && <JsonLd data={data} />}
       <ProfileView
         document={published}
         verified={live.verified}

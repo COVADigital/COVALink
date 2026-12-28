@@ -26,7 +26,7 @@ import { LayoutArt, ShapeArt } from "./layout-art";
 const LAYOUT_LABELS = { classic: "Classic", hero: "Hero", banner: "Banner", cutout: "Cutout", shape: "Shape" } as const;
 const SHAPE_LABELS = { loop: "Loop", flower: "Flower", oval: "Oval", rounded: "Rounded", burst: "Burst" } as const;
 
-const CONTROL =
+export const CONTROL =
   "w-full min-w-0 rounded-2xl border border-cl-line-strong bg-cl-surface px-4 text-sm outline-none focus-visible:border-cl-accent focus-visible:ring-2 focus-visible:ring-cl-accent/40 aria-invalid:border-cl-danger max-ed-lg:text-base";
 
 const ErrorText = ({ id, children }: { id: string; children: ReactNode }) => (
@@ -36,7 +36,7 @@ const ErrorText = ({ id, children }: { id: string; children: ReactNode }) => (
 );
 
 /** A text field of the page: its name at the left, the field with a running count at the right. */
-function TextRow({ id, label, used, limit, error, children }: { id: string; label: string; used: number; limit: number; error?: string; children: ReactNode }) {
+export function TextRow({ id, label, used, limit, unit = "characters", error, children }: { id: string; label: string; used: number; limit: number; unit?: "characters" | "words"; error?: string; children: ReactNode }) {
   return (
     <div className={`${PANEL_ROW} items-start!`}>
       <Label htmlFor={id} className="ed-md:pt-3.5">
@@ -47,8 +47,9 @@ function TextRow({ id, label, used, limit, error, children }: { id: string; labe
         <div className="flex gap-3 px-1">
           {error && <ErrorText id={`${id}-error`}>{error}</ErrorText>}
           <p id={`${id}-count`} className={`ml-auto text-xs tabular-nums ${used > limit ? "text-cl-danger" : "text-cl-ink-2"}`}>
-            <span className="sr-only">Characters used: </span>
+            <span className="sr-only">{unit === "words" ? "Words" : "Characters"} used: </span>
             {used}/{limit}
+            {unit === "words" && " words"}
           </p>
         </div>
       </div>
@@ -56,8 +57,8 @@ function TextRow({ id, label, used, limit, error, children }: { id: string; labe
   );
 }
 
-/** An image of the header: its name, and the image itself as the button that changes it. */
-function ImageRow({ id, label, hint, url, error, onOpen }: { id: string; label: string; hint?: string; url: string | null; error?: string; onOpen: () => void }) {
+/** An image of the page: its name, and the image itself as the button that changes it. */
+export function ImageRow({ id, label, hint, url, error, onOpen }: { id: string; label: string; hint?: string; url: string | null; error?: string; onOpen: () => void }) {
   return (
     <div className="grid gap-1.5">
       <div className="flex items-center justify-between gap-4">

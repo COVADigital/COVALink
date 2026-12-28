@@ -445,7 +445,7 @@ for (const action of ["Save draft", "Publish changes"] as const) {
     });
     try {
       await page.getByRole("button", { name: action, exact: true }).click();
-      for (const id of ["displayName", "bio", "seoTitle", "seoDescription", "noindex"]) {
+      for (const id of ["displayName", "bio", "seoTitle", "seoDescription", "noindex", "about", "about-account", "share-image", "settings-subscribe-button"]) {
         await expect(page.locator(`#${id}`)).toBeDisabled();
       }
     } finally { release(); }

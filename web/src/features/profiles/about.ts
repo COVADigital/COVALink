@@ -13,6 +13,8 @@ export interface AboutAccount {
   displayName: string;
   /** The page's picture as stored (an uploaded file's path or an https address), or undefined. */
   image: string | undefined;
+  /** The owner's own text, shown first. */
+  about: string | undefined;
   /** When the page was created. */
   joined: Date;
   /** Display names of the platforms in the page's visible social links, once each, in page order. */
@@ -38,6 +40,7 @@ export async function getAboutAccount(handle: string, now = Date.now()): Promise
     handle: live.handle,
     displayName: doc.header.displayName,
     image: doc.header.avatarUrl || undefined,
+    about: doc.settings.about,
     joined: row.createdAt,
     platforms: [...new Set(names.filter((n): n is string => !!n))],
     shopOpen: isShopOpen(doc, now),

@@ -52,7 +52,7 @@ function authGate(request: NextRequest) {
 
 /** Top-level segments served by real application routes (not profiles). */
 const APP_SEGMENTS = new Set([
-  "login", "register", "setup", "forgot-password", "reset-password", "verify-email", "dashboard", "admin", "favicon.ico",
+  "login", "register", "setup", "forgot-password", "reset-password", "verify-email", "dashboard", "admin", "favicon.ico", "robots.txt", "sitemap.xml",
 ]);
 
 async function publicProfileGate(request: NextRequest) {

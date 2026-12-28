@@ -68,7 +68,7 @@ describe("the short domain", () => {
     expect(root.status).toBe(307);
     expect(root.headers.get("location")).toBe("https://covalink.example/");
     // (/api/media isn't matched by the proxy at all; see config.matcher.)
-    for (const path of ["/dashboard", "/login", "/dashboard/profiles", "/admin/users", "/a.b", "/-x", "/api/auth/get-session", "/go/a/b", "/media/x", "/auth/subscribe/confirm", "/s/x"]) {
+    for (const path of ["/dashboard", "/login", "/dashboard/profiles", "/admin/users", "/a.b", "/robots.txt", "/sitemap.xml", "/-x", "/api/auth/get-session", "/go/a/b", "/media/x", "/auth/subscribe/confirm", "/s/x"]) {
       const res = await proxy(req(`https://short.example${path}`));
       if (path === "/dashboard" || path === "/login") expect(res.headers.get("x-middleware-rewrite")).toMatch(/\/s\/(dashboard|login)$/);
       else expect(res.status, path).toBe(404);

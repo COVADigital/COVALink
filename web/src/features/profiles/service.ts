@@ -9,7 +9,7 @@ import { AppError, isUniqueViolation } from "@/lib/errors";
 import { assessStoredBlocks, resolveBlockList, type ImageMediaLookup } from "@/features/blocks/input";
 import { applyCovers, autoCoverUrls, hasAddressesToLookUp, type FoundCovers } from "@/features/media/cover-fields";
 import { prepareCovers, removeUnusedCovers } from "@/features/media/covers";
-import { AVATAR_PATH, THEME_IMAGE_PATHS, imageBlockAt } from "@/features/media/references";
+import { AVATAR_PATH, SHARE_IMAGE_PATH, THEME_IMAGE_PATHS, imageBlockAt } from "@/features/media/references";
 import { assertExternalAvatar, assertMediaReferences, lockImageSizes, type ReferenceScope } from "@/features/media/service";
 import { contrastFieldErrors, themeContrastIssues } from "@/features/themes/contrast";
 import { draftThemeSchema, themeInputSchema } from "@/features/themes/schema";
@@ -25,6 +25,7 @@ import {
   type IncompleteDraft,
   type SavablePatch,
 } from "./draft-input";
+import type { Subject } from "./discoverability";
 import type { Followers } from "./followers";
 import { PAGE_GOAL_IDS, PAGE_TYPE_IDS, readPurpose } from "./page-types";
 
@@ -257,13 +258,16 @@ function readIncomplete(storedDraft: unknown): IncompleteDraft | null {
  * draft is unfinished, those are the kept ones, not the last valid ones, so
  * an unfinished part is never dropped or published by leaving it out.
  */
-function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; shop?: ShopSettings; followers?: Followers | null; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
+function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; shop?: ShopSettings; followers?: Followers | null; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
   if (!kept) return patch;
   return {
     ...patch,
     showBranding: patch.showBranding ?? kept.showBranding,
     subscribeButton: patch.subscribeButton ?? kept.subscribeButton,
     aboutAccount: patch.aboutAccount ?? kept.aboutAccount,
+    about: patch.about ?? kept.about,
+    shareImage: patch.shareImage === undefined ? kept.shareImage : patch.shareImage,
+    subject: patch.subject ?? kept.subject,
     shop: patch.shop ?? kept.shop,
     followers: patch.followers === undefined ? kept.followers : patch.followers,
     blocks: patch.blocks ?? kept.blocks,
@@ -309,6 +313,9 @@ async function keepIncomplete(
     ...(patch.showBranding !== undefined ? { showBranding: patch.showBranding } : {}),
     ...(patch.subscribeButton !== undefined ? { subscribeButton: patch.subscribeButton } : {}),
     ...(patch.aboutAccount !== undefined ? { aboutAccount: patch.aboutAccount } : {}),
+    ...(patch.about !== undefined ? { about: patch.about } : {}),
+    ...(patch.shareImage !== undefined ? { shareImage: patch.shareImage } : {}),
+    ...(patch.subject !== undefined ? { subject: patch.subject } : {}),
     ...(patch.shop !== undefined ? { shop: patch.shop } : {}),
     ...(patch.followers !== undefined ? { followers: patch.followers } : {}),
     ...(blocks ? { blocks: blocks.draft } : {}),
@@ -332,7 +339,7 @@ async function keepIncomplete(
  * `doc` is the validated, parsed view (returned to the editor); `write` is
  * what gets stored: the stored JSON with only the parts the client changed
  * replaced. Stored blocks the client didn't edit, the theme when the client
- * didn't send one, settings other than SEO, the branding flag, the shop settings and the follower total, and unrelated fields are kept
+ * didn't send one, settings other than SEO, the About text, the share picture and the subject, the branding flag, the shop settings and the follower total, and unrelated fields are kept
  * exactly as stored. Parsing is a canonical view that can strip unknown keys,
  * so it never stands in for stored data. `theme` classifies
  * the theme being written.
@@ -424,6 +431,9 @@ function mergePatch(storedDraft: unknown, storedPublished: unknown, patch: Draft
     ...(patch.showBranding === undefined ? {} : { showBranding: patch.showBranding }),
     ...(patch.subscribeButton === undefined ? {} : { subscribeButton: patch.subscribeButton }),
     ...(patch.aboutAccount === undefined ? {} : { aboutAccount: patch.aboutAccount }),
+    ...(patch.about === undefined ? {} : { about: patch.about || undefined }),
+    ...(patch.shareImage === undefined ? {} : { shareImage: patch.shareImage ?? undefined }),
+    ...(patch.subject === undefined ? {} : { subject: patch.subject }),
     ...(patch.shop === undefined ? {} : { shop: patch.shop }),
     ...(patch.followers === undefined ? {} : { followers: patch.followers ?? undefined }),
   };
@@ -472,14 +482,14 @@ const appearanceOf = (t: StoredTheme, draft: unknown, published: unknown) => ({
 
 /**
  * Uploaded images in the parts a patch touches must be the owner's, of the
- * right kind: always the avatar; the theme's images when a theme is
+ * right kind: always the avatar; the share picture and the theme's images when
  * sent; every reference inside the blocks it submits. Untouched fields are
  * checked when publishing, which covers every reference in the document.
  */
 function touchedMedia(patch: DraftPatch): ReferenceScope {
   return ({ path }) => {
     const p = path.join(".");
-    if (p === AVATAR_PATH || (patch.theme !== undefined && THEME_IMAGE_PATHS.includes(p))) return true;
+    if (p === AVATAR_PATH || (patch.shareImage !== undefined && p === SHARE_IMAGE_PATH) || (patch.theme !== undefined && THEME_IMAGE_PATHS.includes(p))) return true;
     return patch.blocks !== undefined && path[0] === "blocks" && typeof path[1] === "number";
   };
 }
@@ -619,7 +629,7 @@ async function publishIn(
     const patch = sent
       ? withCovers(withKept(sent, kept), row, found)
       : kept
-        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, aboutAccount: kept.aboutAccount, shop: kept.shop, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
+        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, aboutAccount: kept.aboutAccount, about: kept.about, shareImage: kept.shareImage, subject: kept.subject, shop: kept.shop, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
         : undefined;
     if (patch) assertExternalAvatar(patch.header.avatarUrl);
     const merged = patch

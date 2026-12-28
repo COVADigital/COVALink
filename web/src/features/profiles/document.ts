@@ -5,6 +5,7 @@ import { MAX_BLOCKS } from "@/features/blocks/input";
 import { storedThemeSchema, type ThemeConfig } from "@/features/themes/schema";
 import { DEFAULT_THEME } from "@/features/themes/theme";
 import { optionalImageSrcSchema } from "@/lib/validation/media";
+import { aboutTextSchema, shareImageSchema, SUBJECTS } from "./discoverability";
 import { followersSchema } from "./followers";
 
 export { MAX_BLOCKS };
@@ -32,6 +33,12 @@ const settingsSchema = z.object({
   subscribeButton: z.boolean().default(false),
   /** The footer's "About this account" pop-up. On unless the owner turns it off; older documents read as on. */
   aboutAccount: z.boolean().default(true),
+  // These three fall back alone when unreadable, like `shop` below.
+  /** The owner's own text, first in that pop-up. */
+  about: aboutTextSchema.optional().catch(undefined),
+  /** The picture of a shared link; without one, the profile picture. */
+  shareImage: shareImageSchema.optional().catch(undefined),
+  subject: z.enum(SUBJECTS).default("person").catch("person"),
   // An unreadable shop setting falls back to off; failing here would reset every setting, `noindex` included.
   shop: shopSchema.default(DEFAULT_SHOP).catch(DEFAULT_SHOP),
   seo: z.object({
@@ -70,14 +77,15 @@ export function createDefaultDocument(displayName: string): ProfileDocument {
     header: { displayName, bio: "", avatarUrl: undefined },
     blocks: [],
     theme: DEFAULT_THEME,
-    settings: { openLinksInNewTab: false, showBranding: true, subscribeButton: false, aboutAccount: true, shop: DEFAULT_SHOP, seo: { title: undefined, description: undefined, noindex: false } },
+    settings: { openLinksInNewTab: false, showBranding: true, subscribeButton: false, aboutAccount: true, subject: "person", shop: DEFAULT_SHOP, seo: { title: undefined, description: undefined, noindex: false } },
   };
 }
 
 /**
  * Tolerant read of a stored document: invalid blocks are dropped and an invalid
  * theme falls back to the default, so one bad field can never take a public
- * page offline. Writes always go through the strict `profileDocumentSchema`.
+ * page offline. A page hidden from search engines stays hidden, whatever else
+ * in its settings can't be read. Writes always go through the strict `profileDocumentSchema`.
  */
 export function readDocument(raw: unknown, fallbackName = "Untitled"): { doc: ProfileDocument; dropped: number } {
   const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -93,13 +101,14 @@ export function readDocument(raw: unknown, fallbackName = "Untitled"): { doc: Pr
     if (r.success) blocks.push(r.block);
   }
   const base = createDefaultDocument(fallbackName);
+  const hidden = (obj.settings as { seo?: { noindex?: unknown } | null } | null | undefined)?.seo?.noindex === true;
   return {
     doc: {
       schemaVersion: 1,
       header: header.success ? header.data : base.header,
       blocks,
       theme: theme.success ? theme.data : base.theme,
-      settings: settings.success ? settings.data : base.settings,
+      settings: settings.success ? settings.data : { ...base.settings, seo: { ...base.settings.seo, noindex: hidden } },
     },
     dropped: allBlocks.length - blocks.length,
   };

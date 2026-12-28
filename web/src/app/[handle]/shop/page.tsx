@@ -6,6 +6,7 @@ import { ProfileView } from "@/components/profile/profile-view";
 import { ViewBeacon } from "@/components/profile/view-beacon";
 import { visitorOf } from "@/features/blocks/visitor";
 import { resolveHandleParam } from "@/features/profiles/handle";
+import { buildProfileMetadata } from "@/features/profiles/metadata";
 import { getLiveProfile, getPublishedDocument } from "@/features/profiles/public";
 import { getSetting } from "@/features/settings/service";
 import { isShopOpen } from "@/features/shop/products";
@@ -35,17 +36,7 @@ const load = cache(async (segment: string) => {
 
 export async function generateMetadata({ params }: PageProps<"/[handle]/shop">): Promise<Metadata> {
   const { live, published } = await load((await params).handle);
-  const { header, settings } = published;
-  const title = `${header.displayName} · Shop`;
-  const canonical = new URL(`/${live.handle}/shop`, env().APP_URL).toString();
-  const description = settings.seo.description ?? `${header.displayName} on ${await getSetting("site.name")}`;
-  return {
-    title: { absolute: title },
-    description,
-    alternates: { canonical },
-    robots: settings.seo.noindex ? { index: false, follow: false } : { index: true, follow: true },
-    openGraph: { type: "website", title, description, url: canonical },
-  };
+  return buildProfileMetadata({ published, handle: live.handle, appUrl: env().APP_URL, siteName: await getSetting("site.name"), shop: true });
 }
 
 /** When this request came and from whom, for schedules and link rules. */

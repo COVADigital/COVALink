@@ -13,7 +13,7 @@ import { logger } from "@/lib/logger";
 import { OUTPUT_MIME, type MediaKind } from "./constants";
 import { mediaKeyFromUrl, mediaUrl } from "./layout.mjs";
 import type { ProcessedImage } from "./pipeline";
-import { AVATAR_PATH, THEME_IMAGE_PATHS, collectMediaReferences, expectedKind, imageBlockAt, referencedKeys, type MediaReference } from "./references";
+import { AVATAR_PATH, KEPT_SHARE_IMAGE_PATH, SHARE_IMAGE_PATH, THEME_IMAGE_PATHS, collectMediaReferences, expectedKind, imageBlockAt, referencedKeys, type MediaReference } from "./references";
 import { mediaStorage, type MediaStorage } from "./storage";
 import type { MediaAssetView, MediaLibrary, MediaUsage } from "./types";
 
@@ -251,7 +251,7 @@ export async function removeStoredFiles(keys: string[], operation: string, stora
 const NOT_IN_LIBRARY = IMAGE_NOT_IN_LIBRARY;
 const WRONG_KIND = "Choose one of your uploaded background images here.";
 const IMAGE_WRONG_KIND = "Choose one of your uploaded images here. Avatars can't be used in image blocks.";
-const FIELD_FOR: Record<string, string> = { [AVATAR_PATH]: "avatarUrl", ...Object.fromEntries(THEME_IMAGE_PATHS.map((p) => [p, p])) };
+const FIELD_FOR: Record<string, string> = { [AVATAR_PATH]: "avatarUrl", [SHARE_IMAGE_PATH]: "shareImage", [KEPT_SHARE_IMAGE_PATH]: "shareImage", ...Object.fromEntries(THEME_IMAGE_PATHS.map((p) => [p, p])) };
 
 /** Which references a check covers; all of them when omitted. */
 export type ReferenceScope = (ref: MediaReference) => boolean;
