@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { landingSource } from "@/features/analytics/landing-source";
 import { BEACON_PATH, SOURCE_PARAM } from "@/features/analytics/paths";
+import { readChoices } from "./choices-store";
 
 /**
  * Sends one profile-view beacon after the page has rendered and hydrated;
@@ -10,7 +11,8 @@ import { BEACON_PATH, SOURCE_PARAM } from "@/features/analytics/paths";
  * actually shown. `?src=qr` or `?src=card` is reported as the source and then removed from
  * the address bar, so a reload or a shared copy isn't attributed to the QR
  * code again. The beacon carries only the profile id, the source and
- * `document.referrer`; it sets and reads no cookies or storage. Visitors
+ * `document.referrer`; it sets no cookies or storage, and reads only the privacy
+ * choice: nothing is sent for a visitor who turned visit statistics off. Visitors
  * without JavaScript aren't counted. On the shop page (`kind="shop"`) the beacon
  * says so, and the server records a shop view instead of a profile view.
  */
@@ -29,6 +31,7 @@ export function ViewBeacon({ profileId, kind = "profile" }: { profileId: string;
         const query = params.toString();
         window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
       }
+      if (readChoices().stats === "no") return;
       const referrer = document.referrer ? document.referrer.slice(0, 2048) : undefined;
       fetch(BEACON_PATH, {
         method: "POST",

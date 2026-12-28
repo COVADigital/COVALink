@@ -1,10 +1,11 @@
 "use client";
 
 import { Music, Play, Video } from "lucide-react";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import type { SongSize } from "@/features/blocks/definitions";
 import { embedFrameAttributes, type EmbedInfo } from "@/features/blocks/embeds";
-import type { Shared } from "./page-share";
+import { readChoices, saveChoices } from "./choices-store";
+import { PageDialog, type Shared } from "./page-share";
 import { Picture } from "./picture";
 import { sendPress, type Press } from "./press";
 import { ServiceLogo } from "./service-logo";
@@ -55,16 +56,59 @@ function Frame({ embed, box, name, groupName, focus }: Pick<EmbedPlayerProps, "e
   );
 }
 
+/** For a visitor who turned videos and music off: play this one, allow them all, or go to the provider. */
+function PlayQuestion({ label, openUrl, onClose, onPlay }: { label: string; openUrl: string; onClose: () => void; onPlay: () => void }) {
+  // Closed first, so the focus is back on the play button before the player takes it.
+  const answer = (e: MouseEvent<HTMLElement>) => {
+    e.currentTarget.closest("dialog")?.close();
+    onClose();
+  };
+  return (
+    <PageDialog title={`Play from ${label}?`} onClose={onClose} className="pp-sheet-info">
+      <p className="pp-play-text">
+        This plays from {label}, which will see your IP address and may set cookies.
+      </p>
+      <div className="pp-consent-actions">
+        <button
+          type="button"
+          onClick={(e) => {
+            answer(e);
+            onPlay();
+          }}
+        >
+          Play once
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            answer(e);
+            // Played either way: that is what was asked. If it can't be saved, the next press asks again.
+            void saveChoices("y-");
+            onPlay();
+          }}
+        >
+          Always allow
+        </button>
+        <a href={openUrl} target="_blank" rel="noopener nofollow ugc" onClick={answer}>
+          Open on {label}
+        </a>
+      </div>
+    </PageDialog>
+  );
+}
+
 /**
  * Video and music cards. Nothing is drawn over a cover: a video's title, service and play button sit in a bar
  * below it, and a song's card is one button (transparent, laid over the whole card). Until the visitor presses
  * it, a card holds only local content (the owner's own copy of the cover), so a page full of embeds contacts no
  * provider. A video then plays where its cover was; music opens the pop-up sheet with its player. The button
  * appears after hydration, and before that (or without JavaScript) the whole card is a link to the provider.
+ * A visitor who turned videos and music off is asked at the press (`PlayQuestion`), and nothing loads before the answer.
  * The loaded state lasts for this page view and is stored nowhere.
  */
 export function EmbedPlayer({ embed, box, kind, label, name, openUrl, cover, loadable, linkOnly, press, share, size = "expanded", line, isNew, showTitle }: EmbedPlayerProps) {
   const [loaded, setLoaded] = useState(false);
+  const [asking, setAsking] = useState(false);
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const words = useId();
   const actionable = loadable && hydrated;
@@ -72,6 +116,9 @@ export function EmbedPlayer({ embed, box, kind, label, name, openUrl, cover, loa
     if (press) sendPress(press);
     setLoaded(true);
   };
+  // Checked at the press, so a choice made in another tab counts.
+  const pressed = () => (readChoices().media === "no" ? setAsking(true) : play());
+  const question = asking && <PlayQuestion label={label} openUrl={openUrl} onClose={() => setAsking(false)} onPlay={play} />;
   const open = (
     <a className="pp-embed-open" href={openUrl} target="_blank" rel="noopener nofollow ugc" aria-label={`Open on ${label}: ${name}`} data-overlay={linkOnly || (loadable && !hydrated) ? "" : undefined}>
       Open on {label}
@@ -99,7 +146,7 @@ export function EmbedPlayer({ embed, box, kind, label, name, openUrl, cover, loa
           {loaded ? <Frame embed={embed} box={box} name={name} focus /> : <div className="pp-embed-art">{picture}</div>}
           <div className="pp-embed-bar">
             {actionable && !loaded ? (
-              <button type="button" className="pp-embed-play" aria-label={`Play video: ${name}`} onClick={play}>
+              <button type="button" className="pp-embed-play" aria-label={`Play video: ${name}`} onClick={pressed}>
                 <Play aria-hidden="true" fill="currentColor" />
               </button>
             ) : (
@@ -115,6 +162,7 @@ export function EmbedPlayer({ embed, box, kind, label, name, openUrl, cover, loa
           </div>
           {open}
         </div>
+        {question}
       </div>
     );
   }
@@ -140,9 +188,10 @@ export function EmbedPlayer({ embed, box, kind, label, name, openUrl, cover, loa
           )}
         </span>
         {size !== "expanded" && logo}
-        {actionable && <button type="button" className="pp-embed-play" aria-label={`Play music: ${name}`} aria-describedby={words} aria-haspopup="dialog" onClick={play} />}
+        {actionable && <button type="button" className="pp-embed-play" aria-label={`Play music: ${name}`} aria-describedby={words} aria-haspopup="dialog" onClick={pressed} />}
         {open}
       </div>
+      {question}
       {loaded && (
         <Sheet
           title={name}

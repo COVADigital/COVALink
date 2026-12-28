@@ -6,20 +6,39 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import type { FooterData } from "@/features/legal/footer";
 import { MAX_REPORT_DETAILS, MAX_REPORT_RIGHTS_FIELD, REPORT_CATEGORIES, reportInputSchema, type ReportCategory } from "@/features/reports/schema";
 import { PageDialog } from "./page-share";
+import { ChoicesDialog } from "./privacy-choices";
+import { useHydrated } from "./sheet-blocks";
 
 /**
- * The row under the page's blocks: Cookies, Report, Privacy and About this account. Cookies and Privacy are links to
- * published site pages; Report and About open pop-ups. In the editor (`inert`) the pop-ups open but nothing is sent.
+ * The row under the page's blocks: Cookies, Report, Privacy and About this account. Privacy is a link to its published
+ * site page; the others open pop-ups. Until the page is interactive (and without JavaScript) Cookies is a link too, when
+ * its page is published. In the editor (`inert`) the pop-ups open but nothing is sent or saved.
  */
 export function FooterLinks({ data, profileId, image, inert }: { data: FooterData; profileId: string; image?: string; inert: boolean }) {
-  const [open, setOpen] = useState<"report" | "about" | null>(null);
+  const [open, setOpen] = useState<"cookies" | "report" | "about" | null>(null);
+  const [saved, setSaved] = useState(false);
+  const hydrated = useHydrated();
   const close = useCallback(() => setOpen(null), []);
   const published = (page: string) => data.pages.some((p) => p.page === page);
   // In the editor preview a link must not navigate the dashboard away.
   const away = inert ? ({ target: "_blank", rel: "noopener noreferrer" } as const) : {};
   return (
     <nav className="pp-footer-links" aria-label="Page information">
-      {published("cookies") && <Link href="/legal/cookies" prefetch={false} {...away}>Cookies</Link>}
+      {published("cookies") && !hydrated ? (
+        <Link href="/legal/cookies" prefetch={false} {...away}>Cookies</Link>
+      ) : (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            // Emptied, so a second save is read out too.
+            setSaved(false);
+            setOpen("cookies");
+          }}
+        >
+          Cookies
+        </button>
+      )}
       <button type="button" aria-haspopup="dialog" onClick={() => setOpen("report")}>
         Report
       </button>
@@ -29,6 +48,10 @@ export function FooterLinks({ data, profileId, image, inert }: { data: FooterDat
           About this account
         </button>
       )}
+      {open === "cookies" && <ChoicesDialog siteName={data.siteName} cookiesPage={published("cookies")} inert={inert} onClose={close} onSaved={() => setSaved(true)} />}
+      <span className="sr-only" role="status">
+        {saved && "Your privacy choice is saved."}
+      </span>
       {open === "report" && <ReportDialog data={data} profileId={profileId} inert={inert} onClose={close} />}
       {open === "about" && data.about && <AboutDialog data={data} about={data.about} image={image} onClose={close} />}
     </nav>

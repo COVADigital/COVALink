@@ -5,8 +5,8 @@ import { assertTestDatabaseMarker, assertTestDatabaseUrl } from "../../scripts/t
 import { expect, test } from "./fixtures";
 
 /**
- * The footer row on a public page: Report and About this account open pop-ups, Cookies and Privacy appear only once
- * their site pages are published, a report is sent, and everything works at phone and desktop sizes and by keyboard.
+ * The footer row on a public page: Cookies, Report and About this account open pop-ups, Privacy appears only once its
+ * site page is published, a report is sent, and everything works at phone and desktop sizes and by keyboard.
  * Serial: steps build on each other.
  */
 test.describe.configure({ mode: "serial" });
@@ -66,6 +66,7 @@ for (const [name, size] of [["phone", { width: 390, height: 844 }], ["desktop", 
   test(`the footer row shows Report and About, not unpublished pages (${name})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto(`/${HANDLE}`);
+    await expect(footer(page).getByRole("button", { name: "Cookies" })).toBeVisible();
     await expect(footer(page).getByRole("button", { name: "Report" })).toBeVisible();
     await expect(footer(page).getByRole("button", { name: "About this account" })).toBeVisible();
     await expect(footer(page).getByRole("link")).toHaveCount(0);
@@ -119,15 +120,15 @@ test("published site pages appear as links, in the report text and on their own 
   await publishPage("terms", "Terms text.");
   await publishPage("contact", "Write to us.");
   await page.goto(`/${HANDLE}`);
-  await expect(footer(page).getByRole("link", { name: "Cookies" })).toHaveAttribute("href", "/legal/cookies");
   await expect(footer(page).getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/legal/privacy");
   await footer(page).getByRole("button", { name: "Report" }).click();
   const dialog = page.getByRole("dialog", { name: "Report this page" });
   await expect(dialog.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/legal/terms");
   await expect(dialog.getByRole("link", { name: "visit our Contact page" })).toHaveAttribute("href", "/legal/contact");
   await page.keyboard.press("Escape");
-  await footer(page).getByRole("link", { name: "Cookies" }).click();
-  await expect(page).toHaveURL(/\/legal\/cookies$/);
+  await footer(page).getByRole("button", { name: "Cookies" }).click();
+  await expect(page.getByRole("dialog", { name: "Your privacy choices" }).getByRole("link", { name: "About cookies" })).toHaveAttribute("href", "/legal/cookies");
+  await page.goto("/legal/cookies");
   await expect(page.getByRole("heading", { level: 1, name: "Cookies" })).toBeVisible();
   await expect(page.getByText("Last updated")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Other site pages" }).getByRole("link", { name: "Privacy" })).toBeVisible();
@@ -143,7 +144,7 @@ test("the editor preview shows the row, and its report form can't be sent", asyn
   const preview = page.getByTestId("profile-preview").filter({ visible: true });
   // The preview row matches the live page: the pages published above are linked.
   await expect(preview.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/legal/privacy");
-  await expect(preview.getByRole("link", { name: "Cookies" })).toHaveAttribute("href", "/legal/cookies");
+  await expect(preview.getByRole("button", { name: "Cookies" })).toBeVisible();
   await preview.getByRole("button", { name: "Report" }).click();
   const dialog = page.getByRole("dialog", { name: "Report this page" });
   // The same form as the live page's; only screen readers are told it sends nothing.

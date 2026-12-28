@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
+import { PrivacyBanner } from "@/components/profile/privacy-choices";
 import { ProfileView } from "@/components/profile/profile-view";
 import { ViewBeacon } from "@/components/profile/view-beacon";
 import { visitorOf } from "@/features/blocks/visitor";
@@ -50,6 +51,7 @@ export default async function PublicShopPage({ params }: PageProps<"/[handle]/sh
   const [{ subscribeLive, messages }, footer] = await Promise.all([loadPageServices(live, published, now), loadFooter(live.handle, now)]);
   return (
     <>
+      {footer.banner && <PrivacyBanner siteName={footer.siteName} cookiesPage={footer.pages.some((p) => p.page === "cookies")} ask={footer.banner.ask} back={`/${live.handle}/shop`} />}
       <ProfileView
         document={published}
         verified={live.verified}

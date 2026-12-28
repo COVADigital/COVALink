@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CardWelcome } from "@/components/profile/card-welcome";
 import { JsonLd } from "@/components/profile/json-ld";
+import { PrivacyBanner } from "@/components/profile/privacy-choices";
 import { ProfileView } from "@/components/profile/profile-view";
 import { UnlockReturn } from "@/components/profile/unlock-return";
 import { ViewBeacon } from "@/components/profile/view-beacon";
@@ -67,6 +68,7 @@ export default async function PublicProfilePage({ params }: PageProps<"/[handle]
   return (
     <>
       {data && <JsonLd data={data} />}
+      {footer.banner && <PrivacyBanner siteName={footer.siteName} cookiesPage={footer.pages.some((p) => p.page === "cookies")} ask={footer.banner.ask} back={`/${live.handle}`} />}
       <ProfileView
         document={published}
         verified={live.verified}

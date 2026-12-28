@@ -157,12 +157,13 @@ describe("system status vocabulary", () => {
 });
 
 describe("settings catalog", () => {
-  it("covers exactly the seventeen installation settings, with security flags on registration and connected apps only", () => {
+  it("covers exactly the eighteen installation settings, with security flags on registration and connected apps only", () => {
     expect(SETTING_SPECS.map((s) => s.key)).toEqual([
       "site.name",
       "site.feedbackUrl",
       "site.contactEmail",
       "site.sitemapEnabled",
+      "site.cookieBanner",
       "registration.enabled",
       "registration.inviteOnly",
       "profiles.maxPerUser",

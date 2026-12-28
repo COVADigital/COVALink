@@ -17,6 +17,8 @@ export default async function globalSetup() {
   try {
     await assertTestDatabaseMarker(testSql(), new URL(url).pathname.slice(1));
     await resetDatabase();
+    // The privacy banner would sit over the public pages other specs press on; its own spec switches it on.
+    await testSql()`insert into system_settings (key, value) values ('site.cookieBanner', 'false'::jsonb)`;
   } finally {
     await closeTestSql();
   }

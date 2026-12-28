@@ -10,4 +10,6 @@ export interface FooterData {
   contactEmail?: string;
   /** The "About this account" pop-up; absent when the page's owner turned it off. */
   about?: { handle: string; joined: string; paragraphs: AboutParagraph[] };
+  /** The privacy banner, only while the administrator has it on. `ask`: this visitor hasn't answered it yet. */
+  banner?: { ask: boolean };
 }

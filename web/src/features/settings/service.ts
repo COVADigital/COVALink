@@ -53,6 +53,8 @@ const SETTINGS = {
   },
   // Off: /sitemap.xml answers 404 and robots.txt doesn't name it.
   "site.sitemapEnabled": { schema: z.boolean(), default: () => false, capability: "settings.manage" },
+  // Off: no banner. The choices stay behind Cookies in the footer, and are still kept to.
+  "site.cookieBanner": { schema: z.boolean(), default: () => true, capability: "settings.manage" },
   // Per-user media limits. The hard upload ceilings (5 MiB, 8192 px,
   // 40 MP and the animation limits) are code constants and can't be raised here.
   "media.quotaMb": {

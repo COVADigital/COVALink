@@ -31,7 +31,7 @@ export function ShopGlossary() {
                 </div>
               ))}
             </dl>
-            <p className="mt-5 text-xs text-cl-ink-2">Nothing is sold on this site: products link to the stores you choose. Bots and link previews aren&apos;t counted. No cookies, IP addresses or browser details are stored.</p>
+            <p className="mt-5 text-xs text-cl-ink-2">Nothing is sold on this site: products link to the stores you choose. Bots and link previews aren&apos;t counted. Visitors who turned off visit statistics aren&apos;t counted. No cookies, IP addresses or browser details are stored.</p>
           </div>
         </EditorDialog>
       )}

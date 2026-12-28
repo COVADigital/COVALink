@@ -28,11 +28,12 @@ This page explains what ${c.siteName} (${c.host}) keeps about the people who use
 
 ## Visitors to a page
 
-- Viewing a page sets no cookies and stores nothing in your browser.
-- The site counts views and presses of buttons and links for the page's owner. A count records the kind of device (phone, tablet or computer), the website you came from when your browser says so, and the time. It doesn't record your IP address or your browser's full identity.
+- Viewing a page sets no cookies. If you answer or close "Your privacy", your browser remembers that in one cookie.
+- Unless you turn off visit statistics, the site counts views and presses of buttons and links for the page's owner. A count records the kind of device (phone, tablet or computer), the website you came from when your browser says so, and the time. It doesn't record your IP address or your browser's full identity.
 - Where the site can tell visitors apart, it counts repeat views with a scrambled daily identifier that can't be turned back into an address and changes every day.
-- Counts are kept for ${c.retentionDays} days.
-- Videos and music players on a page load from their own provider only after you press play. That provider may then set its own cookies and sees your address, under its own privacy policy.
+- Counts are kept for ${c.retentionDays} days. You can stop being counted at any time: open Cookies at the foot of a profile or shop page and turn off Visit statistics. A browser that sends Global Privacy Control isn't counted, unless you allow it here.${c.shortLinks ? "\n- Short links keep only a number of clicks per day, until the link is deleted. If this site's short links use a separate address, your choice isn't sent there; only Global Privacy Control stops that count." : ""}
+- Videos and music players on a page load from their own provider only after you press play. That provider may then set its own cookies and sees your address, under its own privacy policy. If you turn off Videos and music, the site asks you first.
+- A page's profile picture can come from another website. Your browser then contacts that website when the page opens, whatever you chose, and it sees your address.
 - The site also keeps scrambled forms of addresses for a short time to stop abuse. They are not the address itself.
 ${
   c.subscribe
@@ -82,13 +83,20 @@ function cookies(c: TemplateContext): string {
 
 # Cookies
 
-${c.siteName} doesn't set cookies when you view a page, so there is nothing to accept or decline.
+${c.siteName} sets no cookies when you view a page. You can choose whether videos and music from other sites play when you press them, and whether your visits are counted.
+
+## Your choices
+
+- Open Cookies at the foot of any profile or shop page to see or change your choices. They cover every page on this site, in this browser.
+- Visit statistics are counted without cookies. Until you choose, your visits are counted.
+- If your browser sends Global Privacy Control, both are off until you allow them here.
 
 ## What is set
 
+- When you choose, your browser gets one cookie that remembers it for 6 months. It holds a version number and one letter for each choice, and nothing that identifies you. If you close the question without choosing, the cookie goes when you close your browser.
 - Page owners who sign in get a cookie that keeps them signed in. It is needed for the site to work.
 - The dashboard remembers an owner's chosen colour mode and which of their pages they were editing, in cookies that are set only for signed-in owners.
-${c.messaging ? "- If you confirm a message to a page's owner, or ask for an emailed sign-in code to reopen a conversation, your browser gets one cookie that lets you reopen your conversations for 30 days. It is renewed when you use a conversation. It is set for no other reason.\n" : ""}- A video or music player on a page loads only after you press play. Its provider may then set its own cookies, which this site doesn't control.
+${c.messaging ? "- If you confirm a message to a page's owner, or ask for an emailed sign-in code to reopen a conversation, your browser gets one cookie that lets you reopen your conversations for 30 days. It is renewed when you use a conversation. It is set for no other reason.\n" : ""}- A video or music player on a page loads only after you press play. Its provider may then set its own cookies, which this site doesn't control. If you turned off Videos and music, the site asks you first.
 
 Nothing on this site uses advertising or tracking cookies.
 

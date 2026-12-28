@@ -104,6 +104,19 @@ describe("site page templates", () => {
     for (const page of ["privacy", "cookies"] as const) expect(legalTemplate(page, CONTEXT), page).toMatch(/provider may then set its own cookies/);
   });
 
+  it("explains the privacy choices on both pages, and outside profile pictures on Privacy", () => {
+    const cookies = legalTemplate("cookies", CONTEXT);
+    expect(cookies).not.toContain("nothing to accept or decline");
+    expect(cookies).toContain("remembers it for 6 months");
+    for (const text of [cookies, legalTemplate("privacy", CONTEXT)]) {
+      expect(text).toMatch(/[Oo]pen Cookies at the foot of (a|any) profile or shop page/);
+      expect(text).toContain("Global Privacy Control");
+    }
+    expect(legalTemplate("privacy", CONTEXT)).toContain("profile picture can come from another website");
+    expect(legalTemplate("privacy", CONTEXT)).toContain("If this site's short links use a separate address, your choice isn't sent there");
+    expect(legalTemplate("privacy", { ...CONTEXT, shortLinks: false })).not.toContain("Short links");
+  });
+
   it("leaves instructions for the administrator out of the Contact page when no email is set", () => {
     const text = legalTemplate("contact", { ...CONTEXT, contactEmail: "" });
     expect(text).not.toMatch(/Add a contact email|site settings/);

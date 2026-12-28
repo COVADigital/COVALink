@@ -478,17 +478,19 @@ curl -s https://<domain>/<handle> | grep -c '<iframe'
 
 - [ ] The profile has **one** Content-Security-Policy, and its `frame-src` is exactly the list in `EMBED_FRAME_SOURCES` (`src/features/blocks/embeds.ts`): the YouTube, Vimeo, Spotify, SoundCloud, Streamable, Loom, Twitch, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp, TIDAL, Kick and Rumble player addresses, and nothing else.
 - [ ] `/login` has `frame-src 'none'`.
-- [ ] The profile sets no cookie, and its HTML has 0 iframes.
+- [ ] The profile sets no cookie (a visitor gets one only by answering the privacy banner), and its HTML has 0 iframes.
 
 **2. In a signed-out private window, with the browser's developer tools open on Network and Console:**
 
-- [ ] **Before Load:** no request to any provider host, and no provider cookies.
-- [ ] **Load, by mouse and by keyboard (Enter and Space):** only that block's player appears, and focus moves into it.
+- [ ] **The privacy banner** shows, unless it is switched off or the browser sends Global Privacy Control. Close it with X for the checks below.
+- [ ] **Before pressing play:** no request to any provider host, and no provider cookies.
+- [ ] **Pressing play, by mouse and by keyboard (Enter and Space):** only that block's player appears, and focus moves into it.
 - [ ] **The iframe's attributes:** `sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"`, `referrerpolicy="strict-origin-when-cross-origin"`, and `allow` is `encrypted-media; fullscreen` for video, `encrypted-media` for Spotify, and absent for SoundCloud.
 - [ ] **No autoplay** before you press play.
 - [ ] **Console:** no Content-Security-Policy violation from the COVALink page itself. Players may log their own messages.
 - [ ] **The "Open on" link** opens the provider's page, including with JavaScript disabled.
 - [ ] **At 320 and 390 px wide:** no horizontal overflow, and no layout shift when a player loads.
+- [ ] **After Reject all** (**Cookies** at the foot of the page): pressing play asks first, and nothing contacts the provider until you answer.
 
 Any failure in part 1, or of a part 2 item other than playback, is a COVALink defect. A sample that won't play while everything else passes is usually a provider issue: open the same link directly on the provider's site to compare.
 

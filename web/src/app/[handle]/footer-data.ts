@@ -1,12 +1,16 @@
 import "server-only";
+import { headers } from "next/headers";
 import { getPublishedLegalPages } from "@/features/legal/service";
 import type { FooterData } from "@/features/legal/footer";
+import { asksPrivacy, choicesOf } from "@/features/privacy/server";
 import { aboutParagraphs, getAboutAccount } from "@/features/profiles/about";
 import { getSetting } from "@/features/settings/service";
 
-/** The footer's data for a public page: the published site pages and the About pop-up, loaded together. */
+/** The footer's data for a public page: the published site pages, the About pop-up and whether the privacy banner asks, loaded together. */
 export async function loadFooter(handle: string, now: number): Promise<FooterData> {
-  const [siteName, contactEmail, pages, about] = await Promise.all([
+  const [visitor, bannerOn, siteName, contactEmail, pages, about] = await Promise.all([
+    headers(),
+    getSetting("site.cookieBanner"),
     getSetting("site.name"),
     getSetting("site.contactEmail"),
     getPublishedLegalPages(),
@@ -21,5 +25,6 @@ export async function loadFooter(handle: string, now: number): Promise<FooterDat
       joined: about.joined.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }),
       paragraphs: aboutParagraphs(about, siteName, new Date(now)),
     } : undefined,
+    banner: bannerOn ? { ask: !choicesOf(visitor).asked && !asksPrivacy(visitor) } : undefined,
   };
 }
