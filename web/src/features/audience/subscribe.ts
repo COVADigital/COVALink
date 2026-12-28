@@ -10,11 +10,13 @@ import { isBot } from "@/features/analytics/classify";
 import type { NameAsk } from "@/features/blocks/link-options";
 import { LOCKED_NOUNS } from "@/features/blocks/title";
 import { isPublicNow, lockOf } from "@/features/blocks/visibility";
-import { issueReturnPass, issueTicket, TICKET_PATTERN, ticketBlock } from "@/features/links/pass";
+import { issueReturnPass, issueTicket, NOTICE_CANCEL_PATTERN, NOTICE_CONFIRM_PATTERN, readNoticeCancel, readNoticeConfirm, TICKET_PATTERN, ticketBlock } from "@/features/links/pass";
+import { cancelNotice, confirmNotice, findNotice, type NoticeProgress } from "@/features/presave-notify/service";
+import { releaseDay } from "@/features/blocks/presave";
 import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { actionEmail, afterResponse, mailRefused, scrubMailError, sendMail, tokenLink, type MailMessage } from "@/lib/mail";
+import { actionEmail, afterResponse, mailRefused, scrubMailError, sendMail, tokenLink, type MailKind, type MailMessage } from "@/lib/mail";
 import { ipv6Site, trustedClientAddress } from "@/lib/security/client-address";
 import { isSameOrigin } from "@/lib/security/origin";
 import { canonicalPhone, hasControlChars, hasControlCharsExceptLf } from "@/features/blocks/contact-points";
@@ -126,8 +128,11 @@ const subscribeSchema = z.union([
 
 export const tokenSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), preview: z.literal(true).optional() }).strict();
 
-/** `/confirm` also takes the ticket emailed to someone already on the list. */
-const confirmSchema = tokenSchema.extend({ token: z.string().max(200).refine((t) => /^[A-Za-z0-9_-]{43}$/.test(t) || TICKET_PATTERN.test(t)) });
+const PLAIN_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/** `/confirm` also takes the ticket emailed to someone already on the list, and a Get Notified token, which carries the news wording. */
+const confirmSchema = tokenSchema.extend({ token: z.string().max(1500).refine((t) => PLAIN_TOKEN.test(t) || TICKET_PATTERN.test(t) || NOTICE_CONFIRM_PATTERN.test(t)) });
+/** `/remove` also takes a Get Notified cancel token. */
+const removeSchema = tokenSchema.extend({ token: z.string().max(200).refine((t) => PLAIN_TOKEN.test(t) || NOTICE_CANCEL_PATTERN.test(t)) });
 
 /** How emails and the confirm page name a profile: `host/handle`, never owner-typed text. (An email lock's consent line, on the confirm page only, has the display name.) */
 export const pageName = (handle: string) => `${new URL(env().APP_URL).host}/${handle}`;
@@ -238,6 +243,22 @@ export async function admitSender(
   return { send, refund: refundAll };
 }
 
+/**
+ * Delivers a confirmation. True once the mail server took it. One it certainly refused also gives the recipient's quota
+ * back; a timeout or dropped connection may come after the server took the email, so that keeps the quota (the email
+ * may have arrived).
+ */
+export async function deliverOrRefund(msg: MailMessage, kind: MailKind, send: SubscribeDeps["send"], refund: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await send(msg);
+    return true;
+  } catch (err) {
+    logger.error({ kind, error: scrubMailError(err) }, "Email delivery failed");
+    if (mailRefused(err)) await refund();
+    return false;
+  }
+}
+
 export async function handleSubscribe(request: Request, deps: Partial<SubscribeDeps> = {}): Promise<Response> {
   const read = await readJson(request);
   if ("refusal" in read) return read.refusal;
@@ -291,18 +312,7 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
     const consent = locked ? unlockConsentText(name, locked.ask) : card ? cardConsentText(name) : consentText(name);
     const tokens = await recordSignup({ profileId: live.id, source, blockId, name: visitorName, ...details, email, consentText: consent, rotate: send });
     const defer = deps.defer ?? afterResponse;
-    // True once the mail server took it. One it certainly refused also gives the recipient's quota back; a timeout or
-    // dropped connection may come after the server took the email, so that keeps the quota (the email may have arrived).
-    const deliver = async (msg: MailMessage) => {
-      try {
-        await (deps.send ?? sendMail)(msg);
-        return true;
-      } catch (err) {
-        logger.error({ kind: "subscribe-confirm", error: scrubMailError(err) }, "Email delivery failed");
-        if (mailRefused(err)) await refundAll();
-        return false;
-      }
-    };
+    const deliver = (msg: MailMessage) => deliverOrRefund(msg, "subscribe-confirm", deps.send ?? sendMail, refundAll);
     if (tokens && send) {
       const confirmUrl = tokenLink("/auth/subscribe/confirm", tokens.confirmToken);
       const removeUrl = tokenLink("/auth/subscribe/remove", tokens.removeToken);
@@ -389,8 +399,34 @@ async function ticketHolder(ticket: string) {
   return blockId ? { ...contact, blockId } : null;
 }
 
+/** What a Get Notified token would confirm: the release as the page has it now, and the news wording if that was ticked. */
+async function previewNotice(token: string) {
+  const claim = readNoticeConfirm(token);
+  const found = claim && (await findNotice(claim.id));
+  if (!found) return null;
+  const block = (await publishedBlock(found.profileId, found.blockId))?.block;
+  const release = block?.type === "presave" ? { title: block.config.title, date: releaseDay(block.config.releaseAt, block.config.releaseZone) } : {};
+  const news = found.progress === "pending" && claim.news && (await subscribeStatus()).live ? claim.news : undefined;
+  return { page: pageName(found.handle), name: null, phone: null, note: null, notice: { ...release, news, progress: found.progress } };
+}
+
+/** Confirms a Get Notified sign-up. News counts only while the page can have an email list. */
+async function confirmNoticeToken(token: string) {
+  const claim = readNoticeConfirm(token);
+  if (!claim) return null;
+  const progress = await confirmNotice(claim.id, claim.news && (await subscribeStatus()).live ? claim.news : undefined);
+  return progress && { notice: { progress } };
+}
+
+/** Removing works any number of times; `progress` is null when the address was already gone. Null: the token is forged. */
+async function cancelNoticeToken(token: string) {
+  const id = readNoticeCancel(token);
+  return id && { notice: { progress: await cancelNotice(id) } };
+}
+
 /** What confirming the token would do, without doing it. Null when it's unknown, used or expired. */
 async function previewToken(token: string) {
+  if (NOTICE_CONFIRM_PATTERN.test(token)) return previewNotice(token);
   if (TICKET_PATTERN.test(token)) {
     const holder = await ticketHolder(token);
     if (!holder) return null;
@@ -405,8 +441,9 @@ async function previewToken(token: string) {
   return { ...shown, unlock: { noun, available, member: false, consent: found.consentText } };
 }
 
-/** Confirms. Null when the token is unknown, used or expired; `returnTo` only for an email lock. */
-async function confirmToken(token: string): Promise<{ returnTo?: string } | null> {
+/** Confirms. Null when the token is unknown, used or expired; `returnTo` only for an email lock, `unopened` when finding it failed. */
+async function confirmToken(token: string): Promise<{ returnTo?: string; unopened?: boolean; notice?: { progress: NoticeProgress } } | null> {
+  if (NOTICE_CONFIRM_PATTERN.test(token)) return confirmNoticeToken(token);
   if (TICKET_PATTERN.test(token)) {
     const holder = await ticketHolder(token);
     return holder && { returnTo: (await unlockTarget(holder.profileId, holder.blockId)).returnTo() };
@@ -415,10 +452,12 @@ async function confirmToken(token: string): Promise<{ returnTo?: string } | null
   if (!row) return null;
   if (row.source !== "unlock") return {};
   // The sign-up counts whatever happens next: the token is used.
-  const returnTo = await unlockTarget(row.profileId, row.blockId!)
-    .then((t) => t.returnTo())
-    .catch((e: unknown) => void logger.error({ err: e instanceof Error ? e.name : "unknown" }, "Finding a confirmed visitor's block failed"));
-  return { returnTo: returnTo || undefined };
+  return unlockTarget(row.profileId, row.blockId!)
+    .then((t) => ({ returnTo: t.returnTo() }))
+    .catch((e: unknown) => {
+      logger.error({ err: e instanceof Error ? e.name : "unknown" }, "Finding a confirmed visitor's block failed");
+      return { unopened: true };
+    });
 }
 
 /**
@@ -428,7 +467,7 @@ async function confirmToken(token: string): Promise<{ returnTo?: string } | null
 export async function handleSubscribeToken(request: Request, action: "confirm" | "remove"): Promise<Response> {
   const read = await readJson(request);
   if ("refusal" in read) return read.refusal;
-  const parsed = (action === "confirm" ? confirmSchema : tokenSchema).safeParse(read.body);
+  const parsed = (action === "confirm" ? confirmSchema : removeSchema).safeParse(read.body);
   if (!parsed.success || (parsed.data.preview && action !== "confirm")) return json(400, { ok: false });
   const { token, preview } = parsed.data;
   // A database error answers 503, which the page offers to retry; 410 means the lookup ran and found no usable token.
@@ -436,7 +475,7 @@ export async function handleSubscribeToken(request: Request, action: "confirm" |
     logger.error({ err: err instanceof Error ? err.name : "unknown", action }, "Subscribe link lookup failed");
     return "failed" as const;
   };
-  const found = await (preview ? previewToken(token) : action === "confirm" ? confirmToken(token) : removeSignup(token).then((ok) => (ok ? {} : null))).catch(failed);
+  const found = await (preview ? previewToken(token) : action === "confirm" ? confirmToken(token) : NOTICE_CANCEL_PATTERN.test(token) ? cancelNoticeToken(token) : removeSignup(token).then((ok) => (ok ? {} : null))).catch(failed);
   if (found === "failed") return json(503, { ok: false });
   if (!found) return json(410, { ok: false });
   return json(200, { ok: true, ...found });

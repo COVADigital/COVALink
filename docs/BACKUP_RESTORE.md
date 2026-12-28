@@ -47,7 +47,7 @@ The app is down between steps 2 and 7: seconds to minutes, depending on the data
 
 ### Handling backups
 
-Backups are **security-sensitive**. The database contains password hashes, active session tokens, the connections of AI apps (tokens as hashes; the signing key and the last answer to a refresh encrypted with the server secret), email addresses and every profile, including the readable codes and passwords of locked blocks and everything behind them, and the media archive contains people's images.
+Backups are **security-sensitive**. The database contains password hashes, active session tokens, the connections of AI apps (tokens as hashes; the signing key and the last answer to a refresh encrypted with the server secret), email addresses (also of visitors who asked for a release email, for as long as you keep the backup) and every profile, including the readable codes and passwords of locked blocks and everything behind them, and the media archive contains people's images.
 
 - **Location:** store backups outside the `pgdata` and `media` volumes, and outside anything a web server serves.
 - **Permissions:** keep the 0700 directories and 0600 files the script creates.
@@ -106,12 +106,13 @@ ops/restore.sh --project <target> --from <backup directory> --apply --confirm <t
 2. Restores the dump in a single transaction, stopping at the first error.
 3. Replaces the media volume's contents with `media.tar`, and sets ownership to 1000:1000 (directories 0700, files 0600).
 4. **Runs the migrator.** An older backup is brought forward to the image's schema. If the migrator fails, the script stops here with exit code 1 and doesn't start the app.
-5. **Reconciles while the app is still stopped,** so no proxy can route to an inconsistent restore:
+5. **Clears the people waiting for a [release email](EMAIL_DELIVERY.md#release-emails)** and turns those emails off. Since the backup they may have had the email, or cancelled, and the app would write to them again. People still waiting won't be told; turn the setting on again under **Admin → Settings** for new sign-ups.
+6. **Reconciles while the app is still stopped,** so no proxy can route to an inconsistent restore:
    - runs `media:gc` as a dry run in an isolated one-off container, and prints its report;
    - compares the media records with the stored files, key by key;
    - compares the migration level and the media counts with the manifest. More migrations than the backup is accepted; fewer is a discrepancy.
    - **Exit code 4:** any discrepancy. The app isn't started; investigate, then restore again.
-6. **Only then starts `app`** and waits up to 180 seconds for readiness. **Exit code 0** means it's ready. **Exit code 1** means it isn't ready, or it exited; the script stops the app again, so a failed restore never stays up. It does the same if it's interrupted after starting the app.
+7. **Only then starts `app`** and waits up to 180 seconds for readiness. **Exit code 0** means it's ready. **Exit code 1** means it isn't ready, or it exited; the script stops the app again, so a failed restore never stays up. It does the same if it's interrupted after starting the app.
 
 ### Restoring into a fresh stack (disaster recovery or a drill)
 
@@ -177,6 +178,15 @@ Each later migration is added to this table with its release, and whether the pr
 `0020_unlock_source` widens two checks on the contacts table to allow sign-ups from a block locked by email. No data changes, and an image built before it still runs after it. That older image leaves blocks locked by email off public pages, shows an empty **From** for these contacts, and refuses to save a profile whose saved draft holds such a lock (an unfinished draft isn't protected, as below). Don't reverse the migration by hand.
 
 `0021_connected_apps` only adds tables, so an image built before it still runs after it. The older image doesn't know connected apps and answers 404 to them.
+
+`0022_presave_notices` adds a table for the people waiting for a release email and widens two checks on the contacts table to allow sign-ups from a pre-save. No data changes, and an image built before it still runs after it. The older image sends no release emails, shows an empty **From** for these contacts, doesn't show pre-saves that have **Get Notified** on or a postal address saved, and refuses to save a profile whose saved draft holds one. **It also deletes none of the waiting addresses.** If you stay on the older image, delete them yourself:
+
+```sh
+# -U / -d: your POSTGRES_USER / POSTGRES_DB
+docker exec <db container> psql -U covalink -d covalink -c "delete from presave_notices where email is not null"
+```
+
+Don't reverse the migration by hand.
 
 ### Profile content written by a newer release
 

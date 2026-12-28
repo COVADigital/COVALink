@@ -10,6 +10,7 @@ import { LINK_ICON_COMPONENTS } from "./link-icons";
 import type { EmailAsk } from "./email-unlock";
 import { LockedLink, PASS_MARGIN } from "./locked-link";
 import type { Shared } from "./page-share";
+import { NotifyForm } from "./notify-form";
 import { Picture } from "./picture";
 import { ServiceLogo } from "./service-logo";
 import { Sheet } from "./sheet";
@@ -52,6 +53,8 @@ export interface PreSaveProps {
   autoOpen: boolean;
   newTab: boolean;
   share?: Shared;
+  /** Offers one email at release. `news`: the email list's consent wording, while the page can have one. */
+  notify?: { news?: string };
 }
 
 /** A device that slept or changed its clock is caught up with at least this often. */
@@ -110,7 +113,7 @@ export function PreSave(props: PreSaveProps) {
   const { blockId, artist, thumbnail, icon, layout, inCards, services, lock, mode, autoOpen } = props;
   const { released, offset } = useRelease(props.releaseAt, props.now, mode);
   const hydrated = useHydrated();
-  const [unlocked, setUnlocked] = useState<{ hrefs: Map<string, string>; until: number; thankYou?: string } | null>(null);
+  const [unlocked, setUnlocked] = useState<{ hrefs: Map<string, string>; until: number; pass: string; thankYou?: string } | null>(null);
   const { open, show, close, trigger } = usePopup(autoOpen && hydrated);
   const title = released ? props.releasedTitle : props.title;
 
@@ -159,8 +162,8 @@ export function PreSave(props: PreSaveProps) {
             return true;
           }}
           onUnlock={(body) => {
-            const answer = body as { services: { key: string; href: string }[]; expiresIn: number; thankYou?: string };
-            setUnlocked({ hrefs: new Map(answer.services.map((s) => [s.key, s.href])), until: Date.now() + answer.expiresIn * 1000 - PASS_MARGIN, thankYou: answer.thankYou });
+            const answer = body as { services: { key: string; href: string }[]; expiresIn: number; pass: string; thankYou?: string };
+            setUnlocked({ hrefs: new Map(answer.services.map((s) => [s.key, s.href])), until: Date.now() + answer.expiresIn * 1000 - PASS_MARGIN, pass: answer.pass, thankYou: answer.thankYou });
             show();
           }}
         >
@@ -176,6 +179,7 @@ export function PreSave(props: PreSaveProps) {
           {...props}
           thankYou={lock && mode === "public" ? unlocked?.thankYou : props.thankYou}
           services={shown}
+          pass={unlocked?.pass}
           title={title}
           released={released}
           offset={offset}
@@ -196,7 +200,7 @@ export function PreSave(props: PreSaveProps) {
 }
 
 /** `onPress` is asked before a service button is followed. */
-function Panel(props: PreSaveProps & { released: boolean; offset: number; onClose: () => void; onPress: (e: MouseEvent<HTMLAnchorElement>) => boolean }) {
+function Panel(props: PreSaveProps & { pass?: string; released: boolean; offset: number; onClose: () => void; onPress: (e: MouseEvent<HTMLAnchorElement>) => boolean }) {
   const { title, artist, releaseDay, released, services, thankYou, thumbnail, mode } = props;
   const [pressed, setPressed] = useState(false);
   // The thank-you message can only be read if this page stays.
@@ -240,6 +244,7 @@ function Panel(props: PreSaveProps & { released: boolean; offset: number; onClos
           })}
         </ul>
       )}
+      {!released && props.notify && <NotifyForm profileId={props.profileId} blockId={props.blockId} news={props.notify.news} pass={props.pass} />}
     </Sheet>
   );
 }

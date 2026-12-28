@@ -11,7 +11,7 @@ export const hashToken = (token: string) => createHash("sha256").update(token, "
 const newToken = () => randomBytes(32).toString("base64url");
 const pendingCutoff = () => new Date(Date.now() - PENDING_TTL_HOURS * 3600_000);
 
-export type ContactSource = "block" | "card" | "button" | "unlock";
+export type ContactSource = "block" | "card" | "button" | "unlock" | "presave";
 
 /**
  * Records a sign-up as pending with fresh confirm and remove tokens, and

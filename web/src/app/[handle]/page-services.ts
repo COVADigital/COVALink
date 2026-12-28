@@ -7,6 +7,8 @@ import { getMessaging, openConversation } from "@/features/messaging/service";
 import { introOf } from "@/features/messaging/settings";
 import { messagingStatus } from "@/features/messaging/status";
 import { visitorCookieName, visitorToken } from "@/features/messaging/visitor";
+import { siteGap, takesSignups } from "@/features/presave-notify/rules";
+import { notifySite } from "@/features/presave-notify/status";
 import type { LiveProfile } from "@/features/profiles/public";
 import type { ProfileDocument } from "@/features/profiles/document";
 
@@ -25,10 +27,14 @@ export async function loadPageServices(live: Pick<LiveProfile, "id" | "ownerId">
   const conversation = browser ? await openConversation(live.id, browser) : undefined;
   // Sign-ups (Subscribe blocks, the Subscribe button and the card's share-back form) need email, a trusted client address, the admin setting and a verified owner.
   const signupsLive = (collects || card.shareBack) && verified && (await subscribeStatus()).live;
+  const notifies = published.blocks.some((b) => b.type === "presave" && isPublicNow(b, published.blocks, now) && takesSignups(b, published.blocks, now));
+  const notify = notifies && !siteGap(await notifySite(live.ownerId)) ? { news: (await subscribeStatus()).live } : undefined;
   return {
     card,
     signupsLive,
     subscribeLive: collects && signupsLive,
+    /** Pre-saves offer Get Notified; `news`: with the box to join the email list too. */
+    notify,
     messages: messagesLive ? { ...introOf(messaging), conversation } : undefined,
   };
 }

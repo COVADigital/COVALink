@@ -17,6 +17,7 @@ import { IMAGE_ALT_MAX, MAX_PRODUCT_PHOTOS, MAX_SOCIAL_ITEMS, type EditableBlock
 import { stillUrl } from "@/features/media/layout.mjs";
 import { getSocialPlatform, SOCIAL_PLATFORMS } from "@/features/blocks/social-platforms";
 import type { MessageIntro } from "@/features/messaging/settings";
+import { siteGap, type NoticeCounts, type NotifySite } from "@/features/presave-notify/rules";
 import { coverCopyBarred } from "@/features/media/cover-fields";
 import { isMediaUrl } from "@/lib/validation/media";
 import { rowLabel, SPACER_SIZES, type EditableItem } from "./block-items";
@@ -92,12 +93,14 @@ export const AudienceContext = createContext<{
   messages: MessageIntro | null;
   /** Where messages are configured. */
   messagesHref: string;
-}>({ emailReady: true, visitorsKnown: true, subscribeEnabled: true, admin: false, ownerVerified: true, messagesAllowed: true, messages: null, messagesHref: "/dashboard/messages" });
+  /** Get Notified on pre-saves: what the site and the account provide, its daily limit, and each block's counts. */
+  notify: { site: NotifySite; dailyLimit: number; counts: Record<string, NoticeCounts> };
+}>({ emailReady: true, visitorsKnown: true, subscribeEnabled: true, admin: false, ownerVerified: true, messagesAllowed: true, messages: null, messagesHref: "/dashboard/messages", notify: { site: { enabled: false, emailReady: true, visitorsKnown: true, ownerVerified: true, terms: true, privacy: true }, dailyLimit: 500, counts: {} } });
 
 /** The Subscribe and Message parts visitors get, decided as the public page does, so the preview shows no more. */
 export function audienceLive(a: ContextType<typeof AudienceContext>) {
   const ready = a.emailReady && a.visitorsKnown && a.ownerVerified;
-  return { subscribeLive: ready && a.subscribeEnabled, messages: (ready && a.messagesAllowed && a.messages) || undefined };
+  return { subscribeLive: ready && a.subscribeEnabled, notify: siteGap(a.notify.site) ? undefined : { news: a.subscribeEnabled }, messages: (ready && a.messagesAllowed && a.messages) || undefined };
 }
 
 /** The field focused when a block is added. */

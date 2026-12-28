@@ -201,7 +201,11 @@ function formConfig(item: EditableItem): Record<string, unknown> {
     return { src, alt, decorative: decorative === "true", caption, href, aspect, ...options, ...rules };
   }
   if (item.type === "link") return { ...item.values, rules: item.rules ?? [] };
-  if (item.type === "presave") return { ...item.values, rules: item.rules ?? [], services: item.services ?? [] };
+  if (item.type === "presave") {
+    // Get Notified's fields are sent only when set, so a block without them is stored as before.
+    const { notify, notifyAddress = "", ...values } = item.values;
+    return { ...values, ...(notify === "true" ? { notify: true } : {}), ...(notifyAddress.trim() ? { notifyAddress } : {}), rules: item.rules ?? [], services: item.services ?? [] };
+  }
   if (item.type === "video" || item.type === "music") {
     const { showTitle, ...values } = item.values;
     // On unless switched off, and only "off" is sent.

@@ -21,7 +21,7 @@ import { env } from "@/lib/env";
  *    indexed existence lookup, as Next.js recommends for request-time 404s.
  *    A prioritized link answers with a redirect to it (307), which depends on
  *    the visitor and the time, so it must not be cached.
- *    `?unlock=1` (a visitor back from confirming their email) is never redirected.
+ *    `?unlock=1` (a visitor back from confirming their email) isn't redirected from a page with a block locked by email.
  *    The page repeats the live check and renders only published content.
  */
 export async function proxy(request: NextRequest) {

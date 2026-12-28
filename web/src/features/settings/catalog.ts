@@ -120,6 +120,26 @@ export const SETTING_SPECS = [
     security: false,
   },
   {
+    key: "audience.presaveNotifyEnabled",
+    group: "audience",
+    label: "Pre-save release emails",
+    description:
+      "Let visitors ask for one email when a pre-saved release is out. Needs email delivery and published Terms and Privacy pages; add a part about release emails to a Privacy page you published earlier. Before turning it on, check that your mail server's DKIM signature covers the unsubscribe headers. Turning it off holds the emails; addresses are still deleted on time.",
+    kind: "boolean",
+    security: false,
+  },
+  {
+    key: "audience.presaveDailyLimit",
+    group: "audience",
+    label: "Release emails per day",
+    description: "The most release emails sent in 24 hours, for the whole site. The rest wait for the next day, up to 7 days after a release.",
+    kind: "integer",
+    min: 1,
+    max: 100000,
+    unit: "emails",
+    security: false,
+  },
+  {
     key: "messaging.enabled",
     group: "audience",
     label: "Messages",

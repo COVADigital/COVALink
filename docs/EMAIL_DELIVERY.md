@@ -22,6 +22,7 @@ It doesn't add useSend, Amazon SES, Redis or another database to the COVALink st
 | Sending through useSend's REST API directly | Not implemented |
 | Subscriber confirmation for the Subscribe block, the Subscribe button, the business card's share-back form and blocks locked by email (double opt-in), and the unlock link for someone already on a list | Supported through SMTP; all are hidden from visitors while email isn't configured, `TRUST_PROXY` is off, or the profile owner's email isn't verified |
 | Messages from visitors: confirming a message, telling each side about new ones, and the code that opens a conversation in another browser | Supported through SMTP; hidden from visitors under the same conditions as sign-ups. Emails to visitors use the page's name as the sender's name, as in "Mona via COVALink", and always the `SMTP_FROM` address |
+| One email to people who asked for it when a pre-save's release is out | Supported through SMTP; off until an administrator turns it on. See [Release emails](#release-emails) |
 | Answering a message by replying to its email | Not implemented: both sides answer through the link in it |
 | Sending newsletters or campaigns to subscribers | Not implemented: owners export confirmed contacts as CSV for their own email tool |
 
@@ -52,6 +53,22 @@ REQUIRE_EMAIL_VERIFICATION=true
 ```
 
 COVALink refuses to start in production with verification required unless `SMTP_HOST` and `SMTP_FROM` are set. Whether people can register at all is a separate choice, controlled by `REGISTRATION_ENABLED` and the administrator settings.
+
+## Release emails
+
+A pre-save can offer **Get Notified**: visitors confirm their address and get one email when the release is out. The app sends these itself, on a timer that looks every minute. Set it up in this order:
+
+1. Configure SMTP as above, set `TRUST_PROXY` ([DEPLOYMENT.md](DEPLOYMENT.md#trust_proxy)), and serve the site over https, so mail programs accept the unsubscribe address.
+2. Publish the **Terms** and **Privacy** pages under **Admin → Site pages**. A Privacy page you published earlier doesn't change by itself: add what happens to these addresses. **Reset to template** includes that part once the setting is on, but it replaces your text and unpublishes the page.
+3. Make sure your provider signs the `List-Unsubscribe` and `List-Unsubscribe-Post` headers with DKIM. Mail programs show their own unsubscribe button only then.
+4. Turn on **Pre-save release emails** under **Admin → Settings**, and set **Release emails per day** within your provider's limit.
+5. Send yourself one: publish a pre-save on a test page that is out in a few minutes, sign up, confirm, and wait. In the received message's source, check that both headers are there, and that the `h=` list of the `DKIM-Signature` header names both.
+
+**A proxy that turns SMTP into API calls, such as useSend's, may drop those headers.** That hasn't been tested. If step 5 shows a header missing, turn the setting off again.
+
+**If the mail server fails,** nobody is lost: when it can't be reached, refuses the sign-in or refuses the sender, everyone keeps waiting and the app tries again every 15 minutes, up to 7 days after the release. A refusal that isn't clearly about the address is retried later. If the connection breaks after a message was handed over, that email may have arrived, so it isn't sent again. The log has `Email delivery failed` or `The mail server can't be used` with an error code and never an address.
+
+A postal address and an unsubscribe link don't by themselves make an email comply with the law. Check what applies to you.
 
 ## Optional: useSend with Amazon SES
 

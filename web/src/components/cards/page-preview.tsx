@@ -14,7 +14,7 @@ async function load(profile: OwnedProfile, ownerId: string) {
   const live = await getLiveProfileById(profile.id);
   const published = live && (await getPublishedDocument(live));
   const page = published ?? profile.draft;
-  const [{ subscribeLive, messages }, siteName, contactEmail, pages] = await Promise.all([
+  const [{ subscribeLive, notify, messages }, siteName, contactEmail, pages] = await Promise.all([
     loadPageServices({ id: profile.id, ownerId }, page, now),
     getSetting("site.name"),
     getSetting("site.contactEmail"),
@@ -25,6 +25,7 @@ async function load(profile: OwnedProfile, ownerId: string) {
     published: Boolean(published),
     document: page,
     subscribeLive,
+    notify,
     messages: messages && { ...messages, conversation: undefined },
     site: { siteName, contactEmail: contactEmail || undefined, pages, handle: profile.handle, createdAt: profile.createdAt.getTime() },
   };
@@ -61,6 +62,7 @@ export async function PagePreview({ profile, ownerId }: { profile: OwnedProfile;
               mode="preview"
               now={data.now}
               subscribeLive={data.subscribeLive}
+              notify={data.notify}
               share={{ pageUrl: new URL(`/${profile.handle}`, env().APP_URL).toString(), profileId: profile.id }}
               messages={data.messages}
               site={data.site}

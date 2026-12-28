@@ -55,7 +55,7 @@ async function visit() {
 export default async function PublicProfilePage({ params }: PageProps<"/[handle]">) {
   const { live, published } = await load((await params).handle);
   const { now, visitor } = await visit();
-  const [{ card, signupsLive, subscribeLive, messages }, footer] = await Promise.all([loadPageServices(live, published, now), loadFooter(live.handle, now)]);
+  const [{ card, signupsLive, subscribeLive, notify, messages }, footer] = await Promise.all([loadPageServices(live, published, now), loadFooter(live.handle, now)]);
   // Only switches and the card's name reach the page, and only while an extra is on; contact details are served by the card's vCard route.
   const shareBack = card.shareBack && signupsLive;
   const saveContact = card.saveContact && !!card.contact;
@@ -70,6 +70,7 @@ export default async function PublicProfilePage({ params }: PageProps<"/[handle]
         handle={live.handle}
         clickTrackingProfileId={live.id}
         subscribeLive={subscribeLive}
+        notify={notify}
         messages={messages}
         share={{ pageUrl: new URL(`/${live.handle}`, env().APP_URL).toString(), profileId: live.id }}
         visitor={visitor}

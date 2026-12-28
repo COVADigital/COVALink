@@ -30,6 +30,30 @@ type Preview = {
   note: string | null;
   /** A sign-up made to open a locked block. `member`: already on the list. */
   unlock?: { noun: string; available: boolean; member: boolean; consent?: string };
+  /** A pre-save's Get Notified. No title or date: the block is gone. `news`: the email list's wording, if that was ticked. */
+  notice?: { title?: string; date?: string; news?: string; progress: Progress };
+};
+
+type Progress = "pending" | "waiting" | "finished";
+const REMINDER_DONE = "This release reminder has already finished.";
+const REMINDER_WAITS = "You're confirmed. You'll get one email when it's out.";
+
+/** What the page says and offers for a release reminder. */
+function noticeCopy({ title, date, news, progress }: NonNullable<Preview["notice"]>) {
+  const done = REMINDER_WAITS;
+  if (progress === "finished") return { intro: REMINDER_DONE, button: null, done };
+  if (progress === "waiting") return { intro: REMINDER_WAITS, button: null, done };
+  const about = title ? `Confirm to get one email when "${title}" is out, on ${date}.` : "Confirm to get one email when the release is out.";
+  return { intro: news ? `${about} You also join the page's email list. ${news}` : about, button: news ? "Confirm both" : "Confirm", done };
+}
+
+/** The remove page for a release reminder, known by its token's shape. */
+const CANCEL = {
+  intro: "Delete your email address from this release reminder. If it also added you to the page's email list, you leave that too.",
+  button: "Delete my email",
+  busy: "Deleting…",
+  done: "Your email address was deleted. You won't get a release email.",
+  gone: "This link doesn't work.",
 };
 
 /** What the page says and offers for an email lock. No `button`: there is nothing to do. */
@@ -53,10 +77,25 @@ function unlockCopy({ noun, available, member, consent }: NonNullable<Preview["u
  */
 export function SubscribeToken({ action }: { action: "confirm" | "remove" }) {
   const token = useFragmentToken();
+  const cancels = action === "remove" && Boolean(token?.startsWith("c."));
   const [preview, setPreview] = useState<Preview | null>(null);
   const unlock = preview?.unlock;
-  const copy = { ...COPY[action], ...(unlock && unlockCopy(unlock)) };
-  const title = unlock ? `Open the locked ${unlock.noun}` : action === "confirm" ? "Confirm your subscription" : "Remove your email";
+  const notice = preview?.notice;
+  const reminder = notice || token?.startsWith("n.");
+  const copy = { ...COPY[action], ...(cancels && CANCEL), ...(unlock && unlockCopy(unlock)), ...(reminder && { intro: "", gone: "This link no longer works. Ask again on the page if you still want the email." }), ...(notice && noticeCopy(notice)) };
+  const title = unlock
+    ? unlock.available
+      ? `Open the locked ${unlock.noun}`
+      : `This ${unlock.noun} isn't available`
+    : reminder
+      ? "Confirm your release reminder"
+      : cancels
+        ? "Cancel your release reminder"
+        : action === "confirm"
+          ? "Confirm your subscription"
+          : "Remove your email";
+  /** Says what happened instead of the usual result, when that depends on the answer. */
+  const [outcome, setOutcome] = useState<string | null>(null);
   const [result, setResult] = useState<"done" | "gone" | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [previewAttempt, setPreviewAttempt] = useState(0);
@@ -104,9 +143,12 @@ export function SubscribeToken({ action }: { action: "confirm" | "remove" }) {
         cache: "no-store",
       });
       if (res.status === 200) {
-        const { returnTo } = (await res.json()) as { returnTo?: unknown };
+        const { returnTo, unopened, notice: after } = (await res.json()) as { returnTo?: unknown; unopened?: boolean; notice?: { progress: Progress | null } };
         // A full load: this page's security headers don't allow the players a profile may have. The button stays off until it's done.
         if (isLocalPath(returnTo)) return window.location.replace(returnTo);
+        if (unopened) setOutcome(`You're confirmed, but we couldn't open the ${unlock?.noun ?? "block"}. Go back to the page to check.`);
+        else if (after?.progress === "finished") setOutcome(cancels ? "Your email address was already deleted. Nothing more will be sent." : REMINDER_DONE);
+        else if (after && !after.progress) setOutcome("Your email address was already deleted.");
         setResult("done");
       } else if (res.status === 410 || res.status === 400) setResult("gone");
       else setError("Something went wrong. Try again in a moment.");
@@ -134,7 +176,7 @@ export function SubscribeToken({ action }: { action: "confirm" | "remove" }) {
         {heading}
         <p ref={resultRef} tabIndex={-1} role={shown === "gone" ? "alert" : "status"} data-testid={`subscribe-${shown}`} className="text-sm outline-none">
           {/* The block went away between the preview and the press. */}
-          {shown === "done" && unlock?.available ? `This ${unlock.noun} isn't available any more.${unlock.member ? "" : ` ${copy.done}`}` : copy[shown]}
+          {shown === "done" && outcome ? outcome : shown === "done" && unlock?.available ? `This ${unlock.noun} isn't available any more.${unlock.member ? "" : ` ${copy.done}`}` : copy[shown]}
         </p>
       </>
     );

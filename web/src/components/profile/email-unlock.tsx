@@ -63,7 +63,7 @@ export function EmailUnlock({
   const status = {
     idle: expired ? "That link has run out. Enter your email again." : "",
     sending: "",
-    done: `Check your email and open the link to unlock this ${noun}.`,
+    done: `Check your email to unlock this ${noun}.`,
     busy: "Too many tries. Wait a few minutes, then try again.",
     error: "That didn't work. Check what you entered and try again.",
   }[state];
@@ -83,7 +83,10 @@ export function EmailUnlock({
           )}
           <label>
             Email address
-            <input type="email" autoComplete="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} aria-describedby={`${id}-consent ${id}-status`} />
+            <input
+              // Put here after a pass was refused: the button that had the focus is gone.
+              autoFocus={expired}
+              type="email" autoComplete="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} aria-describedby={`${id}-consent ${id}-status`} />
           </label>
           <div className="pp-subscribe-hp" aria-hidden="true">
             <label>
