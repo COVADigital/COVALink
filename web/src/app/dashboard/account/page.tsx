@@ -8,11 +8,13 @@ import { DeleteAccount } from "@/components/account/delete-account";
 import { OwnedProfileMenu } from "@/components/account/owned-profile-menu";
 import { PasswordRow } from "@/components/account/password-row";
 import { SendVerification } from "@/components/account/send-verification";
+import { TwoStep } from "@/components/account/two-step";
 import { AppShell } from "@/components/app-shell";
 import { FormField } from "@/components/auth/form-field";
 import { ProfileStatusBadge } from "@/components/profile-status-badge";
 import { SectionChips, SectionRail } from "@/components/section-nav";
 import { Skeleton } from "@/components/ui/skeleton";
+import { twoStepState } from "@/features/account/two-step";
 import { connectedAppsUrl } from "@/features/connected-apps/config";
 import { connectedAppsOn, listConnections } from "@/features/connected-apps/connections";
 import { listOwnedProfiles } from "@/features/profiles/active";
@@ -63,7 +65,7 @@ function Section({ id, title, description, children }: { id: AccountSectionId; t
 /** Session read per request behind Suspense (Cache Components); `requireUser` also refuses disabled accounts. */
 async function Account() {
   const user = await requireUser();
-  const [profiles, appsOn, apps] = await Promise.all([listOwnedProfiles(user.id), connectedAppsOn(), listConnections(user.id)]);
+  const [profiles, appsOn, apps, twoStep] = await Promise.all([listOwnedProfiles(user.id), connectedAppsOn(), listConnections(user.id), twoStepState(user.id)]);
   // Switched off by the administrator, connections are kept and can still be ended here.
   const showApps = appsOn || apps.length > 0;
   const links = ACCOUNT_LINKS.filter((l) => l.href !== "#apps" || showApps);
@@ -102,6 +104,7 @@ async function Account() {
           <Section id="security" title="Security" description="Keep your account protected.">
             <div className={card}>
               <PasswordRow />
+              <TwoStep state={twoStep} />
             </div>
           </Section>
 

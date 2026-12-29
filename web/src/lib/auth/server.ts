@@ -3,13 +3,14 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { jwt } from "better-auth/plugins";
+import { jwt, twoFactor } from "better-auth/plugins";
 import { mcp } from "@better-auth/mcp";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { recordAccountEvent } from "@/features/account/audit";
-import { ACCOUNT_NAME_MESSAGE, normalizeAccountName } from "@/features/account/schema";
+import { ACCOUNT_NAME_MESSAGE, normalizeAccountName, TWO_STEP_MINUTES } from "@/features/account/schema";
+import { forgetOldPasswordTraces } from "@/features/account/two-step-store";
 import { addressSupported, APP_SCOPES, connectedAppsUrl } from "@/features/connected-apps/config";
 import { disconnectApps } from "@/features/connected-apps/connections";
 import { ownerStorageKeys, removeStoredFiles } from "@/features/media/service";
@@ -30,6 +31,9 @@ const pendingMediaKeys = new Map<string, string[]>();
 
 /** One hour, for both reset and verification links. */
 const TOKEN_LIFETIME_SECONDS = 60 * 60;
+
+/** The error code when a verification link may not sign the person in. */
+export const TWO_STEP_REQUIRED = "TWO_STEP_REQUIRED";
 
 const isBanned = (user: object) => (user as { banned?: boolean | null }).banned === true;
 
@@ -52,6 +56,7 @@ export const auth = betterAuth({
       account: schema.accounts,
       verification: schema.verifications,
       rateLimit: schema.rateLimits,
+      twoFactor: schema.twoFactors,
       jwks: schema.jwks,
       oauthClient: schema.oauthClients,
       oauthResource: schema.oauthResources,
@@ -128,8 +133,9 @@ export const auth = betterAuth({
     },
     // Runs after Better Auth's reset transaction has committed.
     onPasswordReset: async ({ user }) => {
-      // Like the sessions: whoever knew the old password may have connected an app.
+      // Like the sessions: whoever knew the old password may have connected an app or trusted a device.
       await disconnectApps(db, user.id);
+      await forgetOldPasswordTraces(user.id);
       await recordAccountEvent("account.password_reset", user.id);
     },
   },
@@ -183,7 +189,9 @@ export const auth = betterAuth({
       if (!returned || isAPIError(returned)) return;
       // The success body is `{ token, user }` for the signed-in user.
       const userId = (returned as { user?: { id?: unknown } }).user?.id;
-      if (typeof userId === "string") await recordAccountEvent("account.password_changed", userId);
+      if (typeof userId !== "string") return;
+      await forgetOldPasswordTraces(userId);
+      await recordAccountEvent("account.password_changed", userId);
     }),
   },
   advanced: {
@@ -218,19 +226,47 @@ export const auth = betterAuth({
     },
     session: {
       create: {
-        before: async (session) => {
+        before: async (session, ctx) => {
           const user = await db.query.users.findFirst({
             where: eq(schema.users.id, session.userId),
-            columns: { banned: true },
+            columns: { banned: true, twoFactorEnabled: true },
           });
           if (!user || user.banned) {
             throw new APIError("FORBIDDEN", { message: "This account has been disabled." });
+          }
+          // Anyone can ask for a verification link, and it asks for no code: it only verifies the address then.
+          if (user.twoFactorEnabled && ctx?.path === "/verify-email") {
+            throw new APIError("FORBIDDEN", { code: TWO_STEP_REQUIRED, message: "Sign in to continue." });
           }
         },
       },
     },
   },
   plugins: [
+    // Before the connected apps: hooks run in this order, and an app's sign-in request continues as soon as a session
+    // exists. This one ends the session until the code is right. Reached only through features/account/two-step.ts.
+    twoFactor({
+      twoFactorCookieMaxAge: TWO_STEP_MINUTES * 60,
+      otpOptions: {
+        period: TWO_STEP_MINUTES,
+        // Not "hashed": six digits are guessed from a plain hash at once.
+        storeOTP: "encrypted",
+        sendOTP: async ({ user, otp }) => {
+          dispatchMail(
+            {
+              to: user.email,
+              subject: "Your COVALink code",
+              ...actionEmail({
+                heading: "Your code",
+                body: `${otp} is your code. It works once, for ${TWO_STEP_MINUTES} minutes. Never pass it on: nobody from this site will ask for it.`,
+                note: "If you didn't just sign in or change your account, someone may know your password. Change it.",
+              }),
+            },
+            "sign-in-code",
+          );
+        },
+      },
+    }),
     // Connected apps (features/connected-apps). The endpoints answer only while the site switch is on, and only
     // the ones in `APP_PATHS` are reachable over HTTP.
     ...(addressSupported()

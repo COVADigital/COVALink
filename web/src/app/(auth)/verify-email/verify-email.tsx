@@ -10,6 +10,7 @@ import type { VerifyOutcome } from "@/features/account/schema";
 
 const RESULTS: Record<VerifyOutcome, { text: string; href: string; action: string; alert?: boolean }> = {
   verified: { text: "Your email address is verified and you're signed in.", href: "/dashboard", action: "Go to your dashboard" },
+  "verified-only": { text: "Your email address is verified. Sign in with your password and code.", href: "/login", action: "Sign in" },
   "already-verified": { text: "This email address is already verified. You can sign in.", href: "/login", action: "Sign in" },
   expired: {
     text: "This verification link has expired. Links work for one hour; sign in to request a new one.",

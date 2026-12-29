@@ -20,6 +20,13 @@ export const AUDIT_ACTIONS = [
   "account.deleted",
   "account.app_connected",
   "account.app_disconnected",
+  "account.two_step_app",
+  "account.two_step_email",
+  "account.two_step_off",
+  "account.backup_code_used",
+  "account.backup_codes_new",
+  "user.two_step_off",
+  "user.reset_link",
   "report.status",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -36,6 +43,13 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "account.deleted": "Account deleted by its owner",
   "account.app_connected": "AI app connected",
   "account.app_disconnected": "AI app disconnected",
+  "account.two_step_app": "Two-step sign-in turned on, by app",
+  "account.two_step_email": "Two-step sign-in turned on, by email",
+  "account.two_step_off": "Two-step sign-in turned off by its owner",
+  "account.backup_code_used": "Backup code used",
+  "account.backup_codes_new": "New backup codes made",
+  "user.two_step_off": "Two-step sign-in turned off by an administrator",
+  "user.reset_link": "Password reset link made",
   "report.status": "Report status changed",
 };
 
@@ -107,6 +121,8 @@ export function formatAuditEntry(action: string, targetId: string | null, metada
     }
     case "report.status":
       return { title, detail: null, change: { label: "Status", from: reportStatus(field(metadata, "from")), to: reportStatus(field(metadata, "to")) } };
+    case "user.two_step_off":
+      return { title, detail: field(metadata, "via") === "command" ? "With the command on the server" : null, change: null };
     case "user.ban": {
       const reason = field(metadata, "reason");
       return { title, detail: typeof reason === "string" && reason.trim() ? `Reason: ${clip(reason.trim())}` : null, change: null };

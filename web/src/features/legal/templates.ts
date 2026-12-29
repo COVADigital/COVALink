@@ -66,7 +66,7 @@ When you report a page we keep your report and, if you gave one, your email addr
 
 ## Page owners
 
-Owners give us an email address, a name and a password, which is stored only in scrambled form. They sign in with a cookie that keeps them signed in. The pictures, links and text on their pages are kept until they remove them. When an owner deletes their account, their pages and uploads are deleted with it.${
+Owners give us an email address, a name and a password, which is stored only in scrambled form. They sign in with a cookie that keeps them signed in. If they turn on two-step sign-in, we also keep what is needed to check their codes, in encrypted form. The pictures, links and text on their pages are kept until they remove them. When an owner deletes their account, their pages and uploads are deleted with it.${
     c.connectedApps
       ? "\n\nAn owner can let their own AI app read their pages. We then keep which app it is, which pages it may read and when it last did. What the app reads goes to the company that runs it, under that company's own privacy policy. The owner can disconnect it at any time. The app gets totals of views and presses, never details about a visitor."
       : ""
@@ -94,7 +94,7 @@ ${c.siteName} sets no cookies when you view a page. You can choose whether video
 ## What is set
 
 - When you choose, your browser gets one cookie that remembers it for 6 months. It holds a version number and one letter for each choice, and nothing that identifies you. If you close the question without choosing, the cookie goes when you close your browser.
-- Page owners who sign in get a cookie that keeps them signed in. It is needed for the site to work.
+- Page owners who sign in get a cookie that keeps them signed in. It is needed for the site to work. With two-step sign-in, one more cookie waits up to 10 minutes for the code, and another remembers a device for 30 days if they ask for that.
 - The dashboard remembers an owner's chosen colour mode and which of their pages they were editing, in cookies that are set only for signed-in owners.
 ${c.messaging ? "- If you confirm a message to a page's owner, or ask for an emailed sign-in code to reopen a conversation, your browser gets one cookie that lets you reopen your conversations for 30 days. It is renewed when you use a conversation. It is set for no other reason.\n" : ""}- A video or music player on a page loads only after you press play. Its provider may then set its own cookies, which this site doesn't control. If you turned off Videos and music, the site asks you first.
 

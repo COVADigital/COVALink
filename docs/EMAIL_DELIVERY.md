@@ -1,6 +1,6 @@
 # Email delivery
 
-COVALink can run without an email provider, but email delivery is required for password recovery, for registrations that require email verification, and for the Subscribe block, the Subscribe button, the business card's share-back form and blocks locked by email, whose sign-ups are confirmed by email, and for messages from visitors. Without email, profile pages, links and analytics work as normal, and the dashboard shows a note wherever a feature needs email. COVALink sends account email through standard SMTP.
+COVALink can run without an email provider, but email delivery is required for password recovery, for two-step sign-in with codes by email, for registrations that require email verification, and for the Subscribe block, the Subscribe button, the business card's share-back form and blocks locked by email, whose sign-ups are confirmed by email, and for messages from visitors. Without email, profile pages, links and analytics work as normal, and the dashboard shows a note wherever a feature needs email. COVALink sends account email through standard SMTP.
 
 This guide covers:
 
@@ -18,6 +18,7 @@ It doesn't add useSend, Amazon SES, Redis or another database to the COVALink st
 |---|---|
 | Password-reset email | Supported through SMTP |
 | Registration verification and resending the verification link | Supported through SMTP when `REQUIRE_EMAIL_VERIFICATION=true` |
+| Two-step sign-in: codes by email, and notices when it changes or a backup code is used | Supported through SMTP. If email stops working, people who use codes by email can't sign in until it's back or the super administrator turns their two-step sign-in off |
 | Running without email | Supported when `REQUIRE_EMAIL_VERIFICATION=false`; password recovery is then unavailable |
 | Sending through useSend's REST API directly | Not implemented |
 | Subscriber confirmation for the Subscribe block, the Subscribe button, the business card's share-back form and blocks locked by email (double opt-in), and the unlock link for someone already on a list | Supported through SMTP; all are hidden from visitors while email isn't configured, `TRUST_PROXY` is off, or the profile owner's email isn't verified |

@@ -10,6 +10,8 @@ export type Capability =
   | "users.view"
   | "users.manage"
   | "users.assignAdmin"
+  /** Turning off someone's two-step sign-in, and making a password reset link to pass on. */
+  | "users.resetAccess"
   | "settings.manage"
   | "settings.manageSecurity"
   | "audit.view"
@@ -21,6 +23,7 @@ const CAPABILITIES: Record<Role, ReadonlySet<Capability>> = {
     "users.view",
     "users.manage",
     "users.assignAdmin",
+    "users.resetAccess",
     "settings.manage",
     "settings.manageSecurity",
     "audit.view",
@@ -58,4 +61,9 @@ export function canModerateUser(actor: { id: string; role: Role }, target: { id:
   if (actor.id === target.id) return false;
   if (!can(actor.role, "users.manage")) return false;
   return RANK[actor.role] > RANK[target.role];
+}
+
+/** Whether `actor` may let `target` back in: turn off their two-step sign-in, or make a password reset link. */
+export function canResetAccess(actor: { id: string; role: Role }, target: { id: string; role: Role }): boolean {
+  return can(actor.role, "users.resetAccess") && canModerateUser(actor, target);
 }

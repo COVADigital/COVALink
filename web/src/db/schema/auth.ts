@@ -23,6 +23,8 @@ export const users = pgTable(
     role: text("role", { enum: ["super_admin", "admin", "user"] }).notNull().default("user"),
     banned: boolean("banned").notNull().default(false),
     banReason: text("ban_reason"),
+    /** Two-step sign-in is on; the method is an app when `two_factor` holds a confirmed row, otherwise codes by email. */
+    twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     ...timestamps,
   },
   (t) => [
@@ -85,6 +87,21 @@ export const accounts = pgTable(
   },
   (t) => [index("accounts_user_id_idx").on(t.userId)],
 );
+
+/** An authenticator app, one per person. Secret and backup codes are encrypted with the site's secret by Better Auth. */
+export const twoFactors = pgTable("two_factor", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  /** False until the first right code: an unfinished setup counts for nothing. */
+  verified: boolean("verified").notNull().default(true),
+  failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+});
 
 export const verifications = pgTable(
   "verifications",

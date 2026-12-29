@@ -29,7 +29,7 @@ export interface MailMessage {
 }
 
 /** Which kind of message; the only detail that ever reaches a log line. */
-export type MailKind = "password-reset" | "email-verification" | "subscribe-confirm" | "presave-confirm" | "presave-release";
+export type MailKind = "password-reset" | "email-verification" | "subscribe-confirm" | "presave-confirm" | "presave-release" | "sign-in-code" | "account-security";
 
 /** The bare address in `Name <address>`, or the whole value when it has no name. */
 export const senderAddress = (from: string) => /<([^<>]+)>\s*$/.exec(from)?.[1] ?? from.trim();
@@ -144,26 +144,26 @@ export function tokenLink(page: "/reset-password" | "/verify-email" | "/auth/sub
 /** A quiet line under the button: text, a link after it, or both. */
 type FooterLine = { text?: string; label?: string; url?: string };
 
-/** `note`: replaces the closing line. `footer`: quieter lines under it (the Subscribe email's "remove my email"). */
+/** `actionLabel` and `url`: the button; without them the email has none. `note`: replaces the closing line. `footer`: quieter lines under it (the Subscribe email's "remove my email"). */
 export function actionEmail(opts: {
   heading: string;
   body: string;
-  actionLabel: string;
-  url: string;
+  actionLabel?: string;
+  url?: string;
   note?: string;
   footer?: FooterLine | FooterLine[];
 }) {
   const note = opts.note ?? "If you didn't request this, you can ignore this email.";
   const lines = [opts.footer ?? []].flat();
   const footerText = lines.map((l) => `\n\n${[l.text, l.url && `${l.label}: ${l.url}`].filter(Boolean).join(" ")}`).join("");
-  const text = `${opts.heading}\n\n${opts.body}\n\n${opts.actionLabel}: ${opts.url}\n\n${note}${footerText}`;
+  const text = `${opts.heading}\n\n${opts.body}\n\n${opts.url ? `${opts.actionLabel}: ${opts.url}\n\n` : ""}${note}${footerText}`;
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;background:#f4f4f5;padding:32px">
 <table role="presentation" style="max-width:480px;margin:auto;background:#fff;border-radius:12px;padding:32px">
 <tr><td><h1 style="font-size:20px;margin:0 0 12px">${esc(opts.heading)}</h1>
 <p style="color:#3f3f46;line-height:1.5">${esc(opts.body)}</p>
-<p style="margin:24px 0"><a href="${esc(opts.url)}" style="background:#18181b;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;display:inline-block">${esc(opts.actionLabel)}</a></p>
-<p style="color:#71717a;font-size:13px">${esc(note)}</p>${lines
+${opts.url ? `<p style="margin:24px 0"><a href="${esc(opts.url)}" style="background:#18181b;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;display:inline-block">${esc(opts.actionLabel ?? "")}</a></p>
+` : ""}<p style="color:#71717a;font-size:13px">${esc(note)}</p>${lines
     .map((l) => `<p style="color:#71717a;font-size:13px">${[l.text && esc(l.text), l.url && `<a href="${esc(l.url)}" style="color:#3f3f46">${esc(l.label ?? "")}</a>`].filter(Boolean).join(" ")}</p>`)
     .join("")}</td></tr></table></body></html>`;
   return { text, html };

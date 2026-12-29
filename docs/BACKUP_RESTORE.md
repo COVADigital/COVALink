@@ -18,7 +18,7 @@ A COVALink installation has three parts. Back them up **as a set**:
 
 **A database backup alone isn't a complete backup.** Images whose records are in the database would be missing, and image files without records are orphans. Always restore the database and media **from the same backup**.
 
-**Restore with the same `SERVICE_BASE64_64_AUTHSECRET`** if existing sessions should stay valid. With a different one, AI apps can't connect until you remove the old signing key and restart the app: run `DELETE FROM jwks;` in the database. Apps connected before may have to sign in again. Password hashes don't depend on it. Also save the database password, which you need to operate the existing PostgreSQL volume, and the setup token.
+**Restore with the same `SERVICE_BASE64_64_AUTHSECRET`** if existing sessions should stay valid. With a different one, AI apps can't connect until you remove the old signing key and restart the app: run `DELETE FROM jwks;` in the database. Apps connected before may have to sign in again. Password hashes don't depend on it, but the authenticator apps and backup codes of two-step sign-in do: with a different secret, [turn it off](DEPLOYMENT.md#a-lost-second-step) for each account that uses an app. Also save the database password, which you need to operate the existing PostgreSQL volume, and the setup token.
 
 **Analytics:** analytics events and visitor-hash salts are part of `database.dump`. A backup therefore holds pseudonymous visitor hashes, plus the salts for the day of the backup and the day before. Until those salts are gone, someone with the backup and a candidate IP address could test whether it produced a hash, so protect backups accordingly. A restored older backup brings back events the live purge had deleted, so **run `analytics:purge` after restoring** ([DEPLOYMENT.md](DEPLOYMENT.md#12-analytics-retention)).
 
@@ -47,7 +47,7 @@ The app is down between steps 2 and 7: seconds to minutes, depending on the data
 
 ### Handling backups
 
-Backups are **security-sensitive**. The database contains password hashes, active session tokens, the connections of AI apps (tokens as hashes; the signing key and the last answer to a refresh encrypted with the server secret), email addresses (also of visitors who asked for a release email, for as long as you keep the backup) and every profile, including the readable codes and passwords of locked blocks and everything behind them, and the media archive contains people's images.
+Backups are **security-sensitive**. The database contains password hashes, active session tokens, the connections of AI apps (tokens as hashes; the signing key and the last answer to a refresh encrypted with the server secret), the secrets and backup codes of two-step sign-in (encrypted with the server secret), email addresses (also of visitors who asked for a release email, for as long as you keep the backup) and every profile, including the readable codes and passwords of locked blocks and everything behind them, and the media archive contains people's images.
 
 - **Location:** store backups outside the `pgdata` and `media` volumes, and outside anything a web server serves.
 - **Permissions:** keep the 0700 directories and 0600 files the script creates.
@@ -187,6 +187,8 @@ docker exec <db container> psql -U covalink -d covalink -c "delete from presave_
 ```
 
 Don't reverse the migration by hand.
+
+`0023_two_step_sign_in` adds a table for authenticator apps and a column on the accounts table that is off for everyone. No data changes, and an image built before it still runs after it. **The older image doesn't ask for codes: a password alone signs in again**, also for people who turned two-step sign-in on. It counts again once the newer release is back.
 
 ### Profile content written by a newer release
 

@@ -1,6 +1,8 @@
 "use server";
 
+import { headers } from "next/headers";
 import { z } from "zod";
+import { PASSWORD_MAX } from "@/features/account/schema";
 import { LEGAL_PAGES, MAX_LEGAL_BODY } from "@/features/legal/model";
 import { publishLegalPage, resetLegalPage, saveLegalPage, unpublishLegalPage } from "@/features/legal/service";
 import { REPORT_STATUSES } from "@/features/reports/schema";
@@ -9,6 +11,7 @@ import { isSettingKey, setSetting, type SettingKey, type SettingValue } from "@/
 import { getCurrentUser } from "@/lib/auth/session";
 import { AppError, type ActionResult } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { makeResetLink, turnOffTwoStepFor } from "./access";
 import { changeUserRole, setUserBanned, type MutationResult } from "./users";
 
 /**
@@ -33,7 +36,7 @@ async function run<T>(name: string, input: unknown, schema: z.ZodType, fn: (acto
   } catch (err) {
     if (err instanceof AppError) {
       logger.info({ action: name, code: err.code }, "Admin action refused");
-      return { ok: false, error: err.message, code: err.code };
+      return { ok: false, error: err.message, code: err.code, ...(err.fieldErrors && { fieldErrors: err.fieldErrors }) };
     }
     logger.error({ err, action: name }, "Admin action failed");
     return { ok: false, error: "Something went wrong. Please try again." };
@@ -59,6 +62,16 @@ export async function setUserDisabledAction(input: unknown): Promise<ActionResul
 
 export async function changeUserRoleAction(input: unknown): Promise<ActionResult<MutationResult>> {
   return run("admin.changeUserRole", input, roleInput, (actorId, data: z.output<typeof roleInput>) => changeUserRole(actorId, data.userId, data.role));
+}
+
+const accessInput = z.object({ userId, password: z.string().min(1).max(PASSWORD_MAX) }).strict();
+
+export async function turnOffTwoStepAction(input: unknown): Promise<ActionResult<MutationResult>> {
+  return run("admin.turnOffTwoStep", input, accessInput, async (actorId, data: z.output<typeof accessInput>) => turnOffTwoStepFor(await headers(), actorId, data.userId, data.password));
+}
+
+export async function makeResetLinkAction(input: unknown): Promise<ActionResult<{ url: string }>> {
+  return run("admin.makeResetLink", input, accessInput, async (actorId, data: z.output<typeof accessInput>) => makeResetLink(await headers(), actorId, data.userId, data.password));
 }
 
 export async function updateSettingAction(input: unknown): Promise<ActionResult<{ changed: boolean }>> {

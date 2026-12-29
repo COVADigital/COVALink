@@ -1,5 +1,5 @@
 import "server-only";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "./server";
@@ -35,7 +35,12 @@ export async function resolveSessionUser(requestHeaders: Headers): Promise<Curre
 }
 
 /** Request-scoped (React `cache`) current user. Never cached across requests. */
-export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => resolveSessionUser(await headers()));
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  const current = new Headers(await headers());
+  // When a Server Action replaced the session, Next.js redraws the page with the new cookies but the old headers.
+  current.set("cookie", (await cookies()).toString());
+  return resolveSessionUser(current);
+});
 
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
