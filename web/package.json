@@ -22,7 +22,8 @@
     "db:e2e:prepare": "node --env-file-if-exists=.env scripts/test-db.mjs E2E_DATABASE_URL",
     "media:gc": "node --env-file-if-exists=.env scripts/media-gc.mjs",
     "media:deezer-covers": "node --env-file-if-exists=.env scripts/deezer-covers.mjs",
-    "analytics:purge": "node --env-file-if-exists=.env scripts/analytics-purge.mjs"
+    "analytics:purge": "node --env-file-if-exists=.env scripts/analytics-purge.mjs",
+    "two-step:off": "node --env-file-if-exists=.env scripts/two-step-off.mjs"
   },
   "dependencies": {
     "@better-auth/mcp": "^1.7.32",

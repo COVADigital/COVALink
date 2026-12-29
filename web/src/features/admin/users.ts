@@ -3,9 +3,10 @@ import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-o
 import { z } from "zod";
 import { db, type Tx } from "@/db";
 import { auditLogs, profiles, sessions, users } from "@/db/schema";
+import { forgetTwoStepTraces, twoStepMethod, type TwoStepMethod } from "@/features/account/two-step-store";
 import { disconnectApps } from "@/features/connected-apps/connections";
 import { invalidateOwnerPublicProfilesBestEffort } from "@/features/profiles/cache";
-import { can, canChangeRole, canModerateUser, isRole, type Role } from "@/lib/auth/permissions";
+import { can, canChangeRole, canModerateUser, canResetAccess, isRole, type Role } from "@/lib/auth/permissions";
 import { AppError } from "@/lib/errors";
 import { FORBIDDEN_MESSAGE, requireActor } from "./actor";
 import { containsPattern, isNoOpBan, isNoOpRole, USERS_PAGE_SIZE, userListQuerySchema, type UserListQuery } from "./queries";
@@ -33,7 +34,7 @@ const idSchema = z.string().min(1).max(64);
  * ids. Only an authorized actor learns NOT_FOUND. The finer per-target rules
  * (`canModerateUser`, `canChangeRole`) are the caller's, after this.
  */
-async function loadPair(tx: Tx, actorId: unknown, targetId: unknown) {
+export async function loadPair(tx: Tx, actorId: unknown, targetId: unknown) {
   if (!idSchema.safeParse(actorId).success) throw new AppError(FORBIDDEN_MESSAGE, "FORBIDDEN");
   const validTarget = idSchema.safeParse(targetId).success;
   const ids = (validTarget ? [actorId, targetId] : [actorId]) as string[];
@@ -67,6 +68,7 @@ export async function setUserBanned(actorId: string, targetId: string, banned: b
     if (banned) {
       await tx.delete(sessions).where(eq(sessions.userId, targetId));
       await disconnectApps(tx, targetId);
+      await forgetTwoStepTraces(targetId, tx);
     }
     await tx.insert(auditLogs).values({
       actorId,
@@ -174,9 +176,10 @@ export interface UserDetail {
   role: Role;
   disabled: boolean;
   createdAt: Date;
+  twoStep: TwoStepMethod | null;
   profiles: { id: string; handle: string; label: string; isPublished: boolean }[];
   /** What this actor may do to this user, computed with the same rules the mutations enforce. */
-  allowed: { disable: boolean; enable: boolean; roles: Role[] };
+  allowed: { disable: boolean; enable: boolean; roles: Role[]; turnOffTwoStep: boolean; resetLink: boolean };
 }
 
 export async function getUserDetail(actorId: string, targetId: string): Promise<UserDetail> {
@@ -195,13 +198,18 @@ export async function getUserDetail(actorId: string, targetId: string): Promise<
     .orderBy(asc(profiles.createdAt), asc(profiles.id));
   const target = { id: row.id, role: row.role };
   const moderate = canModerateUser(actor, target);
+  const access = canResetAccess(actor, target);
+  const twoStep = await twoStepMethod(row.id);
   return {
     ...row,
     role: row.role,
+    twoStep,
     profiles: owned,
     allowed: {
       disable: moderate && !row.disabled,
       enable: moderate && row.disabled,
+      turnOffTwoStep: access && twoStep !== null,
+      resetLink: access && !row.disabled,
       roles: (["user", "admin"] as const).filter((r) => r !== row.role && canChangeRole(actor, target, r)),
     },
   };

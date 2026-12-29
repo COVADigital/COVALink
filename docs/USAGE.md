@@ -5,9 +5,22 @@ This guide is for people who use a COVALink installation: profile owners, and th
 ## Accounts
 
 - **Signing up:** open `/register`. It's available only when an administrator has enabled public sign-up. If the installation requires email verification, confirm your address with the link sent to you before signing in; `/login` offers to resend it.
-- **Signing in and out:** `/login`. Sessions last 30 days. Signing out ends the session on that device.
-- **Forgotten password:** `/forgot-password` sends a reset link that works once, within an hour. The page shows the same message whether or not the address has an account. If the installation has no email delivery, it tells you to ask an administrator.
+- **Signing in and out:** `/login`. Sessions last 30 days. Signing out ends the session on that device. With [two-step sign-in](#two-step-sign-in) on, you also enter a code.
+- **Forgotten password:** `/forgot-password` sends a reset link that works once, within an hour. The page shows the same message whether or not the address has an account. If the installation has no email delivery, it tells you to ask an administrator: the super administrator can make a reset link for you. A new password doesn't turn off two-step sign-in.
 - **Your account page** (`/dashboard/account`): change your display name or password. Changing the password signs out your other devices unless you choose otherwise. You can also delete your account here, which needs your password and a typed confirmation, and removes your profiles and uploaded images. Administrators can't delete their own account until they're demoted.
+
+### Two-step sign-in
+
+Under **Security** on your account page you can ask for a code after your password. It's off until you turn it on, and you use one method at a time:
+
+- **Authenticator app** (the safer choice): scan the QR code with an app such as Google Authenticator, 1Password or Bitwarden, or type the key, then enter the code it shows. You then get 10 **backup codes**. Each signs you in once if you lose your phone. They're shown only that once, so save them somewhere other than your phone.
+- **Codes by email:** you get a code by email each time. It works for 10 minutes. Available only when the installation can send email.
+
+Turning it on or off, or changing the method, signs out your other devices. Changes need your password, and a current code or backup code while it's on.
+
+- **Don't ask on this device for 30 days** skips the code in that browser. The 30 days start again each time you sign in there. **Forget all** under **Trusted devices** ends it everywhere, and so does changing or resetting your password.
+- **Lost your phone and your backup codes?** Ask the super administrator to turn two-step sign-in off for you.
+- **Connected AI apps** keep working when you turn it on. Connecting a new one asks for your code if you have to sign in for it.
 
 ### Connected apps
 
@@ -396,6 +409,8 @@ Administrators see **Admin** in the dashboard (`/admin`).
 
 - **Overview:** the installation's status: the version, whether the database and image storage are working, the number of applied migrations, whether email is configured, and the analytics retention.
 - **Users:** search and filter accounts and open an account to see its profiles. Administrators can disable or re-enable ordinary users; disabling signs the user out everywhere and takes their profiles offline. Only the super administrator can make a user an administrator or remove administrator rights. Nobody can change their own account here.
+  - **Can't sign in?** For someone who is locked out, the super administrator can turn off their two-step sign-in, or make a password reset link that works once within an hour. Both ask for the super administrator's own password and are recorded in the audit log, and the person gets an email if the installation can send it. Make sure it's really them who is asking, and send the link only to them: whoever has it can use it.
+  - Nobody can do this for the super administrator. [A command on the server](DEPLOYMENT.md#a-lost-second-step) can.
 - **Settings:** the site name, a feedback address, whether search engines get a [sitemap](CONFIGURATION.md#search-engines) (off until it's turned on), whether first-time visitors see the [privacy banner](#footer-links) (on until it's turned off), profiles per account, image storage and upload limits, analytics retention, whether Subscribe blocks are allowed, whether pre-saves can offer [release emails](EMAIL_DELIVERY.md#release-emails) (off until it's turned on) and how many go out a day, whether visitors can send messages (turning them off keeps every conversation), whether short links are allowed (turning them off stops every short link from redirecting; links and counts are kept), and whether media kits may read public social profiles ([what that sends](DEPLOYMENT.md#15-requests-to-social-platforms)). Whether people may connect their own AI apps ([what that allows](../SECURITY.md#connected-apps)) is off until it's turned on; turning it off stops every connected app at once and keeps the connections for later. That setting and the registration settings (public sign-up and invite-only mode) can be changed only by the super administrator. Invite-only mode closes registration completely, because invitations aren't implemented.
   - **Privacy choices banner:** turned off, visitors can still choose under **Cookies** in the footer, and their choices still count. If you published a Cookies or Privacy page before this was added, its text may say there is nothing to accept or decline: edit it to mention the choices. The current templates have the wording, but **Reset to template** replaces your own text and unpublishes the page.
   - **Feedback address:** adds "Got ideas? Share feedback" to the foot of dashboard pages, but not to the profile editor or the admin pages. It leads to an `https://` address, or to an email address written as `mailto:feedback@example.com`, without a subject or other additions. Everyone with an account can see it. Leave it empty to hide the line.

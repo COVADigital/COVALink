@@ -8,6 +8,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { FormAlert, FormField } from "@/components/auth/form-field";
 import { Button } from "@/components/ui/button";
+import { sendSignInCodeAction } from "@/features/account/two-step-actions";
 import { authClient } from "@/lib/auth/client";
 import { authErrorMessage } from "@/lib/auth/error-messages";
 import { safeInternalPath } from "@/lib/validation/url";
@@ -44,6 +45,14 @@ export function LoginForm() {
       if (error.status === 403 && error.code === "EMAIL_NOT_VERIFIED") return setUnverifiedEmail(values.email);
       setFormError(authErrorMessage(error, "Couldn't sign in. Please try again."));
       return;
+    }
+    if ("twoFactorRedirect" in data) {
+      // No app: the code comes by email. The fragment tells the next page when that failed; a query belongs to the app.
+      const byApp = (data as { twoFactorMethods?: string[] }).twoFactorMethods?.includes("totp");
+      const sent = byApp || (await sendSignInCodeAction().then((r) => r.ok, () => false));
+      // A full load, so an earlier visit's kept page can't come back with an old sign-in.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      return window.location.assign(`/login/code${window.location.search}${sent ? "" : "#unsent"}`);
     }
     if (data.url) return window.location.assign(data.url);
     router.replace(safeInternalPath(params.get("next")));

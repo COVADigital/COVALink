@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { AdminError, AdminFrame, AdminSkeleton, PageTitle } from "@/components/admin/admin-frame";
+import { twoStepMethod } from "@/features/account/two-step-store";
 import { statusRows } from "@/features/admin/status-format";
 import { getInstallationSummary, getSystemStatus } from "@/features/admin/status";
 import { requireCapability } from "@/lib/auth/session";
@@ -23,16 +25,26 @@ export default function AdminPage() {
  */
 async function Overview() {
   const user = await requireCapability("admin.access");
-  const [status, summary] = await Promise.all([
+  const [status, summary, twoStep] = await Promise.all([
     getSystemStatus(user.id).catch((err) => {
       logger.error({ err, userId: user.id }, "Loading system status failed");
       return null;
     }),
     getInstallationSummary(user.id).catch(() => null),
+    twoStepMethod(user.id),
   ]);
   return (
     <AdminFrame user={user} section="overview">
       <PageTitle title="Administration" description="Installation status. Details never include addresses, paths or credentials." />
+      {!twoStep && (
+        <p className="rounded-xl border bg-card p-5 text-sm" data-testid="two-step-reminder">
+          Your account can change this site. Protect it with a code when you sign in:{" "}
+          <Link href="/dashboard/account#security" className="font-medium underline underline-offset-4">
+            turn on two-step sign-in
+          </Link>
+          .
+        </p>
+      )}
       {summary && (
         <section aria-labelledby="installation-heading" className="rounded-xl border bg-card p-5">
           <h2 id="installation-heading" className="mb-4 text-sm font-medium">

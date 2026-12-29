@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminError, AdminFrame, AdminSkeleton, DESTRUCTIVE_OUTLINE } from "@/components/admin/admin-frame";
+import { AccessActions } from "@/components/admin/access-actions";
 import { UserActions } from "@/components/admin/user-actions";
 import { Badge } from "@/components/ui/badge";
 import { ROLE_LABELS } from "@/features/admin/audit-format";
@@ -58,6 +59,8 @@ async function Account({ params }: Pick<PageProps<"/admin/users/[id]">, "params"
                   {detail.disabled ? "Disabled" : "Active"}
                 </Badge>
               </dd>
+              <dt className="text-muted-foreground">Two-step sign-in</dt>
+              <dd data-testid="detail-two-step">{detail.twoStep === "app" ? "On, by app" : detail.twoStep === "email" ? "On, by email" : "Off"}</dd>
               <dt className="text-muted-foreground">Created</dt>
               <dd className="tabular-nums">{detail.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</dd>
               <dt className="text-muted-foreground">Account id</dt>
@@ -83,6 +86,7 @@ async function Account({ params }: Pick<PageProps<"/admin/users/[id]">, "params"
             )}
           </section>
           <UserActions user={{ id: detail.id, name: detail.name, role: detail.role, disabled: detail.disabled }} allowed={detail.allowed} />
+          <AccessActions user={{ id: detail.id, name: detail.name }} allowed={detail.allowed} />
           <Link href={`/admin/audit?target=${encodeURIComponent(detail.id)}`} className="inline-flex min-h-11 w-fit items-center text-sm underline underline-offset-4 sm:min-h-0">
             Audit entries for this account
           </Link>

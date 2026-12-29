@@ -406,8 +406,10 @@ describe("user list: search, filters and stable pagination", () => {
     const d = await getUserDetail(admin, alice);
     expect(d).toMatchObject({ email: "alice@example.com", role: "user", disabled: false, allowed: { disable: true, enable: false, roles: [] } });
     expect(d.profiles.map((p) => p.handle)).toEqual(["alice-a"]);
-    expect((await getUserDetail(superId, alice)).allowed.roles).toEqual(["admin"]);
-    expect((await getUserDetail(admin, admin2)).allowed).toEqual({ disable: false, enable: false, roles: [] });
+    expect(d.allowed).toMatchObject({ turnOffTwoStep: false, resetLink: false });
+    // Two-step sign-in is off, so there is nothing to turn off.
+    expect((await getUserDetail(superId, alice)).allowed).toMatchObject({ roles: ["admin"], turnOffTwoStep: false, resetLink: true });
+    expect((await getUserDetail(admin, admin2)).allowed).toEqual({ disable: false, enable: false, roles: [], turnOffTwoStep: false, resetLink: false });
     expect((await getUserDetail(superId, banned)).allowed).toMatchObject({ disable: false, enable: true, roles: ["user"] });
     expect(await code(getUserDetail(admin, "no-such-user"))).toBe("NOT_FOUND");
   });

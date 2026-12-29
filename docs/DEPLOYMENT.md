@@ -451,11 +451,22 @@ A restored backup can bring back events and salts the purge had already deleted,
 
 ## 13. Account email
 
-Email is optional. Without it, password recovery is unavailable, and `REQUIRE_EMAIL_VERIFICATION` must stay `false` (start-up validation enforces this). Keep the administrator's password in a secret store until email works. [EMAIL_DELIVERY.md](EMAIL_DELIVERY.md) covers configuring an SMTP provider and checking delivery.
+Email is optional. Without it, people can't reset their password themselves (the super administrator can make a reset link for them), codes by email aren't available for two-step sign-in, and `REQUIRE_EMAIL_VERIFICATION` must stay `false` (start-up validation enforces this). Keep the administrator's password in a secret store until email works. [EMAIL_DELIVERY.md](EMAIL_DELIVERY.md) covers configuring an SMTP provider and checking delivery.
 
-- **What sends mail:** password-reset links and, with `REQUIRE_EMAIL_VERIFICATION=true`, verification links. Both are valid for one hour, and a reset link works once.
+- **What sends mail:** password-reset links and, with `REQUIRE_EMAIL_VERIFICATION=true`, verification links. Both are valid for one hour, and a reset link works once. Also the codes and notices of [two-step sign-in](USAGE.md#two-step-sign-in).
 - **Restarts:** delivery runs just after the response, so a message queued just before the container stops can be lost. The person can request another link. [Release emails](EMAIL_DELIVERY.md#release-emails) are kept in the database and go out after the restart, except one that was being handed over at that moment.
 - **Logs:** reset and verification tokens are never in request URLs. They travel in the link's `#fragment` and in request bodies, so proxy access logs don't contain them, and the app never logs them in production.
+
+### A lost second step
+
+Someone who can't enter the code of their [two-step sign-in](USAGE.md#two-step-sign-in) any more asks the super administrator, who can turn it off under **Users**. For the super administrator, or after `SERVICE_BASE64_64_AUTHSECRET` changed, use the command on the server. Without `--apply` it only shows what it would do:
+
+```sh
+docker compose -p covalink -f compose.prod.yaml --env-file <env file> exec -T app node scripts/two-step-off.mjs --email=person@example.com
+docker compose -p covalink -f compose.prod.yaml --env-file <env file> exec -T app node scripts/two-step-off.mjs --email=person@example.com --apply
+```
+
+On Coolify, run `node scripts/two-step-off.mjs …` in the terminal of the `app` service. It signs the account out everywhere, disconnects its AI apps and adds an audit entry. The password stays as it is.
 
 ## 14. Checking video and music embeds in production
 

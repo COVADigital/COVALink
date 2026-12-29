@@ -5,6 +5,7 @@ import { AUDIT_ACTIONS, formatAuditEntry } from "@/features/admin/audit-format";
 import {
   ACCOUNT_NAME_MAX,
   changePasswordFormSchema,
+  codeInput,
   DELETE_CONFIRMATION,
   deleteAccountInput,
   emailRequestSchema,
@@ -116,6 +117,14 @@ describe("blocked Better Auth paths and requests", () => {
       "/api/auth/reset-password/abc123",
       "/api/auth/reset-password/abc123/",
       "/api/auth/RESET-PASSWORD/abc",
+      "/api/auth/two-factor",
+      "/api/auth/two-factor/enable",
+      "/api/auth/two-factor/verify-otp/",
+      "/api/auth/TWO-FACTOR/send-otp",
+      "/api/auth//two-factor//verify-totp",
+      "/api/auth/x/../two-factor/verify-backup-code",
+      "/api/auth/two%2Dfactor%2Fget-totp-uri",
+      "/api/auth/two-factor/anything-new",
       "/api/auth/%E0%A4%A", // undecodable
     ];
     for (const p of blocked) expect(isBlockedAuthPath(p), p).toBe(true);
@@ -158,7 +167,31 @@ describe("blocked Better Auth paths and requests", () => {
   });
 
   it("lists exactly the exact-path blocks given to Better Auth's disabledPaths", () => {
-    expect([...BLOCKED_AUTH_PATHS]).toEqual(["/delete-user", "/delete-user/callback", "/verify-email", "/token"]);
+    expect([...BLOCKED_AUTH_PATHS]).toEqual([
+      "/delete-user",
+      "/delete-user/callback",
+      "/verify-email",
+      "/token",
+      "/two-factor/enable",
+      "/two-factor/disable",
+      "/two-factor/get-totp-uri",
+      "/two-factor/verify-totp",
+      "/two-factor/send-otp",
+      "/two-factor/verify-otp",
+      "/two-factor/verify-backup-code",
+      "/two-factor/generate-backup-codes",
+    ]);
+  });
+});
+
+describe("codes for two-step sign-in", () => {
+  it("takes them as people type or paste them, and nothing else", () => {
+    const read = (kind: string, code: string) => codeInput.safeParse({ kind, code }).data?.code;
+    for (const code of ["123456", " 123 456 ", "1 2 3 4 5 6"]) expect(read("code", code)).toBe("123456");
+    for (const code of ["aB3dE-fG7hJ", "aB3dEfG7hJ", " aB3dE fG7hJ\n"]) expect(read("backup", code)).toBe("aB3dE-fG7hJ");
+    for (const code of ["", "12345", "1234567", "12345a", "aB3dE-fG7hJ", "１２３４５６", " ".repeat(40)]) expect(read("code", code)).toBeUndefined();
+    for (const code of ["", "123456", "aB3dE-fG7hJ1", "aB3dE_fG7hJ"]) expect(read("backup", code)).toBeUndefined();
+    expect(codeInput.safeParse({ kind: "other", code: "123456" }).success).toBe(false);
   });
 });
 

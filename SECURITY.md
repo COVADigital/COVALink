@@ -20,6 +20,22 @@ This section describes current behavior, so operators and contributors can judge
 - **Registration:** every sign-up, through the interface or the API, is forced to an ordinary role and an active account. Sign-up is refused until setup completes, while registration is disabled, and in invite-only mode. Role and ban fields can't be set or changed through the account API.
 - **Privileged changes** re-read the acting administrator's role inside the transaction, with row locks. Nobody can change their own role or status, administrators can manage only ordinary users, only the super administrator grants or removes administrator rights, and the super administrator role is never granted or changed. Each change writes an audit entry atomically with it.
 
+### Two-step sign-in
+
+People can add a second step to their password: codes from an authenticator app (TOTP), or codes by email. It's optional, also for administrators, who are reminded of it.
+
+- **One method per account.** Someone with an app can't be sent a code by email instead, so a mailbox alone doesn't replace the app. Codes by email protect less: whoever controls the mailbox can also reset the password.
+- **After the right password** there is no session until the code is right. The browser holds a signed cookie for 10 minutes that only allows trying a code. A connected app's request waits for the code too.
+- **Codes:** an app's code is accepted once, for at most 90 seconds. An emailed code works once, for 10 minutes; a new one replaces it. Backup codes work once.
+- **Limits,** per account whatever the browser or address: 10 codes in 15 minutes, 3 emailed codes in 10 minutes, and 5 passwords in 10 minutes for the settings below. Signing in is counted apart from the settings, so only someone who knows the password can use up its tries and emails. With an app, 10 wrong codes in a row also close the sign-in for 15 minutes.
+- **Changing it** needs the password and, while it's on, a current code or a backup code. An app counts only after its first right code, and codes by email only after one arrived. Turning it on or off ends every other session.
+- **Trusted devices** hold a signed random value for 30 days, renewed at each sign-in. The owner can forget them all. Changing or resetting the password, turning two-step sign-in on or off, and disabling the account do that too. A new password also cancels an app setup that wasn't finished, and other reset links.
+- **Verification links** don't sign in an account with two-step sign-in; they only verify the address. A password reset leaves it on.
+- **Stored:** the app's secret, the backup codes and emailed codes are encrypted with `BETTER_AUTH_SECRET`. Codes and secrets are never logged.
+- **The library's own endpoints** for it answer 404 over HTTP, in every spelling, because these rules live in COVALink's own code.
+- **Getting someone back in:** only the super administrator can turn off another account's two-step sign-in or make a password reset link, with their own password. With both, they can get into any account below theirs. Each is in the audit log, and the person is emailed when the installation can send mail. For the super administrator there is [a command on the server](docs/DEPLOYMENT.md#a-lost-second-step).
+- **Emails** tell the owner when it's turned on or off on the site, when a backup code is used and when new ones are made, if the installation can send mail. The command on the server sends none.
+
 ### Sessions and routes
 
 - Database-backed sessions expire after 30 days and are refreshed daily. Every check reads the current session and user records; nothing is cached in the cookie.
@@ -30,7 +46,7 @@ This section describes current behavior, so operators and contributors can judge
 ### Request forgery and rate limits
 
 - Origin checks are always on: cookie-bearing cross-origin requests, and requests without an origin, are refused.
-- Rate limits are stored in PostgreSQL: sign-in 5 per minute, sign-up 5 per 10 minutes, password reset and verification email 3 per 10 minutes, password change 10 per 10 minutes, account deletion 5 per 10 minutes per account, and 100 per minute otherwise.
+- Rate limits are stored in PostgreSQL: sign-in 5 per minute, sign-up 5 per 10 minutes, password reset and verification email 3 per 10 minutes, password change 10 per 10 minutes, account deletion 5 per 10 minutes per account, and 100 per minute otherwise. [Two-step sign-in](#two-step-sign-in) has its own limits.
 - **Client addresses** come from `X-Forwarded-For` or `X-Real-IP` only when `TRUST_PROXY=true`. The default, `false`, trusts no forwarding header, so all clients share one bucket per endpoint. Set `true` only behind a proxy verified to overwrite both headers ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#trust_proxy)).
 
 ### Security headers
@@ -93,7 +109,7 @@ An account can let its own AI app read its profiles, through a Model Context Pro
 - **No calls to apps:** when an app registers, only its name, return addresses and sign-in settings are kept. Any address the server would have to call itself, such as one to notify about sign-outs, is dropped.
 - **Every request** carries one message and needs an access token in the `Authorization` header, issued for exactly this installation's endpoint. The connection and its profiles are read from the database each time, so changes count at once. A signed-in browser's cookie gives no access, requests from another site's pages are refused, and responses are never cached.
 - **Lifetimes:** access tokens last an hour. Refresh tokens last 30 days, are replaced on each use and are stored as hashes. The answer to a refresh is also kept, encrypted with the server secret, so an app that asks twice within 30 seconds gets the same one; it is deleted at the next token request on the site after that. The signing key is encrypted with the server secret too. An app that keeps being used stays connected until it is disconnected.
-- **Ending it:** **Disconnect** on the Account page, a password reset, and disabling or deleting the account delete the connection and its tokens. Signing out or changing the password doesn't.
+- **Ending it:** **Disconnect** on the Account page, a password reset, and disabling or deleting the account delete the connection and its tokens. Signing out or changing the password doesn't. Turning off someone's two-step sign-in as super administrator, or with the server command, does; turning it on or off yourself doesn't.
 - **Limits:** 60 requests a minute per account, 64 KB per request, 20 connected apps per account, and 30 app registrations an hour for the installation. When a new app registers, registrations older than a day that nobody allowed are deleted, and those disconnected more than 90 days ago.
 - **Logs and audit:** the server logs the tool, a result code and the account's identifier, never content or tokens. Connecting and disconnecting are recorded in the audit log without the app's name.
 - **Accepted:** what an app reads goes to the company that runs it, and COVALink can't take it back. Text on a page could try to steer someone's AI; reading only, the ticked profiles and the missing private data limit what that could reach. Someone can use up the hour's registrations, which stops new connections until the hour is over but not existing ones. With `TRUST_PROXY=false` everyone also shares the limits of 5 registrations and 20 token requests a minute, so one client can hold up other apps' sign-ins and renewals while it keeps going.
@@ -219,4 +235,4 @@ Off until an administrator turns it on.
 - Audit entries are kept indefinitely, and administrators can see every account's email address.
 - Uploaded media is stored locally, so only one app replica is supported.
 - Images are decoded natively by libvips. Re-encoding and the size limits reduce the impact of a decoder bug but can't remove it, so keep sharp and libvips updated. sharp's timeout isn't enforced inside its metadata call, so a stuck call keeps its decode slot.
-- Email-address changes, session lists, two-factor authentication, invitations and administrator-initiated account deletion aren't implemented.
+- Email-address changes, session lists, passkeys, invitations and administrator-initiated account deletion aren't implemented.

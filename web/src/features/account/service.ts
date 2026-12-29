@@ -3,7 +3,7 @@ import { isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { auth } from "@/lib/auth/server";
+import { auth, TWO_STEP_REQUIRED } from "@/lib/auth/server";
 import { resolveSessionUser } from "@/lib/auth/session";
 import { AppError } from "@/lib/errors";
 import { DELETE_CONFIRMATION, deleteAccountInput, verifyEmailInput, type VerifyOutcome } from "./schema";
@@ -83,6 +83,7 @@ export async function verifyEmailToken(requestHeaders: Headers, input: unknown):
     await auth.api.verifyEmail({ query: { token: parsed.data.token }, headers: requestHeaders });
   } catch (err) {
     if (!isAPIError(err)) throw err;
+    if (errorCode(err) === TWO_STEP_REQUIRED) return "verified-only";
     return errorCode(err) === "TOKEN_EXPIRED" ? "expired" : "invalid";
   }
   return before?.emailVerified ? "already-verified" : "verified";

@@ -61,7 +61,34 @@ export const deleteAccountInput = z
   })
   .strict();
 
-export type VerifyOutcome = "verified" | "already-verified" | "expired" | "invalid";
+/** `verified-only`: the address is verified, but two-step sign-in is on, so the link doesn't sign the person in. */
+export type VerifyOutcome = "verified" | "verified-only" | "already-verified" | "expired" | "invalid";
+
+/** How long a sign-in waits for its code, and how long an emailed code works. */
+export const TWO_STEP_MINUTES = 10;
+
+/** Six digits as an app or email shows them, with any spaces. */
+const digits = z
+  .string()
+  .max(32)
+  .transform((v) => v.replace(/\s/g, ""))
+  .pipe(z.string().regex(/^\d{6}$/, "Enter the 6 digits."));
+/** Like `aB3dE-fG7hJ`; the dash may be missing. */
+const backupCode = z
+  .string()
+  .max(32)
+  .transform((v) => v.replace(/[\s-]/g, ""))
+  .pipe(z.string().regex(/^[A-Za-z0-9]{10}$/, "Enter one of your backup codes, like aB3dE-fG7hJ."))
+  .transform((v) => `${v.slice(0, 5)}-${v.slice(5)}`);
+
+export const codeInput = z.discriminatedUnion("kind", [z.object({ kind: z.literal("code"), code: digits }).strict(), z.object({ kind: z.literal("backup"), code: backupCode }).strict()]);
+export type CodeInput = z.output<typeof codeInput>;
+
+const password = z.string().min(1, "Enter your password").max(PASSWORD_MAX);
+export const finishSignInInput = z.object({ proof: codeInput, trustDevice: z.boolean(), query: z.string().max(8192).optional() }).strict();
+/** `proof`: a code of the method in use, needed whenever two-step sign-in is already on. */
+export const twoStepChangeInput = z.object({ password, proof: codeInput.optional() }).strict();
+export const confirmCodeInput = z.object({ code: digits }).strict();
 
 export const verifyEmailInput =z.object({ token: z.string().min(1).max(MAX_TOKEN_LENGTH) }).strict();
 

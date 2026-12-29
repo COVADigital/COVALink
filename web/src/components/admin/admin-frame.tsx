@@ -47,7 +47,8 @@ export async function AdminFrame({ user, section, children }: { user: CurrentUse
       >
         <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-6 sm:px-6 sm:py-8">
           {/* Below 75rem; from there the sidebar lists the same pages under Administration. */}
-          <nav aria-label="Administration" className="-mx-1 overflow-x-auto ed-lg:hidden">
+          {/* `relative`: the hidden words for screen readers would otherwise widen the page. */}
+          <nav aria-label="Administration" className="relative -mx-1 overflow-x-auto ed-lg:hidden">
             <ul className="flex min-w-max gap-1 px-1">
               {allowed.map((s) => (
                 <li key={s.id}>

@@ -118,7 +118,7 @@ web/src/features       domain services: setup, settings, admin, account, profile
 web/src/components     UI: the editor, the shared profile renderer, admin and account screens, ui/ primitives
 web/src/lib            auth, environment, logging, mail, security headers, validation, health
 web/src/db             Drizzle schema and SQL migrations
-web/scripts            migrations, test-database guards, test runners, media:gc, analytics:purge, health check, notices
+web/scripts            migrations, test-database guards, test runners, media:gc, analytics:purge, two-step:off, health check, notices
 web/tests              unit, integration, e2e, browser and deploy suites, with shared support code
 web/third-party        pinned upstream license texts, extracted component notices and release pins
 web/Dockerfile         the production image
