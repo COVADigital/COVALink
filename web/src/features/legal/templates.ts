@@ -28,7 +28,7 @@ This page explains what ${c.siteName} (${c.host}) keeps about the people who use
 
 ## Visitors to a page
 
-- Viewing a page sets no cookies. If you answer or close "Your privacy", your browser remembers that in one cookie.
+- Viewing a page sets no cookies. If you answer or close "Your privacy", your browser remembers that in one cookie. If you open a page that has a lock or a content warning, one cookie keeps that page open for 30 days.
 - Unless you turn off visit statistics, the site counts views and presses of buttons and links for the page's owner. A count records the kind of device (phone, tablet or computer), the website you came from when your browser says so, and the time. It doesn't record your IP address or your browser's full identity.
 - Where the site can tell visitors apart, it counts repeat views with a scrambled daily identifier that can't be turned back into an address and changes every day.
 - Counts are kept for ${c.retentionDays} days. You can stop being counted at any time: open Cookies at the foot of a profile or shop page and turn off Visit statistics. A browser that sends Global Privacy Control isn't counted, unless you allow it here.${c.shortLinks ? "\n- Short links keep only a number of clicks per day, until the link is deleted. If this site's short links use a separate address, your choice isn't sent there; only Global Privacy Control stops that count." : ""}
@@ -94,6 +94,7 @@ ${c.siteName} sets no cookies when you view a page. You can choose whether video
 ## What is set
 
 - When you choose, your browser gets one cookie that remembers it for 6 months. It holds a version number and one letter for each choice, and nothing that identifies you. If you close the question without choosing, the cookie goes when you close your browser.
+- When you open a page that has a lock or a content warning, your browser gets a cookie that keeps that page open for 30 days. It holds which page it is, until when it is open, and a signature. It is needed for the page to open, and is set for no other reason.
 - Page owners who sign in get a cookie that keeps them signed in. It is needed for the site to work. With two-step sign-in, one more cookie waits up to 10 minutes for the code, and another remembers a device for 30 days if they ask for that.
 - The dashboard remembers an owner's chosen colour mode and which of their pages they were editing, in cookies that are set only for signed-in owners.
 ${c.messaging ? "- If you confirm a message to a page's owner, or ask for an emailed sign-in code to reopen a conversation, your browser gets one cookie that lets you reopen your conversations for 30 days. It is renewed when you use a conversation. It is set for no other reason.\n" : ""}- A video or music player on a page loads only after you press play. Its provider may then set its own cookies, which this site doesn't control. If you turned off Videos and music, the site asks you first.

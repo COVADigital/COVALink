@@ -47,7 +47,7 @@ The app is down between steps 2 and 7: seconds to minutes, depending on the data
 
 ### Handling backups
 
-Backups are **security-sensitive**. The database contains password hashes, active session tokens, the connections of AI apps (tokens as hashes; the signing key and the last answer to a refresh encrypted with the server secret), the secrets and backup codes of two-step sign-in (encrypted with the server secret), email addresses (also of visitors who asked for a release email, for as long as you keep the backup) and every profile, including the readable codes and passwords of locked blocks and everything behind them, and the media archive contains people's images.
+Backups are **security-sensitive**. The database contains password hashes, active session tokens, the connections of AI apps (tokens as hashes; the signing key and the last answer to a refresh encrypted with the server secret), the secrets and backup codes of two-step sign-in (encrypted with the server secret), email addresses (also of visitors who asked for a release email, for as long as you keep the backup) and every profile, including the readable codes and passwords of locked blocks and pages and everything behind them, and the media archive contains people's images.
 
 - **Location:** store backups outside the `pgdata` and `media` volumes, and outside anything a web server serves.
 - **Permissions:** keep the 0700 directories and 0600 files the script creates.
@@ -112,7 +112,7 @@ ops/restore.sh --project <target> --from <backup directory> --apply --confirm <t
    - compares the media records with the stored files, key by key;
    - compares the migration level and the media counts with the manifest. More migrations than the backup is accepted; fewer is a discrepancy.
    - **Exit code 4:** any discrepancy. The app isn't started; investigate, then restore again.
-7. **Only then starts `app`** and waits up to 180 seconds for readiness. **Exit code 0** means it's ready. **Exit code 1** means it isn't ready, or it exited; the script stops the app again, so a failed restore never stays up. It does the same if it's interrupted after starting the app.
+7. **Only then starts `app`** (if the backup is older than a lock on a page, read [Pages with a lock or warning](#pages-with-a-lock-or-warning) first) and waits up to 180 seconds for readiness. **Exit code 0** means it's ready. **Exit code 1** means it isn't ready, or it exited; the script stops the app again, so a failed restore never stays up. It does the same if it's interrupted after starting the app.
 
 ### Restoring into a fresh stack (disaster recovery or a drill)
 
@@ -191,6 +191,42 @@ Don't reverse the migration by hand.
 `0023_two_step_sign_in` adds a table for authenticator apps and a column on the accounts table that is off for everyone. No data changes, and an image built before it still runs after it. **The older image doesn't ask for codes: a password alone signs in again**, also for people who turned two-step sign-in on. It counts again once the newer release is back.
 
 `0024_subscriber_emails` adds two columns on the profiles table: a switch for emails about new subscribers, off for every page, and the time of the last one. No data changes, and an image built before it still runs after it. The older image sends none of these emails.
+
+### Pages with a lock or warning
+
+A release from before page locks doesn't know them. **It shows every locked page to everyone.** Before you go back to one, stop the app and take those pages offline, then start the older release:
+
+```sh
+# -U / -d, here and below: your POSTGRES_USER / POSTGRES_DB
+docker stop -t 60 <app container>
+docker exec <db container> psql -U covalink -d covalink -c "update profiles set is_published = false where is_published and ((published->'settings') ? 'access' or jsonb_typeof(published->'settings') is distinct from 'object') returning handle"
+```
+
+It lists the pages it took offline. Their owners must not publish them again until the newer release is back.
+
+**A backup taken before a page was locked** has that page without its lock, and `ops/restore.sh` starts the app by itself. So:
+
+1. Before the restore, list the locked pages and keep their IDs:
+
+   ```sh
+   docker exec <db container> psql -U covalink -d covalink -c "select id, handle from profiles where published is not null and ((published->'settings') ? 'access' or jsonb_typeof(published->'settings') is distinct from 'object')"
+   ```
+
+2. Keep the domain away from the app, and restore.
+3. **After the restore,** take those pages offline in the restored database. Then give the domain back.
+
+   ```sh
+   docker exec <db container> psql -U covalink -d covalink -c "update profiles set is_published = false where id in ('<first id>', '<second id>')"
+   ```
+
+   If you can't make the list, take every page offline:
+
+   ```sh
+   docker exec <db container> psql -U covalink -d covalink -c "update profiles set is_published = false"
+   ```
+4. Their owners set the lock again and publish.
+
+An older backup can also bring back an earlier code. Browsers that opened the page with it less than 30 days ago can then open it again.
 
 ### Profile content written by a newer release
 

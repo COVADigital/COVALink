@@ -119,7 +119,7 @@ async function seed(id: string, theme: unknown, published?: unknown) {
 
 async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
-  const doc = live ? await getPublishedDocument(live) : null;
+  const doc = live ? await getPublishedDocument(live, new Headers()) : null;
   if (!doc) return null;
   return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now() }));
 }

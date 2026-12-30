@@ -17,7 +17,7 @@ const has = (path: string) => sql<boolean>`jsonb_path_exists(${profiles.publishe
 
 /**
  * The paths a sitemap lists, in handle order: published pages of owners who aren't banned, and open shops. Leaves out
- * pages hidden from search engines and pages that send visitors straight to a link (whatever its schedule or rules).
+ * pages hidden from search engines, pages with a lock or warning (also one that can't be read) and pages that send visitors straight to a link (whatever its schedule or rules).
  */
 export async function findSitemapPaths(now: number, limit = MAX_SITEMAP_URLS): Promise<string[]> {
   const rows = await db
@@ -29,7 +29,7 @@ export async function findSitemapPaths(now: number, limit = MAX_SITEMAP_URLS): P
     })
     .from(profiles)
     .innerJoin(users, eq(users.id, profiles.ownerId))
-    .where(and(eq(profiles.isPublished, true), eq(users.banned, false), sql`${profiles.published} #> '{settings,seo,noindex}' is distinct from 'true'::jsonb`))
+    .where(and(eq(profiles.isPublished, true), eq(users.banned, false), sql`${profiles.published} #> '{settings,seo,noindex}' is distinct from 'true'::jsonb`, sql`jsonb_typeof(${profiles.published} -> 'settings') = 'object' and ${profiles.published} #> '{settings,access}' is null`))
     .orderBy(asc(profiles.handle))
     .limit(limit);
   const open = new Set<string>();

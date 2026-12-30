@@ -120,7 +120,7 @@ function imageTheme(url: string, overlayOpacity = 0.7): ThemeInput {
 
 async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
-  const doc = live ? await getPublishedDocument(live) : null;
+  const doc = live ? await getPublishedDocument(live, new Headers()) : null;
   return doc ? renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now() })) : null;
 }
 
@@ -735,7 +735,7 @@ describe("animations", () => {
     expect(html).toContain(`url(&quot;${bg.url}?still=1&quot;)`);
     expect(html).not.toContain(`${bg.url}&quot;`);
     const live = await getLiveProfile("alice");
-    const doc = (await getPublishedDocument(live!))!;
+    const doc = (await getPublishedDocument(live!, new Headers()))!;
     const preview = renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "preview", now: Date.now() }));
     expect(preview).toContain(`<picture class="pp-picture"><source media="(prefers-reduced-motion: reduce)" srcSet="${a.url}?still=1"/><img class="pp-avatar" src="${a.url}"`);
   });

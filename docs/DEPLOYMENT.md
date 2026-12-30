@@ -489,7 +489,7 @@ curl -s https://<domain>/<handle> | grep -c '<iframe'
 
 - [ ] The profile has **one** Content-Security-Policy, and its `frame-src` is exactly the list in `EMBED_FRAME_SOURCES` (`src/features/blocks/embeds.ts`): the YouTube, Vimeo, Spotify, SoundCloud, Streamable, Loom, Twitch, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp, TIDAL, Kick and Rumble player addresses, and nothing else.
 - [ ] `/login` has `frame-src 'none'`.
-- [ ] The profile sets no cookie (a visitor gets one only by answering the privacy banner), and its HTML has 0 iframes.
+- [ ] The profile sets no cookie (a visitor gets one only by answering the privacy banner, or by opening a page that has a lock or warning), and its HTML has 0 iframes.
 
 **2. In a signed-out private window, with the browser's developer tools open on Network and Console:**
 

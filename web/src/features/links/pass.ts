@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
 /**
  * Signed tokens of the locks. The pass proves a visitor unlocked a block, so `/go` can open a pre-save's services or
  * a picture's link, and the contact card can be downloaded; it stops working when the block's lock changes. The
- * return pass and the ticket belong to the email lock, the rest to a pre-save's Get Notified emails. All are signed with
+ * return pass and the ticket belong to the email lock, the page pass to the lock and warning of a whole page, the rest to a pre-save's Get Notified emails. All are signed with
  * the server's secret and, apart from the ones that only remove an address, expire. Nothing is stored.
  */
 export const PASS_SECONDS = 3600;
@@ -17,7 +17,7 @@ export const TICKET_SECONDS = 48 * 3600;
 type Locked = { id: string; config: { lock?: string; lockSecret?: string; lockAge?: string } };
 
 /** Each purpose has a key of its own, so one kind of token can't be used as another, or as anything else signed with the server's secret. */
-function hmac(purpose: "unlock-pass" | "return-pass" | "email-ticket" | "notice-confirm" | "notice-cancel" | "contact-remove", parts: unknown[]) {
+function hmac(purpose: "unlock-pass" | "return-pass" | "email-ticket" | "notice-confirm" | "notice-cancel" | "contact-remove" | "page-pass", parts: unknown[]) {
   const key = createHmac("sha256", env().BETTER_AUTH_SECRET).update(`covalink:${purpose}`).digest();
   return createHmac("sha256", key).update(JSON.stringify(parts)).digest("base64url");
 }
@@ -52,6 +52,22 @@ export function issueReturnPass(profileId: string, block: Locked, now = Date.now
 
 export const hasReturnPass = (pass: string | null | undefined, profileId: string, block: Locked, now = Date.now()): boolean =>
   valid(pass, (expires) => returnSignature(profileId, block, expires), now);
+
+/** How long an opened page stays open in the browser. */
+export const PAGE_PASS_SECONDS = 30 * 86400;
+
+type PageAccess = { warning?: string; lock?: string; secret?: string };
+
+const pageSignature = (profileId: string, { warning = "", lock = "", secret = "" }: PageAccess, expires: number) => hmac("page-pass", [profileId, expires, warning, lock, secret]);
+
+/** Kept in a cookie: this browser opened the page. Another warning, kind of lock, code or password ends it. */
+export function issuePagePass(profileId: string, access: PageAccess, now = Date.now()): string {
+  const expires = expiry(PAGE_PASS_SECONDS, now);
+  return `${expires}.${pageSignature(profileId, access, expires)}`;
+}
+
+export const hasPagePass = (pass: string | undefined, profileId: string, access: PageAccess, now = Date.now()): boolean =>
+  valid(pass, (expires) => pageSignature(profileId, access, expires), now);
 
 /** The shape of an email ticket: `{contactId}.{blockId}.{expires}.{signature}`. */
 export const TICKET_PATTERN = /^([0-9a-f-]{36})\.([0-9a-f-]{36})\.(\d{1,12})\.([A-Za-z0-9_-]{43})$/;

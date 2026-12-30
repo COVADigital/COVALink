@@ -52,7 +52,7 @@ export async function handleVcard(request: Request, profileId: string, blockId: 
   if (!uuid.safeParse(profileId).success || !uuid.safeParse(blockId).success) return notFound(request);
   const live = await getLiveProfileById(profileId);
   if (!live) return notFound(request);
-  const published = await getPublishedDocument(live);
+  const published = await getPublishedDocument(live, request.headers);
   const block = published?.blocks.find((b) => b.id === blockId);
   if (!published || !block || block.type !== "contact" || !isPublicNow(block, published.blocks, Date.now())) return notFound(request);
   // A locked card is built only for a visitor who has unlocked it.
@@ -71,7 +71,7 @@ export async function handleCardVcard(request: Request, profileId: string): Prom
   if (!uuid.safeParse(profileId).success) return notFound(request);
   const live = await getLiveProfileById(profileId);
   if (!live) return notFound(request);
-  const published = await getPublishedDocument(live);
+  const published = await getPublishedDocument(live, request.headers);
   if (!published) return notFound(request);
   const card = await getCard(live.id, published.header.displayName);
   if (!card.saveContact || !card.contact) return notFound(request);

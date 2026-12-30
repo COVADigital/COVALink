@@ -669,6 +669,63 @@
     font-size: 0.875em;
     font-weight: 600;
   }
+  /* The screen in front of a page with a lock or a warning. */
+  .pp-gate {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: var(--pp-items, center);
+    width: min(100%, 23rem);
+    margin: 1rem auto 0;
+    line-height: 1.45;
+  }
+  .pp-gate p {
+    margin: 0;
+  }
+  .pp-gate .pp-gate-badge {
+    padding: 0.15rem 0.7rem;
+    border: 1px solid;
+    border-radius: 999px;
+    font-size: 0.875em;
+    font-weight: 650;
+  }
+  .pp-gate-message {
+    white-space: pre-line;
+  }
+  .pp-gate-form {
+    display: grid;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 0.5rem;
+  }
+  .pp-gate-form label {
+    font-weight: 550;
+  }
+  .pp-gate-form input:not([type="hidden"]) {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0 0.85rem;
+    border: 1px solid;
+    border-radius: min(var(--pp-btn-radius, 12px), 1.5rem);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    /* Phones zoom in on a smaller field. */
+    font-size: max(1rem, 16px);
+  }
+  .pp-gate-form input:focus-visible {
+    outline: 2px solid;
+    outline-offset: 2px;
+  }
+  .pp-gate-form .pp-gate-problem {
+    font-weight: 550;
+  }
+  .pp-gate-form .pp-btn {
+    width: 100%;
+    margin-top: 0.25rem;
+    font-family: inherit;
+    font-size: inherit;
+    cursor: pointer;
+  }
   .pp-footer {
     margin-top: 2rem;
     font-size: 0.75em;

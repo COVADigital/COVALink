@@ -150,18 +150,18 @@ describe("about this account data", () => {
         SOCIAL("00000000-0000-4000-8000-000000000003", [{ platform: "github", url: "https://github.com/alice" }], { visible: false }),
       ],
     });
-    const about = await getAboutAccount("alice");
+    const about = await getAboutAccount("alice", new Headers());
     expect(about).toMatchObject({ handle: "alice", displayName: "Alice Ames", image: undefined, platforms: ["YouTube", "Instagram"], shopOpen: false });
     expect(about!.joined).toBeInstanceOf(Date);
-    expect(await getAboutAccount("nobody")).toBeNull();
+    expect(await getAboutAccount("nobody", new Headers())).toBeNull();
   });
 
   it("is on for pages saved before the switch existed, and gone once the owner turns it off", async () => {
     await publish({ blocks: [] });
-    expect(await getAboutAccount("alice")).not.toBeNull();
+    expect(await getAboutAccount("alice", new Headers())).not.toBeNull();
     await publish({ blocks: [], aboutAccount: false }, 1);
-    expect(await getAboutAccount("alice")).toBeNull();
+    expect(await getAboutAccount("alice", new Headers())).toBeNull();
     await publish({ blocks: [], aboutAccount: true }, 2);
-    expect(await getAboutAccount("alice")).not.toBeNull();
+    expect(await getAboutAccount("alice", new Headers())).not.toBeNull();
   });
 });

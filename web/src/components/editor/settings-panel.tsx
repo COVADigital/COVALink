@@ -5,13 +5,15 @@ import Link from "next/link";
 import { useContext, useState } from "react";
 import { AudienceContext, SubscribeNotes, type BlockEditorProps } from "@/components/editor/block-editors";
 import { ImageDialog, SocialDialog } from "@/components/editor/content/profile-summary";
-import { ChoiceGroup } from "@/components/editor/design/choice-tiles";
+import { ChoiceGroup, PANEL_ROW } from "@/components/editor/design/choice-tiles";
 import { SwitchRow } from "@/components/editor/design/fields";
+import { Label } from "@/components/ui/label";
 import { CONTROL, ImageRow, TextRow } from "@/components/editor/header/header-panel";
 import type { BlockListState } from "@/components/editor/use-block-list";
 import type { ViewDocument } from "@/components/profile/profile-view";
 import { countWords, MAX_ABOUT_WORDS, strengthOf, type StrengthStep, type Subject } from "@/features/profiles/discoverability";
 import { pageSummary } from "@/features/profiles/metadata";
+import { UNREADABLE_ACCESS, type AccessForm } from "@/features/profiles/page-access";
 
 const CARD = "grid min-w-0 gap-5 rounded-cl-lg border border-cl-line bg-cl-surface p-4 ed-md:p-5";
 
@@ -53,12 +55,110 @@ export function CommunicationSettings({ subscribeButton, onSubscribeButton }: { 
   );
 }
 
+/** Visibility and access: a warning and a lock in front of the whole page. Fields of the header form, like the rest of Settings. */
+export function AccessSettings({ value, errors, onChange }: { value: AccessForm; errors: { secret?: string; message?: string }; onChange: (next: Partial<AccessForm>) => void }) {
+  const { warning, lock, secret, message, unreadable } = value;
+  const code = lock === "code";
+  const field = (id: string, note: string, error?: string) => ({
+    id,
+    form: "header-form",
+    "aria-invalid": error ? (true as const) : undefined,
+    "data-problem": error ? "" : undefined,
+    "aria-describedby": error ? `${id}-error ${id}-${note}` : `${id}-${note}`,
+  });
+  return (
+    <section id="page-access" aria-labelledby="access-heading" className="grid min-w-0 gap-3">
+      <h3 id="access-heading" className="text-base font-semibold">
+        Visibility and access
+      </h3>
+      <div className={CARD}>
+        {unreadable && (
+          <div role="alert" className="grid justify-items-start gap-2 text-sm">
+            <p className="text-cl-danger">{UNREADABLE_ACCESS}</p>
+            <button type="button" data-problem="" onClick={() => onChange({})} className="min-h-11 rounded-full border border-cl-line-strong px-4 font-medium outline-none focus-visible:ring-2 focus-visible:ring-cl-accent">
+              Remove it
+            </button>
+          </div>
+        )}
+        <SwitchRow id="page-warning" label="Sensitive content warning" checked={warning !== ""} onChange={(on) => onChange({ warning: on ? "sensitive" : "" })} />
+        {warning && (
+          <ChoiceGroup
+            legend="Label"
+            name="page-warning-label"
+            variant="pills"
+            className="grid-cols-2"
+            testId="page-warning-label"
+            value={warning}
+            choices={[
+              { value: "18", label: "18+" },
+              { value: "21", label: "21+" },
+              { value: "25", label: "25+" },
+              { value: "sensitive", label: "Sensitive content" },
+            ]}
+            onChange={(next) => onChange({ warning: next })}
+          />
+        )}
+        <div className="grid gap-5 border-t border-cl-line pt-5">
+          <SwitchRow id="page-lock" label="Lock your page" checked={lock !== ""} onChange={(on) => onChange({ lock: on ? "code" : "", secret: "" })} />
+          {lock && (
+            <>
+              <ChoiceGroup
+                legend="Visitors enter"
+                name="page-lock-kind"
+                variant="pills"
+                className="grid-cols-2"
+                testId="page-lock-kind"
+                value={lock}
+                choices={[
+                  { value: "code", label: "A code" },
+                  { value: "password", label: "A password" },
+                ]}
+                onChange={(next) => onChange({ lock: next, secret: "" })}
+              />
+              <div className={`${PANEL_ROW} items-start!`}>
+                <Label htmlFor="page-secret" className="ed-md:pt-3.5">
+                  {code ? "Code" : "Password"}
+                </Label>
+                <div className="grid min-w-0 gap-1.5">
+                  <input
+                    {...field("page-secret", "hint", errors.secret)}
+                    value={secret}
+                    inputMode={code ? "numeric" : undefined}
+                    maxLength={code ? 8 : 64}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => onChange({ secret: e.target.value })}
+                    className={`${CONTROL} h-11.5`}
+                  />
+                  {errors.secret && (
+                    <p id="page-secret-error" className="px-1 text-xs text-cl-danger">
+                      {errors.secret}
+                    </p>
+                  )}
+                  <p id="page-secret-hint" className="px-1 text-xs text-cl-ink-2">
+                    {code ? "8 digits are much harder to guess than 6." : "At least 8 characters, and not one you use elsewhere."}
+                  </p>
+                </div>
+              </div>
+              <TextRow id="page-message" label="Message (optional)" used={message.length} limit={200} error={errors.message}>
+                <textarea {...field("page-message", "count", errors.message)} rows={3} value={message} onChange={(e) => onChange({ message: e.target.value })} className={`${CONTROL} resize-y py-3`} />
+              </TextRow>
+            </>
+          )}
+        </div>
+        {(warning || lock) && <p className="text-xs text-cl-ink-2">Takes effect when you publish. Search engines won&apos;t list this page.</p>}
+      </div>
+    </section>
+  );
+}
+
 /**
  * Discoverability: how the page appears in search and when it is shared, the text about its owner, and what is left
  * to do to be found. Everything is a field of the header form, so it saves and publishes with the page. The two
  * examples use the page's own metadata, so they can't promise something else.
  */
 export function DiscoverabilitySettings({
+  closed,
   page,
   now,
   address,
@@ -73,6 +173,8 @@ export function DiscoverabilitySettings({
   disabled,
   onStep,
 }: {
+  /** A lock or warning is on: search engines never list the page, and a shared link shows only its name. */
+  closed: boolean;
   /** The page as the preview shows it. */
   page: ViewDocument;
   now: number;
@@ -94,7 +196,8 @@ export function DiscoverabilitySettings({
   const [open, setOpen] = useState<"picture" | "social" | null>(null);
   const { seo, about = "", aboutAccount, subject, shareImage } = page.settings;
   const { steps, level } = strengthOf(page, now);
-  const summary = pageSummary(page, address.siteName);
+  const summary = closed ? { title: page.header.displayName, description: "", image: undefined, large: false } : pageSummary(page, address.siteName);
+  const hidden = seo.noindex || closed;
   const host = new URL(address.origin).host;
   const look = LEVELS[level];
 
@@ -144,7 +247,7 @@ export function DiscoverabilitySettings({
             onOpen={() => setOpen("picture")}
           />
           <div className="grid min-w-0 gap-4 rounded-2xl bg-cl-inset p-4">
-            {!seo.noindex && (
+            {!hidden && (
               <figure className="grid min-w-0 gap-1.5" data-testid="search-example">
                 <figcaption className="text-xs font-medium text-cl-ink-2">In search results</figcaption>
                 <div className="grid w-full max-w-md min-w-0 gap-0.5 rounded-xl bg-cl-surface p-3.5">
@@ -202,13 +305,13 @@ export function DiscoverabilitySettings({
             <h4 id="strength-heading" tabIndex={-1} className="rounded-sm text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-cl-accent">
               Discoverability strength
             </h4>
-            {!seo.noindex && (
+            {!hidden && (
               <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${look.pill}`} data-testid="strength-level">
                 {level}
               </span>
             )}
           </div>
-          {seo.noindex ? (
+          {hidden ? (
             <p className="text-sm text-cl-ink-2">This page is hidden from search engines.</p>
           ) : (
             <div className="grid grid-cols-3 gap-2" aria-hidden="true">

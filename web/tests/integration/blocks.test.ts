@@ -135,7 +135,7 @@ async function seed(id: string, draftBlocks: unknown[], publishedBlocks?: unknow
 
 async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
-  const doc = live ? await getPublishedDocument(live) : null;
+  const doc = live ? await getPublishedDocument(live, new Headers()) : null;
   if (!doc) return null;
   return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now() }));
 }
@@ -375,7 +375,7 @@ describe("compatibility with stored blocks", () => {
     await expectEveryWriteRefused(id, 1, toBlockInput(toEditorItems(owned.draft.blocks)));
 
     const live = await getLiveProfile("alice");
-    expect((await getPublishedDocument(live!))?.blocks).toHaveLength(MAX_BLOCKS);
+    expect((await getPublishedDocument(live!, new Headers()))?.blocks).toHaveLength(MAX_BLOCKS);
 
     const before = await rawRow(id);
     expect(await code(svc.revertDraft(alice, id, { expectedRevision: 0 }))).toBe("CONFLICT");

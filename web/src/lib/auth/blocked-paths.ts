@@ -35,6 +35,24 @@ export const BLOCKED_AUTH_PATHS = [
 /** What a connected app calls itself; open only while the site switch is on (features/connected-apps/gate.ts). */
 const APP_PATHS: readonly string[] = ["/oauth2/authorize", "/oauth2/token", "/oauth2/register", "/oauth2/revoke", "/jwks"];
 
+/**
+ * Every address under `/api/auth` that answers: what COVALink's own pages call, what apps call, and the library's own
+ * session and error addresses. A new client call needs its address here.
+ */
+const KNOWN_PATHS: readonly string[] = [
+  "/sign-in/email",
+  "/sign-up/email",
+  "/sign-out",
+  "/request-password-reset",
+  "/reset-password",
+  "/change-password",
+  "/send-verification-email",
+  "/update-user",
+  "/get-session",
+  "/error",
+  ...APP_PATHS,
+];
+
 const AUTH_BASE = "/api/auth";
 
 /**
@@ -71,6 +89,14 @@ export function isBlockedAuthPath(pathname: string): boolean {
   if ((BLOCKED_AUTH_PATHS as readonly string[]).includes(rest)) return true;
   if (/^\/(oauth2|admin|two-factor|\.well-known)(\/|$)/.test(rest) && !APP_PATHS.includes(rest)) return true;
   return rest.startsWith("/reset-password/") || rest.startsWith("/delete-user/") || rest.startsWith("/verify-email/");
+}
+
+/**
+ * Whether a path is one of `KNOWN_PATHS`, spelled exactly so but for one trailing slash. Better Auth counts a request
+ * for its limits before it looks for the endpoint, so every made-up address would leave a row in the database.
+ */
+export function isKnownAuthPath(pathname: string): boolean {
+  return pathname.startsWith(`${AUTH_BASE}/`) && KNOWN_PATHS.includes(pathname.slice(AUTH_BASE.length).replace(/\/$/, ""));
 }
 
 /** The endpoint a connected app's request reaches (`/oauth2/token`), or null for every other path. */

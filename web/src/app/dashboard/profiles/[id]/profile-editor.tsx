@@ -23,13 +23,14 @@ import { EnhanceTakeover } from "@/components/editor/enhance/enhance-takeover";
 import { newItems, readPage } from "@/components/editor/enhance/page-blocks";
 import type { Changes } from "@/components/editor/enhance/tips";
 import { HeaderPanel } from "@/components/editor/header/header-panel";
-import { CommunicationSettings, DiscoverabilitySettings } from "@/components/editor/settings-panel";
+import { AccessSettings, CommunicationSettings, DiscoverabilitySettings } from "@/components/editor/settings-panel";
 import { useMediaLibrary } from "@/components/editor/media-picker";
 import { useBlockList } from "@/components/editor/use-block-list";
 import { WorkspaceDrawer, type WorkspaceLink } from "@/components/editor/workspace-nav";
 import { blocksFor } from "@/components/profile/blocks";
 import type { Block } from "@/features/blocks/block";
-import type { PreviewSite } from "@/components/profile/footer-preview";
+import { previewFooter, type PreviewSite } from "@/components/profile/footer-preview";
+import { PageGate } from "@/components/profile/page-gate";
 import { ProfileView, type ProfileViewName, type ViewDocument } from "@/components/profile/profile-view";
 import {
   AlertDialog,
@@ -57,6 +58,7 @@ import { publishAction, revertDraftAction, saveDraftAction, setPagePurposeAction
 import { DEFAULT_SHOP, type ProfileDocument, type ShopSettings } from "@/features/profiles/document";
 import { aboutTextSchema, SUBJECTS, type Subject } from "@/features/profiles/discoverability";
 import type { Followers } from "@/features/profiles/followers";
+import { accessForm, accessFormSchema, accessOf, closedPage, type PageAccess } from "@/features/profiles/page-access";
 import { suggestedBlocks, type Purpose } from "@/features/profiles/page-types";
 import type { MediaLibrary } from "@/features/media/types";
 import { shopInputSchema, type DraftPatchInput, type IncompleteDraft } from "@/features/profiles/draft-input";
@@ -127,11 +129,12 @@ const formSchema = z.object({
   // The total and its date, or both empty. Set only by a dialog that has checked them.
   followers: z.string(),
   followersAsOf: z.string(),
+  access: accessFormSchema,
 });
 type Values = z.infer<typeof formSchema>;
 
 /** Form values of a stored draft, or of an unfinished one exactly as it was typed. */
-function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, about, shareImage, subject, shop, followers }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "aboutAccount" | "about" | "shareImage" | "subject" | "shop" | "followers">, stored?: ProfileDocument["settings"]): Values {
+function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, about, shareImage, subject, shop, followers, access }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "aboutAccount" | "about" | "shareImage" | "subject" | "shop" | "followers"> & { access?: PageAccess | "unreadable" | null }, stored?: ProfileDocument["settings"]): Values {
   const total = followers === undefined ? stored?.followers : followers;
   return {
     displayName: header.displayName,
@@ -150,21 +153,23 @@ function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, ab
     shop: shop ?? stored?.shop ?? DEFAULT_SHOP,
     followers: total ? String(total.count) : "",
     followersAsOf: total?.asOf ?? "",
+    // A kept `null` means it was turned off.
+    access: accessForm(access === undefined ? stored?.access : access),
   };
 }
 
 /** The form as `useWatch` reports it: every field may be missing, a nested one too. */
-type LiveValues = Omit<Partial<Values>, "shop"> & { shop?: Partial<ShopSettings> };
+type LiveValues = Omit<Partial<Values>, "shop" | "access"> & { shop?: Partial<ShopSettings> };
 
 const followersOf = ({ followers, followersAsOf }: LiveValues): Followers | null => (followers && followersAsOf ? { count: Number(followers), asOf: followersAsOf } : null);
 
-const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, aboutAccount: doc.settings.aboutAccount, about: doc.settings.about, shareImage: doc.settings.shareImage, subject: doc.settings.subject, shop: doc.settings.shop, followers: doc.settings.followers });
+const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, aboutAccount: doc.settings.aboutAccount, about: doc.settings.about, shareImage: doc.settings.shareImage, subject: doc.settings.subject, shop: doc.settings.shop, followers: doc.settings.followers, access: doc.settings.access });
 
 /**
  * `theme` is sent only when the appearance changed: an omitted theme keeps
  * the stored one exactly, so a content save never rewrites it.
  */
-function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; shop?: ShopSettings; followers?: Followers | null }): DraftPatchInput {
+function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; shop?: ShopSettings; followers?: Followers | null; access?: PageAccess | null }): DraftPatchInput {
   return {
     header: { displayName: v.displayName, bio: v.bio, avatarUrl: v.avatarUrl || undefined },
     seo: { title: v.seoTitle || undefined, description: v.seoDescription || undefined, noindex: v.noindex },
@@ -176,6 +181,7 @@ function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; 
     ...(extra.subject !== undefined ? { subject: extra.subject } : {}),
     ...(extra.shop !== undefined ? { shop: extra.shop } : {}),
     ...(extra.followers !== undefined ? { followers: extra.followers } : {}),
+    ...(extra.access !== undefined ? { access: extra.access } : {}),
     ...(extra.blocks ? { blocks: extra.blocks } : {}),
     ...(extra.theme ? { theme: extra.theme } : {}),
     ...(extra.replaceTheme ? { replaceTheme: extra.replaceTheme } : {}),
@@ -221,7 +227,7 @@ type View = "edit" | "preview";
 
 
 /** The header form is split over two sections; these fields are in Settings. */
-const SETTINGS_FIELDS: (keyof Values)[] = ["seoTitle", "seoDescription", "noindex", "about", "shareImage", "subject"];
+const SETTINGS_FIELDS: (keyof Values)[] = ["seoTitle", "seoDescription", "noindex", "about", "shareImage", "subject", "access"];
 /** What Cancel in the Header and Design sections puts back, with the theme. */
 const HEADER_FIELDS = ["displayName", "bio", "avatarUrl"] as const;
 const sectionOf = (errors: FieldErrors<Values>): Tab =>
@@ -305,6 +311,7 @@ export function ProfileEditor({
   const aboutAccount = useWatch({ control, name: "aboutAccount" });
   const { about, shareImage, subject } = live;
   const shop = useWatch({ control, name: "shop" });
+  const access = useWatch({ control, name: "access" });
   const changeShop = (patch: Partial<ShopSettings>) => setValue("shop", { ...shop, ...patch }, { shouldDirty: true });
   // The settings beside SEO and the follower total are sent only once they were changed; otherwise the stored (or kept) ones stand.
   const settingsPatch = {
@@ -316,6 +323,7 @@ export function ProfileEditor({
     ...(dirtyFields.subject ? { subject } : {}),
     ...(dirtyFields.shop ? { shop } : {}),
     ...(dirtyFields.followers || dirtyFields.followersAsOf ? { followers: followersOf(live) } : {}),
+    ...(dirtyFields.access ? { access: accessOf(access) } : {}),
   };
   const blocks = useBlockList(
     profile.draft.blocks,
@@ -567,6 +575,8 @@ export function ProfileEditor({
       setError("shareImage", { type: "server", message: shareError });
       show("settings");
     }
+    // Its message is on the settings themselves; a patch's other problems with it are the form's own.
+    if (problems.fieldErrors?.access) show("settings");
     const themeErrors = Object.keys(problems.fieldErrors ?? {}).filter((k) => k.startsWith("theme."));
     if (themeErrors.length) {
       appearance.applyServerErrors(problems.fieldErrors ?? {});
@@ -625,8 +635,10 @@ export function ProfileEditor({
     show(sectionOf(fieldErrors));
     markInvalid(kind, HEADER_INVALID);
     const first = Object.keys(fieldErrors)[0] as keyof Values | undefined;
-    // The image is chosen in a dialog, so its button stands for the field.
-    if (first) requestAnimationFrame(() => (first === "avatarUrl" ? document.getElementById("avatar-button")?.focus() : setFocus(first)));
+    if (!first) return;
+    // The image is chosen in a dialog, so its button stands for the field; the lock's fields aren't registered one by one.
+    const stand = first === "avatarUrl" ? "#avatar-button" : first === "access" ? "#page-access [data-problem]" : null;
+    requestAnimationFrame(() => (stand ? document.querySelector<HTMLElement>(stand)?.focus() : setFocus(first)));
   };
 
   /**
@@ -767,6 +779,9 @@ export function ProfileEditor({
   const notShown = blocks.viewBlocks.filter((b) => b.type !== "product" || b.config.onPage).length - blocksFor(blocks.viewBlocks, { now, visitor: visitor ?? undefined, subscribeLive: visitorsGet.subscribeLive, message: visitorsGet.messages }).length;
   const viewingAs = visitor && (["country", "platform", "device", "language"] as const).flatMap((on) => (visitor[on] ? [visitorLabel(on, visitor[on])] : [])).join(", ");
   const page = previewDocument(profile.draft, live, blocks.viewBlocks, appearance.previewTheme);
+  // What visitors get before the page opens; the preview shows it only beside its settings.
+  const pageAccess = access.unreadable ? "unreadable" : accessOf(access);
+  const closed = pageAccess && closedPage(page, pageAccess);
   const share = { pageUrl: `${profile.origin}/${profile.handle}`, profileId: profile.id };
   // The profile header, edited in the Header section and from the top of Content.
   const header: HeaderFields = {
@@ -1113,7 +1128,13 @@ export function ProfileEditor({
                 <AudienceContext value={audience}>
                   <CommunicationSettings subscribeButton={subscribeButton} onSubscribeButton={(v) => setValue("subscribeButton", v, { shouldDirty: true })} />
                 </AudienceContext>
+                <AccessSettings
+                  value={access}
+                  errors={{ secret: errors.access?.secret?.message, message: errors.access?.message?.message }}
+                  onChange={(next) => setValue("access", { ...access, ...next, unreadable: false }, { shouldDirty: true, shouldValidate: Boolean(errors.access) })}
+                />
                 <DiscoverabilitySettings
+                  closed={closed !== null}
                   page={page}
                   now={now}
                   address={{ origin: profile.origin, handle: profile.handle, siteName: profile.footerSite.siteName }}
@@ -1195,6 +1216,9 @@ export function ProfileEditor({
                   framed ? "h-[calc(100%/var(--preview-scale))] w-(--preview-width) origin-top-left scale-(--preview-scale) overflow-y-auto [scrollbar-width:none]" : ""
                 }`}
               >
+                {closed && tab === "settings" ? (
+                  <PageGate page={closed} mode="preview" profileId={profile.id} footer={previewFooter(page, false, now, profile.footerSite)} />
+                ) : (
                 <ProfileView
                   document={page}
                   verified={profile.verified}
@@ -1211,6 +1235,7 @@ export function ProfileEditor({
                     if (blocks.open) blocks.close();
                   }}
                 />
+                )}
               </div>
             </div>
             {viewAsOpen && (

@@ -23,6 +23,13 @@ export function pageSummary({ header, settings }: Pick<ProfileDocument, "header"
   };
 }
 
+/** A page closed by its lock or warning tells search engines and link previews its name, and nothing else. */
+export const closedMetadata = (name: string): Metadata => ({
+  title: { absolute: name },
+  description: null,
+  robots: { index: false, follow: false },
+});
+
 /**
  * Metadata for a public profile or its shop, derived only from the *published* document
  * (callers must never pass a draft). Canonical URL is the lowercase handle on

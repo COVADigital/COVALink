@@ -19,9 +19,9 @@ export interface MediaReference {
 /**
  * Fields shown as plain text, never as an image. Saving doesn't check them, so if they counted,
  * anyone could keep another user's image from being deleted by typing its address as their name.
- * An unfinished draft is kept under `incomplete`, with `seo` and `about` at its top.
+ * An unfinished draft is kept under `incomplete`, with `seo`, `about` and `access` at its top.
  */
-const TEXT_PATHS = new Set(["header.displayName", "header.bio", "settings.seo.title", "settings.seo.description", "settings.about", "seo.title", "seo.description", "about"]);
+const TEXT_PATHS = new Set(["header.displayName", "header.bio", "settings.seo.title", "settings.seo.description", "settings.about", "settings.access.message", "settings.access.secret", "seo.title", "seo.description", "about", "access.message", "access.secret"]);
 const isText = (path: (string | number)[]) => TEXT_PATHS.has((path[0] === "incomplete" ? path.slice(1) : path).join("."));
 
 /** Iterative (no recursion limit), so arbitrarily deep stored JSON is still scanned completely. */

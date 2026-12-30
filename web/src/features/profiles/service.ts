@@ -27,6 +27,7 @@ import {
 } from "./draft-input";
 import type { Subject } from "./discoverability";
 import type { Followers } from "./followers";
+import { readAccess, UNREADABLE_ACCESS } from "./page-access";
 import { PAGE_GOAL_IDS, PAGE_TYPE_IDS, readPurpose } from "./page-types";
 
 /**
@@ -260,7 +261,7 @@ function readIncomplete(storedDraft: unknown): IncompleteDraft | null {
  * draft is unfinished, those are the kept ones, not the last valid ones, so
  * an unfinished part is never dropped or published by leaving it out.
  */
-function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; shop?: ShopSettings; followers?: Followers | null; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
+function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; shop?: ShopSettings; followers?: Followers | null; access?: SavablePatch["access"]; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
   if (!kept) return patch;
   return {
     ...patch,
@@ -272,6 +273,7 @@ function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean;
     subject: patch.subject ?? kept.subject,
     shop: patch.shop ?? kept.shop,
     followers: patch.followers === undefined ? kept.followers : patch.followers,
+    access: patch.access === undefined ? kept.access : patch.access,
     blocks: patch.blocks ?? kept.blocks,
     theme: patch.theme ?? (patch.replaceTheme === undefined ? kept.theme : undefined),
   };
@@ -320,6 +322,7 @@ async function keepIncomplete(
     ...(patch.subject !== undefined ? { subject: patch.subject } : {}),
     ...(patch.shop !== undefined ? { shop: patch.shop } : {}),
     ...(patch.followers !== undefined ? { followers: patch.followers } : {}),
+    ...(patch.access !== undefined ? { access: patch.access } : {}),
     ...(blocks ? { blocks: blocks.draft } : {}),
     ...(theme ? { theme } : {}),
     issues: {
@@ -341,7 +344,7 @@ async function keepIncomplete(
  * `doc` is the validated, parsed view (returned to the editor); `write` is
  * what gets stored: the stored JSON with only the parts the client changed
  * replaced. Stored blocks the client didn't edit, the theme when the client
- * didn't send one, settings other than SEO, the About text, the share picture and the subject, the branding flag, the shop settings and the follower total, and unrelated fields are kept
+ * didn't send one, settings other than SEO, the About text, the share picture and the subject, the branding flag, the shop settings, the follower total and the page's lock and warning, and unrelated fields are kept
  * exactly as stored. Parsing is a canonical view that can strip unknown keys,
  * so it never stands in for stored data. `theme` classifies
  * the theme being written.
@@ -388,6 +391,11 @@ function parseDocument(draft: Record<string, unknown>, theme: StoredTheme, failu
   return r.data;
 }
 
+/** A lock or warning this version can't read is never published: the owner sets it again or removes it first. */
+function assertReadableAccess(draft: Record<string, unknown>) {
+  if (readAccess(draft.settings) === "unreadable") throw new AppError(UNREADABLE_ACCESS, "VALIDATION", { access: [UNREADABLE_ACCESS] });
+}
+
 /**
  * Merges a draft patch into the stored draft. Settings other than SEO are
  * taken from the stored JSON, never from the client. Without a block list the
@@ -408,6 +416,8 @@ function mergePatch(storedDraft: unknown, storedPublished: unknown, patch: Draft
   // A patch that validates replaces any unfinished draft kept beside the stored one.
   const raw = { ...asObject(storedDraft) };
   delete raw.incomplete;
+  // A patch that says nothing about a lock that can't be read must neither drop it nor publish it.
+  if (patch.access === undefined) assertReadableAccess(raw);
   const settings = asObject(raw.settings);
   const stored = refuseProtected(storedDraft, storedPublished);
 
@@ -438,6 +448,7 @@ function mergePatch(storedDraft: unknown, storedPublished: unknown, patch: Draft
     ...(patch.subject === undefined ? {} : { subject: patch.subject }),
     ...(patch.shop === undefined ? {} : { shop: patch.shop }),
     ...(patch.followers === undefined ? {} : { followers: patch.followers ?? undefined }),
+    ...(patch.access === undefined ? {} : { access: patch.access ?? undefined }),
   };
   const merged = { ...raw, header: patch.header, settings: { ...settings, seo: patch.seo, ...changed }, blocks, theme };
   const doc = parseDocument(merged, themeState, "This profile's saved content is invalid and can't be updated.");
@@ -451,6 +462,7 @@ function storedDocument(storedDraft: unknown): MergedDraft {
   const raw = asObject(storedDraft);
   // Fail closed: a readable unfinished draft is validated as a patch by the caller, so this one is unreadable.
   if ("incomplete" in raw) throw new AppError(INCOMPLETE_MESSAGE, "VALIDATION");
+  assertReadableAccess(raw);
   const theme = assessStoredTheme(raw.theme);
   const doc = parseDocument(raw, theme, "This profile's saved content is invalid and can't be published.");
   return { doc, write: raw as unknown as ProfileDocument, theme };
@@ -629,9 +641,9 @@ async function publishIn(
     assertRevision(row.draftRevision, expectedRevision);
     const kept = readIncomplete(row.draft);
     const patch = sent
-      ? withCovers(withKept(sent, kept), row, found)
+      ? withCovers(kept ? parseOrThrow(draftPatchSchema, withKept(sent, kept)) : sent, row, found)
       : kept
-        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, aboutAccount: kept.aboutAccount, about: kept.about, shareImage: kept.shareImage, subject: kept.subject, shop: kept.shop, followers: kept.followers, blocks: kept.blocks, theme: kept.theme })
+        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, aboutAccount: kept.aboutAccount, about: kept.about, shareImage: kept.shareImage, subject: kept.subject, shop: kept.shop, followers: kept.followers, access: kept.access, blocks: kept.blocks, theme: kept.theme })
         : undefined;
     if (patch) assertExternalAvatar(patch.header.avatarUrl);
     const merged = patch

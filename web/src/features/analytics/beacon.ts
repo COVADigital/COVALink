@@ -68,19 +68,19 @@ export async function handleViewBeacon(request: Request, deps: Partial<BeaconDep
     const base = { profileId: live.id, ownerId: live.ownerId, headers: request.headers };
     const kind = "k" in data ? data.k : "view";
     try {
+      // Null too while the page is closed to this visitor, so the screen in front of it never counts as a view.
+      const doc = await getPublishedDocument(live, request.headers);
       if (kind === "press") {
         const { b, t } = data as { b?: string; t?: string };
-        const doc = await getPublishedDocument(live);
         // Messaging is looked up only for the presses that depend on it.
         const asksMessages = doc && (t === "message" || doc.blocks.some((x) => x.id === b && x.type === "message"));
         if (doc && isCountablePress(doc, b, t, Date.now(), asksMessages ? await messagesAvailable(live) : false)) {
           await record({ ...base, type: "click", blockId: b, target: t });
         }
       } else if (kind === "shop") {
-        const doc = await getPublishedDocument(live);
         const view = data as { s?: string; r?: string };
         if (doc && isShopOpen(doc, Date.now())) await record({ ...base, type: "shop_view", source: parseSource(view.s), referrer: view.r ?? null });
-      } else {
+      } else if (doc) {
         const view = data as { s?: string; r?: string };
         await record({ ...base, type: "view", source: parseSource(view.s), referrer: view.r ?? null });
       }

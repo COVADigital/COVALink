@@ -72,7 +72,7 @@ export async function handleUnlock(request: Request, deps: Partial<ClickDeps & {
   if (!parsed.success) return json(400);
   const { p, b, r, answer = "", pass } = parsed.data;
 
-  const found = await publishedBlock(p, b);
+  const found = await publishedBlock(p, b, request.headers);
   if (!found) return json(404);
   const { live, block } = found;
   const attempt = async (config: LockConfig) => {
@@ -135,8 +135,8 @@ async function check(config: LockConfig, answer: string, linkId: string, request
   }
 }
 
-/** A code or password, with the limits on wrong guesses. */
-async function checkSecret(lockSecret: string | undefined, answer: string, linkId: string, request: Request, trustProxy?: boolean) {
+/** A code or password of a block or a whole page (`linkId` names it), with the limits on wrong guesses. */
+export async function checkSecret(lockSecret: string | undefined, answer: string, linkId: string, request: Request, trustProxy?: boolean) {
   const { windowSeconds: w, perClient, perSite, perLink } = UNLOCK_LIMITS;
   const address = trustedClientAddress(request.headers, trustProxy ?? env().TRUST_PROXY);
   const site = address && ipv6Site(address);

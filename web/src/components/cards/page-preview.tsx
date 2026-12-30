@@ -12,7 +12,7 @@ import { logger } from "@/lib/logger";
 async function load(profile: OwnedProfile, ownerId: string) {
   const now = Date.now();
   const live = await getLiveProfileById(profile.id);
-  const published = live && (await getPublishedDocument(live));
+  const published = live && (await getPublishedDocument(live, "trusted"));
   const page = published ?? profile.draft;
   const [{ subscribeLive, notify, messages }, siteName, contactEmail, pages] = await Promise.all([
     loadPageServices({ id: profile.id, ownerId }, page, now),

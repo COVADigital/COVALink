@@ -33,7 +33,7 @@ export async function handleNotify(request: Request, deps: Partial<SubscribeDeps
   if (hp || isBot(request.headers.get("user-agent"))) return accepted;
   const address = trustedClientAddress(request.headers, deps.trustProxy ?? env().TRUST_PROXY);
   if (!address) return accepted;
-  const found = await publishedBlock(p, b);
+  const found = await publishedBlock(p, b, request.headers);
   if (found?.block.type !== "presave" || !takesSignups(found.block, found.published.blocks, Date.now())) return accepted;
   const { live, block, published } = found;
   if (siteGap(await notifySite(live.ownerId))) return accepted;

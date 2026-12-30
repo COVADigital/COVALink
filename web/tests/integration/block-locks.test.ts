@@ -390,7 +390,7 @@ describe("the email and name lock", () => {
     await publish(link(), block(2, "video", { ...TYPES.video, ...EMAIL }));
     const shown = async () => {
       const live = (await getLiveProfileById(profileId))!;
-      const published = (await getPublishedDocument(live))!;
+      const published = (await getPublishedDocument(live, new Headers()))!;
       const { subscribeLive } = await loadPageServices(live, published, Date.now());
       return blocksFor(published.blocks, { now: Date.now(), subscribeLive }).length;
     };
@@ -408,6 +408,6 @@ describe("the email and name lock", () => {
   it("doesn't redirect a visitor coming back, so another site never gets their pass", async () => {
     await publish(block(1, "link", { ...TYPES.link, priority: "redirect" }), block(2, "video", { ...TYPES.video, ...EMAIL }));
     expect(await checkLiveProfile("alice", new Headers())).toEqual({ redirect: `/go/${profileId}/${ID(1)}` });
-    expect(await checkLiveProfile("alice", new Headers(), true)).toEqual({});
+    expect(await checkLiveProfile("alice", new Headers(), { stay: true })).toEqual({});
   });
 });
