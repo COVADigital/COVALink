@@ -61,6 +61,9 @@ export const profiles = pgTable(
     // What the owner says the page is for (features/profiles/page-types.ts); null until answered. Not part of the page.
     pageType: text("page_type"),
     pageGoal: text("page_goal"),
+    // Whether the owner gets an email about new subscribers, and when the last one was claimed (features/audience/service.ts). Not part of the page.
+    notifyNewSubscriber: boolean("notify_new_subscriber").notNull().default(false),
+    subscriberEmailedAt: timestamp("subscriber_emailed_at", { withTimezone: true }),
     createdAt,
     updatedAt,
   },

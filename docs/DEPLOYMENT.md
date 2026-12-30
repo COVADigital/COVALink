@@ -99,7 +99,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<domain>/api/auth/sign-
   -H 'origin: https://<domain>' -H 'content-type: application/json' \
   -H 'x-forwarded-for: 203.0.113.99' -H 'x-real-ip: 203.0.113.99' \
   -d '{"email":"nobody@example.com","password":"not-a-real-password"}'      # 401
-# -U / -d: your POSTGRES_USER / POSTGRES_DB
+# Within 10 minutes: these records are deleted after that. -U / -d: your POSTGRES_USER / POSTGRES_DB
 docker exec <db container> psql -U covalink -d covalink -Atc \
   "select key from rate_limits where key like '%|/sign-in/email'"
 ```

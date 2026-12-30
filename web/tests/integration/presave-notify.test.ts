@@ -91,7 +91,9 @@ async function ask(n: number, email: string, extra: object = {}, send?: (msg: Ma
 }
 const tokenIn = (msg: MailMessage, page: string) => decodeURIComponent(new RegExp(`${page}#token=([^\\s"&]+)`).exec(msg.text)![1]);
 const press = async (action: "confirm" | "remove", token: string, preview = false) => {
-  const res = await handleSubscribeToken(post(`/api/subscribe/${action}`, { token, ...(preview && { preview }) }), action);
+  const later: Promise<void>[] = [];
+  const res = await handleSubscribeToken(post(`/api/subscribe/${action}`, { token, ...(preview && { preview }) }), action, { send: async () => {}, defer: (task) => void later.push(task()) });
+  await Promise.all(later);
   return { status: res.status, body: (await res.json()) as { notice?: { progress: string | null; title?: string; date?: string; news?: string }; page?: string } };
 };
 /** A confirmed sign-up. */
@@ -148,7 +150,8 @@ describe("asking for the email", () => {
       expect(part).toContain("/alice");
       expect(part).toContain("/legal/terms");
       expect(part).toContain("/legal/privacy");
-      expect(part).not.toMatch(/Night Drive|Ana|PO Box|visitor@/i);
+      // Without the links' random tokens, which can hold any three letters.
+      expect(part.replace(/#token=[^\s"]+/g, "")).not.toMatch(/Night Drive|Ana|PO Box|visitor@/i);
     }
     expect((await rows())[0]).toMatchObject({ state: "pending", email: "visitor@example.com" });
   });
@@ -722,9 +725,10 @@ describe("the timer", () => {
   it("starts once and survives a pass that fails", async () => {
     const every = vi.spyOn(globalThis, "setInterval");
     site.smtp = true;
-    vi.spyOn(Date, "now").mockImplementationOnce(() => {
+    const broken = () => {
       throw new Error("clock");
-    });
+    };
+    vi.spyOn(Date, "now").mockImplementationOnce(broken).mockImplementationOnce(broken);
     startNoticeSender();
     startNoticeSender();
     expect(every).toHaveBeenCalledTimes(1);
@@ -732,7 +736,41 @@ describe("the timer", () => {
     await new Promise((r) => setTimeout(r, 200));
     clearInterval(every.mock.results[0].value as ReturnType<typeof setInterval>);
     vi.restoreAllMocks();
+    expect(JSON.stringify(logged.lines)).toContain("Deleting old rate-limit records failed");
     expect(JSON.stringify(logged.lines)).toContain("Looking for due release emails failed");
+  });
+
+  it("deletes old rate-limit records also while a pass is still going", async () => {
+    delete globalThis.__covalinkNoticeSender;
+    const every = vi.spyOn(globalThis, "setInterval");
+    const old = (key: string) => testSql()`insert into rate_limits (id, key, count, last_request) values (${crypto.randomUUID()}, ${key}, 1, ${Date.now() - 11 * MINUTE})`;
+    const left = async () => (await testSql()`select key from rate_limits where key like '203.0.113.%'`).map((r) => r.key as string);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked = () => {};
+    const ready = new Promise<void>((resolve) => (locked = resolve));
+    // A pass that can't get on: another connection holds its table.
+    const lock = testSql().begin(async (tx) => {
+      await tx`lock table presave_notices in access exclusive mode`;
+      locked();
+      await held;
+    });
+    try {
+      await ready;
+      await old("203.0.113.5|/sign-up/email");
+      startNoticeSender();
+      const tick = every.mock.calls[0][0] as () => void;
+      clearInterval(every.mock.results[0].value as ReturnType<typeof setInterval>);
+      await vi.waitFor(async () => expect(await left()).toEqual([]), { timeout: 5000 });
+      await old("203.0.113.6|/sign-up/email");
+      tick();
+      await vi.waitFor(async () => expect(await left()).toEqual([]), { timeout: 5000 });
+    } finally {
+      release();
+      await lock;
+      vi.restoreAllMocks();
+    }
+    await new Promise((r) => setTimeout(r, 200)); // The pass ends before the next test empties the tables.
   });
 });
 

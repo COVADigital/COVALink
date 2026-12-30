@@ -93,9 +93,11 @@ export const AudienceContext = createContext<{
   messages: MessageIntro | null;
   /** Where messages are configured. */
   messagesHref: string;
+  /** Where emails about new subscribers are switched on. */
+  subscriberEmailsHref: string;
   /** Get Notified on pre-saves: what the site and the account provide, its daily limit, and each block's counts. */
   notify: { site: NotifySite; dailyLimit: number; counts: Record<string, NoticeCounts> };
-}>({ emailReady: true, visitorsKnown: true, subscribeEnabled: true, admin: false, ownerVerified: true, messagesAllowed: true, messages: null, messagesHref: "/dashboard/messages", notify: { site: { enabled: false, emailReady: true, visitorsKnown: true, ownerVerified: true, terms: true, privacy: true }, dailyLimit: 500, counts: {} } });
+}>({ emailReady: true, visitorsKnown: true, subscribeEnabled: true, admin: false, ownerVerified: true, messagesAllowed: true, messages: null, messagesHref: "/dashboard/messages", subscriberEmailsHref: "/dashboard/audience", notify: { site: { enabled: false, emailReady: true, visitorsKnown: true, ownerVerified: true, terms: true, privacy: true }, dailyLimit: 500, counts: {} } });
 
 /** The Subscribe and Message parts visitors get, decided as the public page does, so the preview shows no more. */
 export function audienceLive(a: ContextType<typeof AudienceContext>) {

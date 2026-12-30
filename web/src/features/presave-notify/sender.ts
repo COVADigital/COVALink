@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray, lt, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { presaveNotices, profiles, users } from "@/db/schema";
-import { attemptsUsed, countAttempt, refundAttempt } from "@/features/account/throttle";
+import { attemptsUsed, countAttempt, purgeOldAttempts, refundAttempt } from "@/features/account/throttle";
 import { plainName } from "@/features/audience/consent";
 import { PENDING_TTL_HOURS } from "@/features/audience/service";
 import { subscribeStatus } from "@/features/audience/status";
@@ -291,6 +291,8 @@ export function startNoticeSender(): void {
   let streak = 0;
   let restUntil = 0;
   const tick = async () => {
+    // Nothing to do with releases, but this is the app's only timer. Not part of a pass, which can take hours.
+    await purgeOldAttempts().catch((err: unknown) => logger.error({ err: err instanceof Error ? err.name : "unknown" }, "Deleting old rate-limit records failed"));
     if (running) return;
     running = true;
     try {

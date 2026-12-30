@@ -130,6 +130,8 @@ export async function getOwnedProfile(ownerId: string, profileId: string) {
     messaging: row.messaging,
     /** Raw media kit settings; read with `readMediaKit` (features/media-kit/kit.ts). */
     mediaKit: row.mediaKit,
+    /** Whether the owner gets an email about new subscribers. */
+    notifyNewSubscriber: row.notifyNewSubscriber,
     /** What the page is for, as the owner answered; only they see it. */
     purpose: readPurpose(row.pageType, row.pageGoal),
     draft,

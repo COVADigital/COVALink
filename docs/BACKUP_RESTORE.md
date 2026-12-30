@@ -190,6 +190,8 @@ Don't reverse the migration by hand.
 
 `0023_two_step_sign_in` adds a table for authenticator apps and a column on the accounts table that is off for everyone. No data changes, and an image built before it still runs after it. **The older image doesn't ask for codes: a password alone signs in again**, also for people who turned two-step sign-in on. It counts again once the newer release is back.
 
+`0024_subscriber_emails` adds two columns on the profiles table: a switch for emails about new subscribers, off for every page, and the time of the last one. No data changes, and an image built before it still runs after it. The older image sends none of these emails.
+
 ### Profile content written by a newer release
 
 Profile content is stored as versioned blocks, so it can be newer than the code without a migration. An older release leaves stored content unchanged and skips any block it doesn't know:

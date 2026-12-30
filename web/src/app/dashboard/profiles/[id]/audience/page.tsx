@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ContactsTable } from "@/components/audience/contacts-table";
 import { GrowthTools } from "@/components/audience/growth-tools";
+import { SubscriberEmails } from "@/components/audience/subscriber-emails";
 import { EmptyArt } from "@/components/audience/tool-art";
 import { PILL_INK } from "@/components/editor/content/pill";
 import { EmailSetupNote, VerifyToCollectNote, VisitorAddressNote } from "@/components/email-setup-note";
@@ -120,6 +121,8 @@ async function Audience({ params }: Pick<PageProps<"/dashboard/profiles/[id]/aud
               This profile collects subscribers but isn&apos;t published. Publish it so visitors can sign up.
             </p>
           )}
+
+          <SubscriberEmails key={profile.id} profileId={profile.id} saved={profile.notifyNewSubscriber} />
 
           {/* Mounted with or without contacts, so deleting the last one still announces it. */}
           <section aria-labelledby={contacts.length > 0 ? "contacts-heading" : undefined} className="grid min-w-0 gap-3">

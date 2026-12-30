@@ -169,6 +169,13 @@
       "when": 1798517388485,
       "tag": "0023_two_step_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798590984985,
+      "tag": "0024_subscriber_emails",
+      "breakpoints": true
     }
   ]
 }

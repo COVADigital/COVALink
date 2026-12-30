@@ -73,7 +73,7 @@ The button with a screen icon beside the preview (next to **View as** on a small
 
 ### Settings
 
-- **Communication:** the same **Subscribe button** switch as in **Header**, and the way to your message settings.
+- **Communication:** the same **Subscribe button** switch as in **Header**, and the ways to your emails about [new subscribers](#audience) and your message settings.
 - **Hide from search engines** asks search engines not to list your page. The page still works for anyone who has its address.
 - **Page title** and **Description** are what search engines and link previews show. Without a title they use your page's name. Without a description they use your bio, then your About text.
 - **Share picture** is shown large when someone shares your page's address. Choose one of your uploaded images; 1200 × 630 pixels fits best. Without one, link previews show your profile picture.
@@ -335,6 +335,7 @@ Each profile has an **Audience** page listing the people who signed up through i
 
 - **Double opt-in:** a visitor enters their address and gets an email with a confirmation link. The confirmation page shows what they're about to share (your page's address and, from a business card, their name, phone and note) before they confirm. They appear as a contact only after confirming. Unconfirmed sign-ups show as Pending with the email address partly hidden (`v•••@example.com`), stop working after 48 hours, and are then removed.
 - **Limits:** to keep the form from being used to flood inboxes, each profile takes up to 60 sign-ups an hour, and all of one owner's profiles together up to 60 an hour and 200 a day. One email address gets at most three confirmation emails an hour and ten a day, however many pages it signs up on. Because these limits are shared, a flood of fake sign-ups can use them up for a while; your existing contacts are never affected.
+- **Emails about new subscribers:** turn on **Email me about new subscribers** at the top of the Audience page to get an email when someone confirms. It's off until you do, and saves at once for this page only. You get at most one a day: the first person triggers it, and others who join in the next 24 hours don't. The email has the number of confirmed contacts, not who joined. Signing up yourself to try it uses that day's email. It goes to your account's address, which must be verified.
 - **Consent:** the form shows a fixed line saying what the visitor shares with you and that they can remove it or leave at any time. That wording is saved with each contact.
 - **Removal:** every email that confirms a new sign-up has a link that removes the address. You can also delete any contact from the Audience page.
 - **Export:** **Export CSV** downloads your confirmed contacts (email, name, phone, note, where they signed up, confirmation time and the consent wording; sign-ups from the Subscribe block and button have only an email). COVALink doesn't send newsletters; use the file with your own email tool.

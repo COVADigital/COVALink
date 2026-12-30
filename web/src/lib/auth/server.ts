@@ -10,6 +10,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { recordAccountEvent } from "@/features/account/audit";
 import { ACCOUNT_NAME_MESSAGE, normalizeAccountName, TWO_STEP_MINUTES } from "@/features/account/schema";
+import { AUTH_WINDOW, LONGEST_WINDOW } from "@/features/account/throttle";
 import { forgetOldPasswordTraces } from "@/features/account/two-step-store";
 import { addressSupported, APP_SCOPES, connectedAppsUrl } from "@/features/connected-apps/config";
 import { disconnectApps } from "@/features/connected-apps/connections";
@@ -175,10 +176,12 @@ export const auth = betterAuth({
     max: 100,
     customRules: {
       "/sign-in/email": { window: 60, max: 5 },
-      "/sign-up/email": { window: 60 * 10, max: 5 },
-      "/request-password-reset": { window: 60 * 10, max: 3 },
-      "/send-verification-email": { window: 60 * 10, max: 3 },
-      "/change-password": { window: 60 * 10, max: 10 },
+      "/sign-up/email": { window: AUTH_WINDOW, max: 5 },
+      "/request-password-reset": { window: AUTH_WINDOW, max: 3 },
+      "/send-verification-email": { window: AUTH_WINDOW, max: 3 },
+      "/change-password": { window: AUTH_WINDOW, max: 10 },
+      // No such address: only its window matters (see LONGEST_WINDOW).
+      "/keeps-the-longest-window": { window: LONGEST_WINDOW, max: 1 },
     },
   },
   hooks: {
