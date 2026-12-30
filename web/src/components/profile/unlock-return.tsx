@@ -29,12 +29,12 @@ export function onPass(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-const FRAGMENT = /^#unlock=([0-9a-f-]{36})\.(\d{1,12}\.[A-Za-z0-9_-]{43})$/;
+export const UNLOCK_FRAGMENT = /^#unlock=([0-9a-f-]{36})\.(\d{1,12}\.[A-Za-z0-9_-]{43})$/;
 
 export function UnlockReturn() {
   const [missing, setMissing] = useState(false);
   useEffect(() => {
-    const found = FRAGMENT.exec(window.location.hash);
+    const found = UNLOCK_FRAGMENT.exec(window.location.hash);
     const params = new URLSearchParams(window.location.search);
     if (!found && !params.has("unlock")) return;
     params.delete("unlock");

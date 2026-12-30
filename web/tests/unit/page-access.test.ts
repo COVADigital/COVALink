@@ -101,6 +101,8 @@ describe("the screen in front of a closed page", () => {
     expect(new Set([html({}), ...said]).size).toBe(4);
     expect(html({ src: "card", at: "shop" })).toMatch(/value="shop"/);
     expect(html({ src: "card", at: "shop" })).toMatch(/value="card"/);
+    expect(html({})).not.toContain('name="unlock"');
+    expect(html({ unlock: true })).toMatch(/name="unlock" value="1"/);
   });
 
   it("asks for nothing but Continue behind a warning alone, and has no form when it can't be read", () => {
@@ -112,11 +114,14 @@ describe("the screen in front of a closed page", () => {
 });
 
 describe("addresses", () => {
-  it("leads back only to a profile's own three pages, with the two parts it knows", () => {
+  it("leads back only to a profile's own three pages, with the parts it knows", () => {
     expect(gatePath("ana", "home", {})).toBe("/ana");
     expect(gatePath("ana", "media-kit", { lock: "wrong", src: "qr" })).toBe("/ana/media-kit?src=qr&lock=wrong");
-    expect(gateQuery({ lock: "wrong", src: "qr" })).toEqual({ result: "wrong", src: "qr" });
-    expect(gateQuery({ lock: ["wrong", "open"], src: "https://evil.example" })).toEqual({ result: undefined, src: undefined });
+    expect(gatePath("ana", "home", { unlock: true })).toBe("/ana?unlock=1");
+    expect(gatePath("ana", "home", { lock: "open", unlock: true })).toBe("/ana?unlock=1&lock=open");
+    expect(gateQuery({ lock: "wrong", src: "qr" })).toEqual({ result: "wrong", src: "qr", unlock: false });
+    expect(gateQuery({ unlock: "1" }).unlock).toBe(true);
+    expect(gateQuery({ lock: ["wrong", "open"], src: "https://evil.example", unlock: "2" })).toEqual({ result: undefined, src: undefined, unlock: false });
   });
 
   it("knows the sign-in addresses that are used, spelled exactly", () => {

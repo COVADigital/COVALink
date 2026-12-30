@@ -261,7 +261,7 @@ function readIncomplete(storedDraft: unknown): IncompleteDraft | null {
  * draft is unfinished, those are the kept ones, not the last valid ones, so
  * an unfinished part is never dropped or published by leaving it out.
  */
-function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; shop?: ShopSettings; followers?: Followers | null; access?: SavablePatch["access"]; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
+function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; utmTags?: boolean; shop?: ShopSettings; followers?: Followers | null; access?: SavablePatch["access"]; blocks?: unknown[]; theme?: unknown; replaceTheme?: unknown }>(patch: P, kept: IncompleteDraft | null): P {
   if (!kept) return patch;
   return {
     ...patch,
@@ -271,6 +271,7 @@ function withKept<P extends { showBranding?: boolean; subscribeButton?: boolean;
     about: patch.about ?? kept.about,
     shareImage: patch.shareImage === undefined ? kept.shareImage : patch.shareImage,
     subject: patch.subject ?? kept.subject,
+    utmTags: patch.utmTags ?? kept.utmTags,
     shop: patch.shop ?? kept.shop,
     followers: patch.followers === undefined ? kept.followers : patch.followers,
     access: patch.access === undefined ? kept.access : patch.access,
@@ -320,6 +321,7 @@ async function keepIncomplete(
     ...(patch.about !== undefined ? { about: patch.about } : {}),
     ...(patch.shareImage !== undefined ? { shareImage: patch.shareImage } : {}),
     ...(patch.subject !== undefined ? { subject: patch.subject } : {}),
+    ...(patch.utmTags !== undefined ? { utmTags: patch.utmTags } : {}),
     ...(patch.shop !== undefined ? { shop: patch.shop } : {}),
     ...(patch.followers !== undefined ? { followers: patch.followers } : {}),
     ...(patch.access !== undefined ? { access: patch.access } : {}),
@@ -446,6 +448,7 @@ function mergePatch(storedDraft: unknown, storedPublished: unknown, patch: Draft
     ...(patch.about === undefined ? {} : { about: patch.about || undefined }),
     ...(patch.shareImage === undefined ? {} : { shareImage: patch.shareImage ?? undefined }),
     ...(patch.subject === undefined ? {} : { subject: patch.subject }),
+    ...(patch.utmTags === undefined ? {} : { utmTags: patch.utmTags }),
     ...(patch.shop === undefined ? {} : { shop: patch.shop }),
     ...(patch.followers === undefined ? {} : { followers: patch.followers ?? undefined }),
     ...(patch.access === undefined ? {} : { access: patch.access ?? undefined }),
@@ -643,7 +646,7 @@ async function publishIn(
     const patch = sent
       ? withCovers(kept ? parseOrThrow(draftPatchSchema, withKept(sent, kept)) : sent, row, found)
       : kept
-        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, aboutAccount: kept.aboutAccount, about: kept.about, shareImage: kept.shareImage, subject: kept.subject, shop: kept.shop, followers: kept.followers, access: kept.access, blocks: kept.blocks, theme: kept.theme })
+        ? parseOrThrow(draftPatchSchema, { header: kept.header, seo: kept.seo, showBranding: kept.showBranding, subscribeButton: kept.subscribeButton, aboutAccount: kept.aboutAccount, about: kept.about, shareImage: kept.shareImage, subject: kept.subject, utmTags: kept.utmTags, shop: kept.shop, followers: kept.followers, access: kept.access, blocks: kept.blocks, theme: kept.theme })
         : undefined;
     if (patch) assertExternalAvatar(patch.header.avatarUrl);
     const merged = patch

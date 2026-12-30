@@ -280,6 +280,20 @@ describe("answering the screen", () => {
     for (const page of ["//evil.example", "https://evil.example", "go"]) expect((await answer({ page })).status).toBe(400);
   });
 
+  it("keeps the mark of an email unlock on every answer, so a prioritized link never gets the visitor's pass", async () => {
+    const stays = async (res: Response) => {
+      const { searchParams } = new URL(res.headers.get("location")!, "https://x.example");
+      expect(searchParams.get("unlock")).toBe("1");
+    };
+    await publish({ blocks, access: CODE });
+    await stays(await answer({ unlock: "1", answer: "11111111" }));
+    await stays(await answer({ unlock: "1" }));
+    expect((await answer({ unlock: "yes" })).headers.get("location")).not.toContain("unlock");
+    // Opened to everyone since the screen was drawn.
+    await publish({ access: null });
+    await stays(await answer({ unlock: "1" }));
+  });
+
   it("refuses other sites, other kinds of body and bodies that are too large", async () => {
     await publish({ blocks, access: CODE });
     const foreign = post("/api/unlock-page", new URLSearchParams({ p: id, page: "home", answer: SECRET }));

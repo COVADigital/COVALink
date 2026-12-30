@@ -49,6 +49,8 @@ const settingsSchema = z.object({
   }),
   // An unreadable total is left out; failing here would reset every setting, `noindex` included.
   followers: followersSchema.optional().catch(undefined),
+  /** Links, linked pictures and products leave with UTM tags (`features/analytics/utm.ts`). */
+  utmTags: z.boolean().default(false).catch(false),
   /** The page's lock and warning, code or password included: public reads take it out (`getPublicPage`). */
   access: storedAccessSchema,
 });
@@ -80,7 +82,7 @@ export function createDefaultDocument(displayName: string): ProfileDocument {
     header: { displayName, bio: "", avatarUrl: undefined },
     blocks: [],
     theme: DEFAULT_THEME,
-    settings: { openLinksInNewTab: false, showBranding: true, subscribeButton: false, aboutAccount: true, subject: "person", shop: DEFAULT_SHOP, seo: { title: undefined, description: undefined, noindex: false } },
+    settings: { openLinksInNewTab: false, showBranding: true, subscribeButton: false, aboutAccount: true, subject: "person", utmTags: false, shop: DEFAULT_SHOP, seo: { title: undefined, description: undefined, noindex: false } },
   };
 }
 

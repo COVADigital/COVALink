@@ -220,6 +220,64 @@ test("without email the block is off the page and the preview, and the editor sa
   await expect(details.getByRole("note")).toContainText(/email/i);
 });
 
+for (const removed of [false, true]) {
+  test(`an email unlock goes on behind the page's own lock${removed ? " that is taken off meanwhile" : ", also after a wrong code"}, and never to a prioritized link`, async ({ page }) => {
+    const email = `closed-${removed ? "off" : "on"}@example.com`;
+    await access(null);
+    await page.goto(`${MAIL}/${HANDLE}`);
+    await ask(page, "Members link", email, "");
+    await access({ lock: "code", secret: "24681012" }, true);
+    const outside: string[] = [];
+    page.on("request", (r) => void (new URL(r.url()).hostname === "outside.example.com" && outside.push(r.url())));
+    await page.goto(await confirmLink(email));
+    await page.getByRole("button", { name: "Confirm and open" }).click();
+
+    const code = page.getByLabel("Code");
+    const opened = page.getByRole("dialog", { name: "Unlock with your email" }).getByRole("link", { name: "Open link" });
+    await expect(code).toBeVisible();
+    if (removed) await access(null, true);
+    else {
+      await code.fill("11111111");
+      await code.press("Enter");
+      await expect(page.getByRole("alert").filter({ hasText: "That code isn't right." })).toBeVisible();
+    }
+    await code.fill("24681012");
+    await code.press("Enter");
+    await expect(opened).toHaveAttribute("href", "https://outside.example.com/tour");
+    await expect(page).toHaveURL(`${MAIL}/${HANDLE}`);
+    if (!removed) {
+      // The screen's own place in the history is an open page now.
+      await page.goBack();
+      await expect(page.getByRole("button", { name: /^Members link/, includeHidden: true })).toHaveCount(1);
+      expect(new URL(page.url()).origin).toBe(MAIL);
+    }
+    expect(outside).toEqual([]);
+  });
+}
+
+test("a doubled mark in a hand-made address takes no pass along", async ({ page }) => {
+  await access({ lock: "code", secret: "24681012" });
+  await page.goto(`${MAIL}/${HANDLE}?unlock=1&unlock=1&lock=wrong#unlock=${ID(3)}.9999999999.${"A".repeat(43)}`);
+  // The other effect of the same step is done.
+  await expect(page).not.toHaveURL(/lock=wrong/);
+  await expect(page.getByTestId("page-gate").locator("form")).toHaveAttribute("action", "/api/unlock-page");
+});
+
+/** Publishes the page with this lock, or none, and with a prioritized link to another site. */
+async function access(value: { lock: string; secret: string } | null, prioritized = false) {
+  const blocks = (all: { id: string }[]) => [
+    ...all.filter((b) => b.id !== ID(4)),
+    ...(prioritized ? [{ id: ID(4), type: "link", version: 4, visible: true, config: { url: "https://outside.example.com/first", title: "Goes first", priority: "redirect" } }] : []),
+  ];
+  await withDb(async (sql) => {
+    const [{ draft }] = await sql`select draft from profiles where id = ${profileId}`;
+    delete draft.settings.access;
+    const next = { ...draft, blocks: blocks(draft.blocks), settings: { ...draft.settings, ...(value && { access: value }) } };
+    await sql`update profiles set draft = ${sql.json(next)}, draft_revision = draft_revision + 1 where id = ${profileId}`;
+    await sql`update profiles set published = draft, published_revision = draft_revision, published_at = now() where id = ${profileId}`;
+  });
+}
+
 const row = (page: Page, n: number) => page.getByTestId("block-list").filter({ visible: true }).locator(`[data-block-id="${ID(n)}"]`);
 
 async function signIn(page: Page, base: string) {
