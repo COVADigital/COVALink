@@ -1,8 +1,8 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, gt, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { audienceContacts, profiles } from "@/db/schema";
+import { audienceContacts, profiles, users } from "@/db/schema";
 
 /** An emailed confirm link works this long; a pending row is deleted this long after its latest sign-up. */
 export const PENDING_TTL_HOURS = 48;
@@ -125,6 +125,48 @@ export async function previewSignup(token: string) {
 }
 
 const confirmed = eq(audienceContacts.status, "confirmed");
+
+/** Turns the owner's emails about new subscribers on or off. False when the profile isn't theirs. */
+export async function setSubscriberEmails(ownerId: string, profileId: string, on: boolean): Promise<boolean> {
+  const rows = await db
+    .update(profiles)
+    .set({ notifyNewSubscriber: on })
+    .where(and(eq(profiles.id, profileId), eq(profiles.ownerId, ownerId)))
+    .returning({ id: profiles.id });
+  return rows.length > 0;
+}
+
+const SUBSCRIBER_EMAIL_GAP = 24 * 3600_000;
+
+/**
+ * Takes the profile's one email a day about new subscribers, and answers what it says and who gets it. Null when it
+ * isn't due: switched off, sent in the last 24 hours, or the owner is disabled or hasn't verified their address. One
+ * conditional update, so of two sign-ups at once only one gets it. `release` gives it back when nothing was sent.
+ */
+export async function claimSubscriberEmail(profileId: string) {
+  const at = new Date();
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(profiles)
+      .set({ subscriberEmailedAt: at })
+      .from(users)
+      .where(
+        and(
+          eq(profiles.id, profileId),
+          eq(profiles.notifyNewSubscriber, true),
+          or(isNull(profiles.subscriberEmailedAt), lte(profiles.subscriberEmailedAt, new Date(at.getTime() - SUBSCRIBER_EMAIL_GAP))),
+          eq(users.id, profiles.ownerId),
+          eq(users.emailVerified, true),
+          eq(users.banned, false),
+        ),
+      )
+      .returning({ handle: profiles.handle, email: users.email });
+    if (!row) return null;
+    const contacts = await tx.$count(audienceContacts, and(eq(audienceContacts.profileId, profileId), confirmed));
+    const release = () => db.update(profiles).set({ subscriberEmailedAt: null }).where(and(eq(profiles.id, profileId), eq(profiles.subscriberEmailedAt, at)));
+    return { ...row, contacts, release };
+  });
+}
 
 /** The id of an address already on the profile's list. */
 export async function confirmedContactId(profileId: string, email: string): Promise<string | null> {

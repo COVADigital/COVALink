@@ -22,7 +22,7 @@ import { isSameOrigin } from "@/lib/security/origin";
 import { canonicalPhone, hasControlChars, hasControlCharsExceptLf } from "@/features/blocks/contact-points";
 import { getCard } from "@/features/cards/service";
 import { cardConsentText, consentText, plainName, unlockConsentText } from "./consent";
-import { confirmedContact, confirmedContactId, confirmSignup, previewSignup, recordSignup, removeSignup } from "./service";
+import { claimSubscriberEmail, confirmedContact, confirmedContactId, confirmSignup, previewSignup, recordSignup, removeSignup } from "./service";
 import { ownerVerified, subscribeStatus } from "./status";
 
 /**
@@ -410,12 +410,40 @@ async function previewNotice(token: string) {
   return { page: pageName(found.handle), name: null, phone: null, note: null, notice: { ...release, news, progress: found.progress } };
 }
 
+/**
+ * Emails the owner that someone joined their list, at most once a day per page and only while they have it switched on.
+ * Says nothing about the visitor: they may leave the list, and nobody can use the form to write to the owner. Never throws.
+ */
+async function tellOwner(profileId: string, send: SubscribeDeps["send"]): Promise<void> {
+  try {
+    // Without a mail server the email would count as sent.
+    if (!(await subscribeStatus()).emailReady) return;
+    const due = await claimSubscriberEmail(profileId);
+    if (!due) return;
+    const subject = "You have a new subscriber";
+    const content = actionEmail({
+      heading: subject,
+      body: `Someone confirmed their email address on your COVALink page ${pageName(due.handle)}. You now have ${due.contacts} confirmed ${due.contacts === 1 ? "contact" : "contacts"}.`,
+      actionLabel: "Open your Audience page",
+      url: new URL(`/dashboard/profiles/${profileId}/audience`, env().APP_URL).toString(),
+      note: "You get at most one of these a day for this page, so others may have joined since the last one. You can turn it off on your Audience page.",
+    });
+    await deliverOrRefund({ to: due.email, subject, ...content }, "new-subscriber", send, due.release);
+  } catch (err) {
+    logger.error({ err: err instanceof Error ? err.name : "unknown", profileId }, "Telling an owner about a new subscriber failed");
+  }
+}
+
+/** Runs once someone new is on a profile's list. */
+type Joined = (profileId: string) => void;
+
 /** Confirms a Get Notified sign-up. News counts only while the page can have an email list. */
-async function confirmNoticeToken(token: string) {
+async function confirmNoticeToken(token: string, joined: Joined) {
   const claim = readNoticeConfirm(token);
   if (!claim) return null;
-  const progress = await confirmNotice(claim.id, claim.news && (await subscribeStatus()).live ? claim.news : undefined);
-  return progress && { notice: { progress } };
+  const done = await confirmNotice(claim.id, claim.news && (await subscribeStatus()).live ? claim.news : undefined);
+  if (done?.joined) joined(done.joined);
+  return done && { notice: { progress: done.progress } };
 }
 
 /** Removing works any number of times; `progress` is null when the address was already gone. Null: the token is forged. */
@@ -442,14 +470,15 @@ async function previewToken(token: string) {
 }
 
 /** Confirms. Null when the token is unknown, used or expired; `returnTo` only for an email lock, `unopened` when finding it failed. */
-async function confirmToken(token: string): Promise<{ returnTo?: string; unopened?: boolean; notice?: { progress: NoticeProgress } } | null> {
-  if (NOTICE_CONFIRM_PATTERN.test(token)) return confirmNoticeToken(token);
+async function confirmToken(token: string, joined: Joined): Promise<{ returnTo?: string; unopened?: boolean; notice?: { progress: NoticeProgress } } | null> {
+  if (NOTICE_CONFIRM_PATTERN.test(token)) return confirmNoticeToken(token, joined);
   if (TICKET_PATTERN.test(token)) {
     const holder = await ticketHolder(token);
     return holder && { returnTo: (await unlockTarget(holder.profileId, holder.blockId)).returnTo() };
   }
   const row = await confirmSignup(token);
   if (!row) return null;
+  joined(row.profileId);
   if (row.source !== "unlock") return {};
   // The sign-up counts whatever happens next: the token is used.
   return unlockTarget(row.profileId, row.blockId!)
@@ -464,7 +493,7 @@ async function confirmToken(token: string): Promise<{ returnTo?: string; unopene
  * `POST /api/subscribe/confirm` and `/remove`: the token from the emailed link's fragment. `/confirm` with `preview:
  * true` changes nothing and answers what confirming would share, so the visitor sees the details first.
  */
-export async function handleSubscribeToken(request: Request, action: "confirm" | "remove"): Promise<Response> {
+export async function handleSubscribeToken(request: Request, action: "confirm" | "remove", deps: Partial<Pick<SubscribeDeps, "send" | "defer">> = {}): Promise<Response> {
   const read = await readJson(request);
   if ("refusal" in read) return read.refusal;
   const parsed = (action === "confirm" ? confirmSchema : removeSchema).safeParse(read.body);
@@ -475,7 +504,8 @@ export async function handleSubscribeToken(request: Request, action: "confirm" |
     logger.error({ err: err instanceof Error ? err.name : "unknown", action }, "Subscribe link lookup failed");
     return "failed" as const;
   };
-  const found = await (preview ? previewToken(token) : action === "confirm" ? confirmToken(token) : NOTICE_CANCEL_PATTERN.test(token) ? cancelNoticeToken(token) : removeSignup(token).then((ok) => (ok ? {} : null))).catch(failed);
+  const joined: Joined = (profileId) => (deps.defer ?? afterResponse)(() => tellOwner(profileId, deps.send ?? sendMail));
+  const found = await (preview ? previewToken(token) : action === "confirm" ? confirmToken(token, joined) : NOTICE_CANCEL_PATTERN.test(token) ? cancelNoticeToken(token) : removeSignup(token).then((ok) => (ok ? {} : null))).catch(failed);
   if (found === "failed") return json(503, { ok: false });
   if (!found) return json(410, { ok: false });
   return json(200, { ok: true, ...found });

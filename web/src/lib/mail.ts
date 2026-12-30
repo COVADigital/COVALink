@@ -29,7 +29,7 @@ export interface MailMessage {
 }
 
 /** Which kind of message; the only detail that ever reaches a log line. */
-export type MailKind = "password-reset" | "email-verification" | "subscribe-confirm" | "presave-confirm" | "presave-release" | "sign-in-code" | "account-security";
+export type MailKind = "password-reset" | "email-verification" | "subscribe-confirm" | "presave-confirm" | "presave-release" | "sign-in-code" | "account-security" | "new-subscriber";
 
 /** The bare address in `Name <address>`, or the whole value when it has no name. */
 export const senderAddress = (from: string) => /<([^<>]+)>\s*$/.exec(from)?.[1] ?? from.trim();
@@ -68,10 +68,12 @@ export async function verifyMail(): Promise<void> {
 
 /** True only when the mail server certainly didn't take the message: an SMTP 4xx or 5xx reply, or a failure before sending. */
 export function mailRefused(err: unknown): boolean {
-  const { code, responseCode } = scrubMailError(err);
+  const { code, responseCode, originalCode } = scrubMailError(err);
   if (responseCode !== undefined) return responseCode >= 400 && responseCode < 600;
   // Failures before any message is handed over. A timeout or a dropped connection (ETIMEDOUT, ESOCKET, ECONNECTION) can
   // come after the server took the message, so they don't count.
+  // A refused connection comes before any of that, so nothing was handed over.
+  if (originalCode === "ECONNREFUSED") return true;
   return code !== undefined && ["EDNS", "ETLS", "EAUTH", "ENOAUTH", "EENVELOPE"].includes(code);
 }
 

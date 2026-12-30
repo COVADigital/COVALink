@@ -50,9 +50,9 @@ export async function findNotice(id: string) {
 /**
  * Confirms a sign-up, and joins the page's email list when `news` (the wording agreed to) is given. Only the call that
  * takes the row from `pending` writes the contact, so an old link can't bring back someone who has left the list.
- * Answers what the row was before; null when it's gone.
+ * Answers what the row was before, and the profile whose list this added someone to, if it did; null when it's gone.
  */
-export async function confirmNotice(id: string, news: string | undefined): Promise<NoticeProgress | null> {
+export async function confirmNotice(id: string, news: string | undefined): Promise<{ progress: NoticeProgress; joined?: string } | null> {
   const confirmed = await db.transaction(async (tx) => {
     const now = new Date();
     const [row] = await tx
@@ -60,7 +60,8 @@ export async function confirmNotice(id: string, news: string | undefined): Promi
       .set({ state: "waiting", confirmedAt: now, nextAttemptAt: now })
       .where(and(eq(presaveNotices.id, id), eq(presaveNotices.state, "pending"), gt(presaveNotices.createdAt, pendingCutoff())))
       .returning({ profileId: presaveNotices.profileId, blockId: presaveNotices.blockId, email: presaveNotices.email });
-    if (!row) return false;
+    if (!row) return null;
+    let joined: string | undefined;
     if (news) {
       const newId = randomUUID();
       // Someone else may have typed a waiting sign-up's name, phone and note, and this visitor never saw them.
@@ -88,12 +89,14 @@ export async function confirmNotice(id: string, news: string | undefined): Promi
       if (contact) {
         if (contact.id !== newId) await tx.update(audienceContacts).set({ removeTokenHash: hashToken(contactRemoveToken(contact.id)) }).where(eq(audienceContacts.id, contact.id));
         await tx.update(presaveNotices).set({ contactId: contact.id }).where(eq(presaveNotices.id, id));
+        joined = row.profileId;
       }
     }
-    return true;
+    return { progress: "pending" as const, joined };
   });
-  if (confirmed) return "pending";
-  return (await findNotice(id))?.progress ?? null;
+  if (confirmed) return confirmed;
+  const found = await findNotice(id);
+  return found && { progress: found.progress };
 }
 
 /** Deletes a sign-up, and the contact if this sign-up added it. Answers what the row was; null when it was already gone. */

@@ -182,6 +182,13 @@ test("the Subscribe switch is one setting in Settings and Header, and unsaved ch
   await expect(page.getByRole("button", { name: "Keep editing", exact: true })).toBeVisible();
 });
 
+test("Communication leads to the switch for emails about new subscribers", async ({ page }) => {
+  await openSettings(page);
+  await page.getByRole("link", { name: "New subscriber emails" }).filter({ visible: true }).click();
+  await expect(page).toHaveURL(`${editorUrl}/audience#subscriber-emails`);
+  await expect(page.getByRole("switch", { name: "Email me about new subscribers" })).toBeInViewport();
+});
+
 for (const width of [320, 1440]) {
   test(`fits ${width} px wide without sideways scrolling, and has no accessibility violations`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

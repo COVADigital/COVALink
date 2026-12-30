@@ -82,7 +82,7 @@ const publishBobSubscribe = async () => {
   const patch = { header: { displayName: "Bob", bio: "" }, seo: { noindex: false }, blocks: [SUBSCRIBE] };
   await svc.publishProfile(bob, bobProfileId, { expectedRevision: 0, patch });
 };
-const confirm = (token: string) => handleSubscribeToken(post("/api/subscribe/confirm", { token }), "confirm");
+const confirm = (token: string) => signedUp(handleSubscribeToken(post("/api/subscribe/confirm", { token }), "confirm", mail));
 const remove = (token: string) => handleSubscribeToken(post("/api/subscribe/remove", { token }), "remove");
 
 beforeEach(async () => {

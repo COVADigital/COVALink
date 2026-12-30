@@ -28,9 +28,10 @@ const LEVELS = {
   Good: { bars: 3, pill: "bg-cl-ok-wash text-cl-ok", bar: "bg-cl-ok" },
 };
 
-/** Communication: the same Subscribe switch as in Header, and the way to the message settings. */
+/** Communication: the same Subscribe switch as in Header, and the ways to the settings that aren't part of the page. */
 export function CommunicationSettings({ subscribeButton, onSubscribeButton }: { subscribeButton: boolean; onSubscribeButton: (on: boolean) => void }) {
-  const { messagesAllowed, messagesHref } = useContext(AudienceContext);
+  const { messagesAllowed, messagesHref, subscriberEmailsHref } = useContext(AudienceContext);
+  const links = [{ href: subscriberEmailsHref, label: "New subscriber emails" }, ...(messagesAllowed ? [{ href: messagesHref, label: "Configure messages" }] : [])];
   return (
     <section aria-labelledby="communication-heading" className="grid min-w-0 gap-3">
       <h3 id="communication-heading" className="text-base font-semibold">
@@ -39,14 +40,14 @@ export function CommunicationSettings({ subscribeButton, onSubscribeButton }: { 
       <div className={CARD}>
         <SwitchRow id="settings-subscribe-button" label="Subscribe button" hint="People confirm by email." checked={subscribeButton} onChange={onSubscribeButton} />
         {subscribeButton && <SubscribeNotes />}
-        {messagesAllowed && (
-          <div className="border-t border-cl-line pt-3">
-            <Link href={messagesHref} className="flex min-h-11 items-center justify-between gap-4 rounded-lg text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-cl-accent">
-              Configure messages
+        <div className="border-t border-cl-line pt-3">
+          {links.map(({ href, label }) => (
+            <Link key={label} href={href} className="flex min-h-11 items-center justify-between gap-4 rounded-lg text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-cl-accent">
+              {label}
               <ChevronRight className="size-4 text-cl-ink-2" aria-hidden="true" />
             </Link>
-          </div>
-        )}
+          ))}
+        </div>
       </div>
     </section>
   );

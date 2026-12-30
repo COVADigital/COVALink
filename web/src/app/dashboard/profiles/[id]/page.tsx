@@ -145,6 +145,7 @@ async function Editor({ params, searchParams }: PageProps<"/dashboard/profiles/[
           messagesAllowed,
           messages: messaging.enabled ? introOf(messaging) : null,
           messagesHref: `/dashboard/profiles/${profile.id}/messages/configure`,
+          subscriberEmailsHref: `/dashboard/profiles/${profile.id}/audience#subscriber-emails`,
           notify: { site, dailyLimit, counts },
         }}
         manage={

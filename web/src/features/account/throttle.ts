@@ -6,6 +6,14 @@ import { db, type Tx } from "@/db";
 type Exec = Pick<Tx, "execute">;
 
 /**
+ * The longest window counted here, in seconds. Better Auth deletes every row of the table that is older than its own
+ * longest rule, these included, so lib/auth/server.ts gives it a rule this long. A longer window needs a higher number.
+ */
+export const LONGEST_WINDOW = 86400;
+/** The longest window of Better Auth's own limits. */
+export const AUTH_WINDOW = 600;
+
+/**
  * Counts an attempt against `key` in the `rate_limits` table Better Auth
  * already keeps (its own keys are `<ip>|<path>`; ours start with
  * `covalink:`). One atomic upsert: the count restarts when the previous
@@ -66,6 +74,17 @@ export async function attemptsUsed(key: string, windowSeconds: number, exec: Exe
 export async function refundAttempt(key: string, window: number): Promise<void> {
   await db.execute(sql`
     update rate_limits set count = count - 1 where key = ${`covalink:${key}`} and count > 0 and last_request = ${window}`);
+}
+
+/**
+ * Deletes every row no limit needs any more. Better Auth's own go as soon as its limits are done with them: their keys
+ * hold client addresses, and it would keep them for `LONGEST_WINDOW`.
+ */
+export async function purgeOldAttempts(): Promise<void> {
+  const now = Date.now();
+  await db.execute(sql`
+    delete from rate_limits
+    where last_request < ${now - LONGEST_WINDOW * 1000} or (key not like 'covalink:%' and last_request < ${now - AUTH_WINDOW * 1000})`);
 }
 
 /** Deletes this module's rows under `prefix` whose window has passed. */

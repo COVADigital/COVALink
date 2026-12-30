@@ -23,6 +23,7 @@ It doesn't add useSend, Amazon SES, Redis or another database to the COVALink st
 | Sending through useSend's REST API directly | Not implemented |
 | Subscriber confirmation for the Subscribe block, the Subscribe button, the business card's share-back form and blocks locked by email (double opt-in), and the unlock link for someone already on a list | Supported through SMTP; all are hidden from visitors while email isn't configured, `TRUST_PROXY` is off, or the profile owner's email isn't verified |
 | Messages from visitors: confirming a message, telling each side about new ones, and the code that opens a conversation in another browser | Supported through SMTP; hidden from visitors under the same conditions as sign-ups. Emails to visitors use the page's name as the sender's name, as in "Mona via COVALink", and always the `SMTP_FROM` address |
+| Telling a page's owner about new subscribers | Supported through SMTP, with any provider; each owner turns it on for a page. At most one email a day per page, and never more than the confirmation emails, so it needs little of your provider's quota |
 | One email to people who asked for it when a pre-save's release is out | Supported through SMTP; off until an administrator turns it on. See [Release emails](#release-emails) |
 | Answering a message by replying to its email | Not implemented: both sides answer through the link in it |
 | Sending newsletters or campaigns to subscribers | Not implemented: owners export confirmed contacts as CSV for their own email tool |

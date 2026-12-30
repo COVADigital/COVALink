@@ -247,6 +247,27 @@ test("with email, an unverified owner is told to verify, does so from the Accoun
   }
 });
 
+test("the switch for emails about new subscribers works by keyboard, survives a reload and fits a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`${profileUrl}/audience`);
+  const toggle = page.getByRole("switch", { name: "Email me about new subscribers" });
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toHaveAccessibleDescription("At most one email a day for this page.");
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status").filter({ hasText: "Emails about new subscribers are on." })).toBeAttached();
+  await expect(toggle).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.reload();
+  await expect(toggle).toBeChecked();
+
+  // A save that fails puts the switch back and says so.
+  await page.route("**/audience", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+  await toggle.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Couldn't reach the server." })).toBeVisible();
+  await expect(toggle).toBeChecked();
+});
+
 test("a tool's Manage opens the list of links, whatever the editor was last left on", async ({ page }) => {
   await page.goto(profileUrl);
   await page.locator("[data-hydrated]").waitFor();
@@ -295,6 +316,12 @@ test("a visitor signs up and confirms from the email; the owner sees, exports an
   expect(lines[0]).toBe("email,name,phone,note,source,confirmed_at,consent_text");
   expect(lines).toHaveLength(2);
   expect(lines[1]).toMatch(new RegExp(`^${FAN.replace(/\./g, "\\.")},,,,block,\\d{4}-\\d{2}-\\d{2}T`));
+
+  // The owner switched on emails about new subscribers: one arrives, without the visitor's address.
+  await expect.poll(async () => (await sinkMessages()).filter((m) => m.to.includes(OWNER.email)).length, { timeout: 10_000 }).toBe(1);
+  const told = (await sinkMessages()).find((m) => m.to.includes(OWNER.email))!;
+  expect(told.raw).toMatch(/^Subject: You have a new subscriber\r?$/m);
+  expect(told.raw).not.toContain(FAN);
 
   // Delete: cancel returns focus to the row's button; confirming removes the row and says so.
   const del = row.getByRole("button", { name: `Delete ${FAN}` });

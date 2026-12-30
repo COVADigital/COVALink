@@ -204,7 +204,8 @@ describe("the email and name lock", () => {
   };
   const tokenOf = (m: MailMessage) => decodeURIComponent(/\/auth\/subscribe\/confirm#token=([^\s]+)/.exec(m.text)![1]);
   const confirm = async (token: string, preview?: true) => {
-    const res = await handleSubscribeToken(post("/api/subscribe/confirm", { token, ...(preview && { preview }) }), "confirm");
+    const res = await handleSubscribeToken(post("/api/subscribe/confirm", { token, ...(preview && { preview }) }), "confirm", deps);
+    await Promise.all(deliveries.splice(0));
     return { status: res.status, ...((await res.json()) as { returnTo?: string; name?: string | null; unlock?: { available: boolean; member: boolean; noun: string; consent?: string } }) };
   };
   const passFrom = (returnTo: string) => /#unlock=[0-9a-f-]{36}\.(.+)$/.exec(returnTo)![1];
