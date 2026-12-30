@@ -43,7 +43,7 @@ async function Configure({ params }: Pick<PageProps<"/dashboard/profiles/[id]/me
   }
   const [blocked, status, owned, unread] = await Promise.all([listBlocked(user.id, profile.id), messagingStatus(), listOwnedProfiles(user.id), menuUnread(user.id)]);
   const live = await getLiveProfileById(profile.id);
-  const header = (live && (await getPublishedDocument(live))?.header) || profile.draft.header;
+  const header = (live && (await getPublishedDocument(live, "trusted"))?.header) || profile.draft.header;
   return (
     <AppShell user={user} profileId={profile.id} current="messages" sub={profileLinks(owned, (pid) => `/dashboard/profiles/${pid}/messages`, profile.id, unread)}>
       <main className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-8 sm:px-6">

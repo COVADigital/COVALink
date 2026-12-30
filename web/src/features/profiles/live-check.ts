@@ -6,6 +6,7 @@ import { lockOf, redirectFor } from "@/features/blocks/visibility";
 import { visitorOf } from "@/features/blocks/visitor";
 import { readDocument } from "./document";
 import { isValidHandle } from "./handle";
+import { isOpenTo } from "./page-pass";
 
 /**
  * Fast check used by Proxy to decide the HTTP status of a public profile
@@ -16,8 +17,10 @@ import { isValidHandle } from "./handle";
  * `stay` never redirects from a page with a block locked by email: a visitor
  * coming back to unlock it carries a pass in the address, which the other site
  * must not get. On any other page `stay` means nothing.
+ * A page closed by its lock or warning never redirects. `unlocked` (the visitor just opened it) doesn't either, once:
+ * browsers may refuse to go to another site straight from the form. It means nothing on a page without a lock or warning.
  */
-export async function checkLiveProfile(handle: string, headers: Headers, stay = false): Promise<{ redirect?: string } | null> {
+export async function checkLiveProfile(handle: string, headers: Headers, { stay = false, unlocked = false } = {}): Promise<{ redirect?: string } | null> {
   if (!isValidHandle(handle)) return null;
   const [row] = await db
     .select({
@@ -31,7 +34,8 @@ export async function checkLiveProfile(handle: string, headers: Headers, stay = 
     .limit(1);
   if (!row) return null;
   if (!row.published) return {};
-  const { blocks } = readDocument(row.published, row.label).doc;
+  const { blocks, settings } = readDocument(row.published, row.label).doc;
+  if (settings.access && (unlocked || !isOpenTo(row.id, settings.access, headers))) return {};
   if (stay && blocks.some((b) => lockOf(b) === "email")) return {};
   const link = redirectFor(blocks, visitorOf(headers), Date.now());
   return link ? { redirect: clickPath(row.id, link.id, link.rule) } : {};

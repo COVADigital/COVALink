@@ -116,7 +116,9 @@ async function dueRelease({ profileId, blockId }: Pair, now: number) {
   if (!config.notifyAddress || !isReleased(config, now) || isTooLate(config, now)) return null;
   // Such a block is on the page only while sign-ups work.
   if (config.lock === "email" && !(await subscribeStatus()).live) return null;
-  return { handle: row.handle, displayName: doc.header.displayName, blockId, title: config.releasedTitle ?? config.title, address: config.notifyAddress };
+  // Behind a lock or warning the title stays there: the email gets the subject for one that can't be shown.
+  const title = doc.settings.access ? "" : (config.releasedTitle ?? config.title);
+  return { handle: row.handle, displayName: doc.header.displayName, blockId, title, address: config.notifyAddress };
 }
 type Release = NonNullable<Awaited<ReturnType<typeof dueRelease>>>;
 

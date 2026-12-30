@@ -60,7 +60,7 @@ const seedDraft = (draft: object) => testSql()`update profiles set draft = ${tes
 
 async function publicHtml() {
   const live = await getLiveProfile("alice");
-  const doc = live ? await getPublishedDocument(live) : null;
+  const doc = live ? await getPublishedDocument(live, new Headers()) : null;
   return doc ? renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now() })) : null;
 }
 

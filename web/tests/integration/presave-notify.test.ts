@@ -206,7 +206,7 @@ describe("asking for the email", () => {
   ])("offers nothing and records nothing while %s", async (_why, breakIt) => {
     const offered = async () => {
       const live = await getLiveProfileById(profileId);
-      const published = live && (await getPublishedDocument(live));
+      const published = live && (await getPublishedDocument(live, new Headers()));
       return published ? (await loadPageServices(live, published, Date.now())).notify : undefined;
     };
     expect(await offered()).toEqual({ news: true });
@@ -219,7 +219,7 @@ describe("asking for the email", () => {
   it("offers the email list only while the page can have one", async () => {
     await setSetting("audience.subscribeEnabled", false, owner);
     const live = (await getLiveProfileById(profileId))!;
-    expect((await loadPageServices(live, (await getPublishedDocument(live))!, Date.now())).notify).toEqual({ news: false });
+    expect((await loadPageServices(live, (await getPublishedDocument(live, new Headers()))!, Date.now())).notify).toEqual({ news: false });
     await join(1, "v@example.com", { news: true });
     expect(await contacts()).toEqual([]);
   });

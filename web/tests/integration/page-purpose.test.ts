@@ -68,6 +68,6 @@ describe("what a page is for", () => {
     expect(profile.draftRevision).toBe(0);
     expect(profile.hasUnpublishedChanges).toBe(false);
     const live = await getLiveProfile("alice");
-    expect(JSON.stringify([live, live && (await getPublishedDocument(live))])).not.toMatch(/nonprofit|purpose|page_?type|page_?goal/i);
+    expect(JSON.stringify([live, live && (await getPublishedDocument(live, new Headers()))])).not.toMatch(/nonprofit|purpose|page_?type|page_?goal/i);
   });
 });

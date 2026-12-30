@@ -7,7 +7,7 @@ COVALink is free and open-source software. It gives everyone the features that h
 ## Features
 
 - **Accounts:** a one-time setup for the first administrator, optional public registration, email verification, password reset, two-step sign-in, password changes and self-service account deletion.
-- **Profiles:** several public profiles per account, each with a draft that you edit with a live preview and publish when ready.
+- **Profiles:** several public profiles per account, each with a draft that you edit with a live preview and publish when ready, and optionally behind a code, a password or a sensitive-content warning.
 - **Blocks:** links, headings, text with Markdown links, dividers, spacers, social links, email and phone buttons, downloadable contact cards, uploaded images, and click-to-load video and music players (YouTube, Vimeo, Dailymotion, Streamable, Loom, Twitch, Kick, Rumble, Spotify, SoundCloud, Deezer, Mixcloud, Apple Music, Apple Podcasts, Audiomack, Bandcamp and TIDAL; Dailymotion links show as a card with its picture that opens Dailymotion, because its player needs a Dailymotion account).
 - **Music pre-saves:** a countdown with a button per streaming service that turns into a music link at the release. Visitors can ask for one email when it's out, once the administrator turns that on.
 - **Shop:** a page of products that link out to outside stores, with photos, prices and click counts. Products can also sit among your links, and each can say it may earn a commission. Nothing is sold inside COVALink.

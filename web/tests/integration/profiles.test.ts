@@ -57,7 +57,7 @@ async function createFor(owner: string, handle: string) {
 
 async function publicView(handle: string) {
   const live = await getLiveProfile(handle);
-  return live ? { live, doc: await getPublishedDocument(live) } : null;
+  return live ? { live, doc: await getPublishedDocument(live, new Headers()) } : null;
 }
 
 beforeEach(async () => {

@@ -39,7 +39,7 @@ export async function notify(conversationId: string, side: "visitor" | "owner", 
 /** The page's name, marked as coming through this site so it can't pass for someone else's own email. */
 async function senderName(profileId: string): Promise<string | undefined> {
   const live = await getLiveProfileById(profileId);
-  return viaSite((live && plainName((await getPublishedDocument(live))?.header.displayName ?? "")) || "");
+  return viaSite((live && plainName((await getPublishedDocument(live, "trusted"))?.header.displayName ?? "")) || "");
 }
 
 export const viaSite = async (name: string) => (name ? `${name} via ${await getSetting("site.name")}` : undefined);

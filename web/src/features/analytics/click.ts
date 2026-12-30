@@ -6,7 +6,7 @@ import { isReleased, serviceKey } from "@/features/blocks/presave";
 import { isPublicNow } from "@/features/blocks/visibility";
 import { hasPass } from "@/features/links/pass";
 import { socialDestination } from "@/features/blocks/social-platforms";
-import { getLiveProfileById, getPublishedDocument } from "@/features/profiles/public";
+import { getLiveProfileById, getPublicPage, getPublishedDocument, type Reader } from "@/features/profiles/public";
 import { productReachable } from "@/features/shop/products";
 import { parseLinkUrl } from "@/lib/validation/url";
 import { recordEvent, type EventOutcome } from "./ingest";
@@ -22,7 +22,8 @@ import { PRESS_TARGET } from "./press";
  * on the page now (`isPublicNow`), and its stored URL is revalidated with the
  * link-write rules. `?r=<index>` picks the address one of the link's rules
  * sets, by its position. A locked link is never opened here (features/links/unlock.ts).
- * Every other case is the same 404. The redirect is temporary and
+ * Every other case is the same 404. A page closed by its lock or warning leads to
+ * the screen in front of it instead, whatever the block. The redirect is temporary and
  * uncacheable, so unpublish, edits and bans apply at once.
  *
  * A GET's click is recorded before redirecting, within `CLICK_RECORD_DEADLINE_MS`;
@@ -47,12 +48,24 @@ export interface ClickDeps {
   deadlineMs: number;
 }
 
-/** A block that is on a live profile's page now, with its published document, or null. */
-export async function publishedBlock(profileId: string, blockId: string) {
+/**
+ * The answer when there is nothing to open: the page itself while it is closed to this visitor, else a 404. It never
+ * looks at the block, so a closed page doesn't tell which addresses are real.
+ */
+async function nothingHere(request: Request, profileId: string): Promise<Response> {
+  const live = await getLiveProfileById(profileId);
+  const page = live && (await getPublicPage(live, request.headers));
+  if (!page || !("closed" in page)) return notFound();
+  // Relative, so it stays right behind a proxy.
+  return new Response(null, { status: 302, headers: { location: `/${live!.handle}`, "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
+}
+
+/** A block that is on a live profile's page now and open to this reader, with its published document, or null. */
+export async function publishedBlock(profileId: string, blockId: string, reader: Reader) {
   if (!uuid.safeParse(profileId).success || !uuid.safeParse(blockId).success) return null;
   const live = await getLiveProfileById(profileId);
   if (!live) return null;
-  const published = await getPublishedDocument(live);
+  const published = await getPublishedDocument(live, reader);
   const block = published?.blocks.find((b) => b.id === blockId);
   if (!published || !block || !isPublicNow(block, published.blocks, Date.now())) return null;
   return { live, block, published };
@@ -119,10 +132,11 @@ export async function handleClick(
   const rule = new URL(request.url).searchParams.get("r");
   // A rule that was removed since the page loaded falls back to a 404, never to another address.
   if (rule !== null && !ITEM_INDEX.test(rule)) return notFound();
-  const found = await publishedBlock(profileId, blockId);
-  const reachable = found?.block.type === "product" && productReachable(found.published, found.block, Date.now());
-  const destination = found ? blockDestination(found.block, reachable, rule === null ? undefined : Number(rule)) : null;
-  if (!found || !destination) return notFound();
+  const found = await publishedBlock(profileId, blockId, request.headers);
+  if (!found) return nothingHere(request, profileId);
+  const reachable = found.block.type === "product" && productReachable(found.published, found.block, Date.now());
+  const destination = blockDestination(found.block, reachable, rule === null ? undefined : Number(rule));
+  if (!destination) return notFound();
   // A locked picture's link opens only with the pass its unlock gave.
   if (found.block.type === "image" && found.block.config.lock && !hasPass(new URL(request.url).searchParams.get("k"), found.live.id, found.block)) return notFound();
   return navigate(request, found.live, found.block.id, destination, deps);
@@ -143,8 +157,9 @@ export async function handleSocialClick(
   deps: Partial<ClickDeps> = {},
 ): Promise<Response> {
   if (!ITEM_INDEX.test(index)) return notFound();
-  const found = await publishedBlock(profileId, blockId);
-  if (found?.block.type !== "social") return notFound();
+  const found = await publishedBlock(profileId, blockId, request.headers);
+  if (!found) return nothingHere(request, profileId);
+  if (found.block.type !== "social") return notFound();
   const item = found.block.config.items[Number(index)];
   const destination = item && !item.hidden ? socialDestination(item.platform, item.url) : null;
   if (!destination) return notFound();
@@ -165,8 +180,9 @@ export async function handleItemClick(
 ): Promise<Response> {
   if (ITEM_INDEX.test(item)) return handleSocialClick(request, profileId, blockId, item, deps);
   if (!PRESS_TARGET.test(item)) return notFound();
-  const found = await publishedBlock(profileId, blockId);
-  if (found?.block.type !== "presave") return notFound();
+  const found = await publishedBlock(profileId, blockId, request.headers);
+  if (!found) return nothingHere(request, profileId);
+  if (found.block.type !== "presave") return notFound();
   const { config } = found.block;
   if (config.lock && !hasPass(new URL(request.url).searchParams.get("k"), found.live.id, found.block)) return notFound();
   const row = config.services.find((s) => serviceKey(s) === item);

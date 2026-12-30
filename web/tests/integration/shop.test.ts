@@ -240,7 +240,7 @@ describe("shop visibility", () => {
   it("shows the shop switches to the public reader", async () => {
     await publish(alice, profileId, [P(1, a1)], { ...SHOP_ON, layout: "grid" });
     const live = await getLiveProfile("ivy");
-    const doc = live && (await getPublishedDocument(live));
+    const doc = live && (await getPublishedDocument(live, new Headers()));
     expect(doc?.settings.shop).toEqual({ published: true, layout: "grid", onHome: false });
     expect(doc?.blocks.map((b) => b.type)).toEqual(["product"]);
   });

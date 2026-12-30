@@ -279,7 +279,7 @@ export async function handleSubscribe(request: Request, deps: Partial<SubscribeD
   if (!(await subscribeStatus()).live) return accepted;
   // Nor do requests for unknown or unpublished profiles.
   const live = await getLiveProfileById(profileId);
-  const published = live ? await getPublishedDocument(live) : null;
+  const published = live ? await getPublishedDocument(live, request.headers) : null;
   if (!live || !published) return accepted;
 
   // The card's form is open only while its share-back switch is on; its consent line names the card. Like the checks
@@ -378,7 +378,8 @@ const nounOf = (type: string | undefined) => (LOCKED_NOUNS as Record<string, str
  * nowhere when it is off the page.
  */
 async function unlockTarget(profileId: string, blockId: string) {
-  const found = await publishedBlock(profileId, blockId);
+  // Behind a lock on the whole page too: this only tells what kind of block it is, and where to unlock it.
+  const found = await publishedBlock(profileId, blockId, "trusted");
   if (!found) return { noun: nounOf(undefined), available: false, returnTo: () => undefined };
   const { live, block } = found;
   const email = lockOf(block) === "email";
@@ -399,12 +400,12 @@ async function ticketHolder(ticket: string) {
   return blockId ? { ...contact, blockId } : null;
 }
 
-/** What a Get Notified token would confirm: the release as the page has it now, and the news wording if that was ticked. */
-async function previewNotice(token: string) {
+/** What a Get Notified token would confirm: the release as the page has it now (nothing of it while the page is closed), and the news wording if that was ticked. */
+async function previewNotice(token: string, headers: Headers) {
   const claim = readNoticeConfirm(token);
   const found = claim && (await findNotice(claim.id));
   if (!found) return null;
-  const block = (await publishedBlock(found.profileId, found.blockId))?.block;
+  const block = (await publishedBlock(found.profileId, found.blockId, headers))?.block;
   const release = block?.type === "presave" ? { title: block.config.title, date: releaseDay(block.config.releaseAt, block.config.releaseZone) } : {};
   const news = found.progress === "pending" && claim.news && (await subscribeStatus()).live ? claim.news : undefined;
   return { page: pageName(found.handle), name: null, phone: null, note: null, notice: { ...release, news, progress: found.progress } };
@@ -453,8 +454,8 @@ async function cancelNoticeToken(token: string) {
 }
 
 /** What confirming the token would do, without doing it. Null when it's unknown, used or expired. */
-async function previewToken(token: string) {
-  if (NOTICE_CONFIRM_PATTERN.test(token)) return previewNotice(token);
+async function previewToken(token: string, headers: Headers) {
+  if (NOTICE_CONFIRM_PATTERN.test(token)) return previewNotice(token, headers);
   if (TICKET_PATTERN.test(token)) {
     const holder = await ticketHolder(token);
     if (!holder) return null;
@@ -505,7 +506,7 @@ export async function handleSubscribeToken(request: Request, action: "confirm" |
     return "failed" as const;
   };
   const joined: Joined = (profileId) => (deps.defer ?? afterResponse)(() => tellOwner(profileId, deps.send ?? sendMail));
-  const found = await (preview ? previewToken(token) : action === "confirm" ? confirmToken(token, joined) : NOTICE_CANCEL_PATTERN.test(token) ? cancelNoticeToken(token) : removeSignup(token).then((ok) => (ok ? {} : null))).catch(failed);
+  const found = await (preview ? previewToken(token, request.headers) : action === "confirm" ? confirmToken(token, joined) : NOTICE_CANCEL_PATTERN.test(token) ? cancelNoticeToken(token) : removeSignup(token).then((ok) => (ok ? {} : null))).catch(failed);
   if (found === "failed") return json(503, { ok: false });
   if (!found) return json(410, { ok: false });
   return json(200, { ok: true, ...found });

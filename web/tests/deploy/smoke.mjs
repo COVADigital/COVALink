@@ -1363,6 +1363,27 @@ try {
     return "public page 200, avatar, animation and still bytes identical, sign-in 200";
   });
 
+  await check("a page locked after the backup comes back open, and the backup guide's commands find it and take only it offline", async () => {
+    const guide = readFileSync(path.join(ROOT, "docs/BACKUP_RESTORE.md"), "utf8");
+    const command = (start) => new RegExp(`-c "(${start} [^"]+)"`).exec(guide)[1];
+    main.psql(`update profiles set published = jsonb_set(published, '{settings,access}', '{"lock":"code","secret":"24681012"}'), draft_revision = draft_revision + 1, published_revision = draft_revision + 1 where handle = '${state.handle}'`);
+    const closed = await request(`${main.base}/${state.handle}`);
+    assert(closed.status === 200 && closed.body.includes("/api/unlock-page"), `the locked page: ${closed.status}`);
+    const listed = main.psql(command("select id, handle from profiles where"));
+    assert(listed.split("\n").length === 1 && listed.endsWith(`|${state.handle}`), `listed: ${listed}`);
+    const page = () => request(`${restore.base}/${state.handle}`);
+    const open = await page();
+    assert(open.status === 200 && !open.body.includes("/api/unlock-page"), "the restored page isn't open, so this check proves nothing");
+    const published = () => Number(restore.psql("select count(*) from profiles where is_published"));
+    const before = published();
+    restore.psql(command("update profiles set is_published = false where id in").replace("'<first id>', '<second id>'", `'${listed.split("|")[0]}'`));
+    assert((await page()).status === 404, "still public after the guide's command");
+    assert(published() === before - 1, "another page went offline");
+    restore.psql(`update profiles set is_published = true where handle = '${state.handle}'`);
+    main.psql(`update profiles set published = published #- '{settings,access}', draft_revision = draft_revision + 1, published_revision = draft_revision + 1 where handle = '${state.handle}'`);
+    return "listed 1 page on the original; restored open; offline after the command";
+  });
+
   await check("a restore emails nobody: waiting addresses are gone and release emails are off", () => {
     const left = (stack) => stack.psql("select (select count(*) from presave_notices where email is not null) || '/' || (select count(*) from system_settings where key = 'audience.presaveNotifyEnabled')");
     assert(left(main) === "1/1", `the backed-up stack has ${left(main)}`);

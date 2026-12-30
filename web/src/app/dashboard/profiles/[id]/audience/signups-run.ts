@@ -11,7 +11,7 @@ import { logger } from "@/lib/logger";
 export async function signupsRun(profileId: string): Promise<boolean> {
   try {
     const live = await getLiveProfileById(profileId);
-    const published = live && (await getPublishedDocument(live));
+    const published = live && (await getPublishedDocument(live, "trusted"));
     return Boolean(published && (await loadPageServices(live, published, Date.now())).signupsLive);
   } catch (err) {
     unstable_rethrow(err);

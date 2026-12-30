@@ -138,7 +138,7 @@ const storedImage = (n: number, src: string, width: number, height: number, extr
 
 async function publicHtml(handle: string) {
   const live = await getLiveProfile(handle);
-  const doc = live ? await getPublishedDocument(live) : null;
+  const doc = live ? await getPublishedDocument(live, new Headers()) : null;
   if (!live || !doc) return null;
   return renderToStaticMarkup(createElement(ProfileView, { document: doc, verified: false, mode: "public", now: Date.now(), clickTrackingProfileId: live.id }));
 }

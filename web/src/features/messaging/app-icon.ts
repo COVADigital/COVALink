@@ -22,7 +22,7 @@ const KEEP = 150; // at most about 50 MB of icons
  */
 export async function chatIcon(profileId: string, size: (typeof ICON_SIZES)[number], maskable = false): Promise<{ png: Buffer; stored: boolean }> {
   const live = z.uuid().safeParse(profileId).success ? await getLiveProfileById(profileId) : null;
-  const key = live ? mediaKeyFromUrl((await getPublishedDocument(live))?.header.avatarUrl) : null;
+  const key = live ? mediaKeyFromUrl((await getPublishedDocument(live, "trusted"))?.header.avatarUrl) : null;
   const id = `${key ?? "default"}:${size}:${maskable}`;
   let icon = made.get(id);
   if (!icon) {

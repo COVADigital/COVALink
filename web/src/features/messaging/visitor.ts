@@ -83,7 +83,7 @@ export async function handleMessage(request: Request, deps: Partial<SubscribeDep
   const address = trustedClientAddress(request.headers, deps.trustProxy ?? env().TRUST_PROXY);
   if (!address || !(await messagingStatus()).live) return accepted;
   const live = await getLiveProfileById(profileId);
-  const published = live && (await getPublishedDocument(live));
+  const published = live && (await getPublishedDocument(live, request.headers));
   if (!live || !published) return accepted;
   const settings = await getMessaging(live.id);
   if (!settings.enabled) return accepted;
@@ -223,7 +223,7 @@ async function sendCode(id: string, browser: string, deps: Partial<SubscribeDeps
 /** The name and address of the page a conversation belongs to; the handle when the page isn't published. */
 export async function conversationPage(profileId: string, handle: string): Promise<{ name: string; href: string | null }> {
   const live = await getLiveProfileById(profileId);
-  return { name: (live && (await getPublishedDocument(live))?.header.displayName) || handle, href: live ? `/${live.handle}` : null };
+  return { name: (live && (await getPublishedDocument(live, "trusted"))?.header.displayName) || handle, href: live ? `/${live.handle}` : null };
 }
 
 /** The icon of a saved conversation, in one of ICON_SIZES. */

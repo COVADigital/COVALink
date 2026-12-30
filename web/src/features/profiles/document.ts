@@ -7,6 +7,7 @@ import { DEFAULT_THEME } from "@/features/themes/theme";
 import { optionalImageSrcSchema } from "@/lib/validation/media";
 import { aboutTextSchema, shareImageSchema, SUBJECTS } from "./discoverability";
 import { followersSchema } from "./followers";
+import { readAccess, storedAccessSchema } from "./page-access";
 
 export { MAX_BLOCKS };
 
@@ -48,6 +49,8 @@ const settingsSchema = z.object({
   }),
   // An unreadable total is left out; failing here would reset every setting, `noindex` included.
   followers: followersSchema.optional().catch(undefined),
+  /** The page's lock and warning, code or password included: public reads take it out (`getPublicPage`). */
+  access: storedAccessSchema,
 });
 
 export const profileDocumentSchema = z
@@ -85,7 +88,7 @@ export function createDefaultDocument(displayName: string): ProfileDocument {
  * Tolerant read of a stored document: invalid blocks are dropped and an invalid
  * theme falls back to the default, so one bad field can never take a public
  * page offline. A page hidden from search engines stays hidden, whatever else
- * in its settings can't be read. Writes always go through the strict `profileDocumentSchema`.
+ * in its settings can't be read, and so does the page's lock: one that can't be read keeps the page closed. Writes always go through the strict `profileDocumentSchema`.
  */
 export function readDocument(raw: unknown, fallbackName = "Untitled"): { doc: ProfileDocument; dropped: number } {
   const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -101,6 +104,7 @@ export function readDocument(raw: unknown, fallbackName = "Untitled"): { doc: Pr
     if (r.success) blocks.push(r.block);
   }
   const base = createDefaultDocument(fallbackName);
+  const access = readAccess(obj.settings);
   const hidden = (obj.settings as { seo?: { noindex?: unknown } | null } | null | undefined)?.seo?.noindex === true;
   return {
     doc: {
@@ -108,7 +112,7 @@ export function readDocument(raw: unknown, fallbackName = "Untitled"): { doc: Pr
       header: header.success ? header.data : base.header,
       blocks,
       theme: theme.success ? theme.data : base.theme,
-      settings: settings.success ? settings.data : { ...base.settings, seo: { ...base.settings.seo, noindex: hidden } },
+      settings: { ...(settings.success ? settings.data : { ...base.settings, seo: { ...base.settings.seo, noindex: hidden } }), access },
     },
     dropped: allBlocks.length - blocks.length,
   };

@@ -6,15 +6,15 @@ import { asksPrivacy, choicesOf } from "@/features/privacy/server";
 import { aboutParagraphs, getAboutAccount } from "@/features/profiles/about";
 import { getSetting } from "@/features/settings/service";
 
-/** The footer's data for a public page: the published site pages, the About pop-up and whether the privacy banner asks, loaded together. */
+/** The footer's data for a public page: the published site pages, the About pop-up (not while the page is closed) and whether the privacy banner asks, loaded together. */
 export async function loadFooter(handle: string, now: number): Promise<FooterData> {
-  const [visitor, bannerOn, siteName, contactEmail, pages, about] = await Promise.all([
-    headers(),
+  const visitor = await headers();
+  const [bannerOn, siteName, contactEmail, pages, about] = await Promise.all([
     getSetting("site.cookieBanner"),
     getSetting("site.name"),
     getSetting("site.contactEmail"),
     getPublishedLegalPages(),
-    getAboutAccount(handle, now),
+    getAboutAccount(handle, visitor, now),
   ]);
   return {
     siteName,

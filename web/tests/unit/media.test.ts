@@ -640,8 +640,9 @@ describe("structural media references", () => {
   it("ignores an address typed into a plain text field, also in an unfinished draft, and nothing beside it", () => {
     const header = { displayName: url, bio: url };
     const seo = { title: url, description: url };
-    const incomplete = { header, seo };
-    expect(collectMediaReferences({ header, settings: { seo }, incomplete })).toEqual([]);
+    const access = { lock: "password", secret: url, message: url };
+    const incomplete = { header, seo, about: url, access };
+    expect(collectMediaReferences({ header, settings: { seo, about: url, access }, incomplete })).toEqual([]);
     expect(collectMediaReferences(incomplete)).toEqual([]);
     const beside = { header: { tagline: url }, settings: { title: url }, incomplete: { header: { avatarUrl: url } }, x: { header } };
     expect(collectMediaReferences(beside).map((r) => r.path.join("."))).toEqual([
