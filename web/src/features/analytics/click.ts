@@ -7,11 +7,14 @@ import { isPublicNow } from "@/features/blocks/visibility";
 import { hasPass } from "@/features/links/pass";
 import { socialDestination } from "@/features/blocks/social-platforms";
 import { getLiveProfileById, getPublicPage, getPublishedDocument, type Reader } from "@/features/profiles/public";
+import type { ProfileDocument } from "@/features/profiles/document";
 import { productReachable } from "@/features/shop/products";
+import { env } from "@/lib/env";
 import { parseLinkUrl } from "@/lib/validation/url";
 import { recordEvent, type EventOutcome } from "./ingest";
 import { SHARED_LINK, SOURCE_PARAM } from "./paths";
 import { PRESS_TARGET } from "./press";
+import { withUtmTags } from "./utm";
 
 /**
  * `GET /go/{profileId}/{blockId}`: tracked navigation for published link
@@ -120,6 +123,10 @@ function blockDestination(block: Block, reachable: boolean, rule?: number): URL 
   return null;
 }
 
+/** Where a press on this block leads: its address, with UTM tags when the page's owner turned them on. */
+export const outboundUrl = (url: URL, block: Block, { settings }: Pick<ProfileDocument, "settings">): URL =>
+  settings.utmTags ? withUtmTags(url, block, new URL(env().APP_URL).hostname) : url;
+
 /** A canonical position: `0`, or 1–99 without a leading zero (blocks hold at most 24 items, links 10 rules). */
 const ITEM_INDEX = /^(0|[1-9][0-9]?)$/;
 
@@ -139,7 +146,7 @@ export async function handleClick(
   if (!destination) return notFound();
   // A locked picture's link opens only with the pass its unlock gave.
   if (found.block.type === "image" && found.block.config.lock && !hasPass(new URL(request.url).searchParams.get("k"), found.live.id, found.block)) return notFound();
-  return navigate(request, found.live, found.block.id, destination, deps);
+  return navigate(request, found.live, found.block.id, outboundUrl(destination, found.block, found.published), deps);
 }
 
 /**

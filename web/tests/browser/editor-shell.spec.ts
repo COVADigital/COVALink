@@ -522,3 +522,23 @@ test("invalid content keeps Publish blocked, and Save available, through a faile
   await save.click();
   await expect(status(page)).toHaveText("Draft saved.");
 });
+
+test("a success message and the offer to undo don't cover each other, also with unsaved edits", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openEditor(page);
+  await page.getByRole("button", { name: /^Publish/ }).filter({ visible: true }).click();
+  await expect(status(page)).toContainText("Published");
+  await chooseFromRow(page, cards(page).first(), "Archive");
+  const undo = page.getByTestId("undo-toast");
+  await expect(undo).toBeVisible();
+  await page.getByRole("button", { name: "More profile actions" }).click();
+  await page.getByRole("menuitem", { name: "Unpublish", exact: true }).click();
+  await expect(status(page)).toContainText("Unpublished.");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [a, b] = [(await status(page).boundingBox())!, (await undo.boundingBox())!];
+    expect(a.width).toBeGreaterThan(100);
+    expect(a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+  }
+  expect(await axeViolations(page)).toEqual([]);
+});

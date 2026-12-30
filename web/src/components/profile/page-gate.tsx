@@ -32,6 +32,7 @@ export function PageGate({
   at = "home",
   result,
   src,
+  unlock = false,
 }: {
   page: ClosedPage;
   mode: "public" | "preview";
@@ -42,6 +43,8 @@ export function PageGate({
   /** How the last answer went. */
   result?: GateResult;
   src?: GateSource;
+  /** The visitor came from an email that unlocks a block; `GateReturn` adds the pass to the form's address. */
+  unlock?: boolean;
 }) {
   const id = useId();
   const Root = mode === "public" ? "main" : "div";
@@ -73,6 +76,7 @@ export function PageGate({
                 <input type="hidden" name="p" value={profileId} />
                 <input type="hidden" name="page" value={at} />
                 {src && <input type="hidden" name="src" value={src} />}
+                {unlock && <input type="hidden" name="unlock" value="1" />}
                 {lock && (
                   <>
                     <label htmlFor={id}>{lock.label}</label>

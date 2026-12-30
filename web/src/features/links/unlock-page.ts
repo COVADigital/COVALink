@@ -22,6 +22,8 @@ const formSchema = z.object({
   page: z.enum(GATE_PAGES),
   /** The QR code or business card the visitor came from. Anything else is dropped. */
   src: z.enum(GATE_SOURCES).optional().catch(undefined),
+  /** The visitor came from an email that unlocks a block. */
+  unlock: z.literal("1").optional().catch(undefined),
   // Longer than any code or password: a wrong answer, not a broken form.
   answer: z.string().max(64).catch(""),
 });
@@ -40,12 +42,12 @@ export async function handleUnlockPage(request: Request, deps: { trustProxy?: bo
   if (text === null) return reply(413);
   const parsed = formSchema.safeParse(Object.fromEntries(new URLSearchParams(text)));
   if (!parsed.success) return reply(400);
-  const { p, page, src, answer } = parsed.data;
+  const { p, page, src, unlock, answer } = parsed.data;
 
   const live = await getLiveProfileById(p);
   if (!live) return reply(404);
   const back = (result?: GateResult, cookies: string[] = []) => {
-    const headers = new Headers({ location: gatePath(live.handle, page, { lock: result, src }) });
+    const headers = new Headers({ location: gatePath(live.handle, page, { lock: result, src, unlock: unlock === "1" }) });
     for (const cookie of cookies) headers.append("set-cookie", cookie);
     return reply(303, headers);
   };

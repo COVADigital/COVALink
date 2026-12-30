@@ -182,6 +182,17 @@ test("the Subscribe switch is one setting in Settings and Header, and unsaved ch
   await expect(page.getByRole("button", { name: "Keep editing", exact: true })).toBeVisible();
 });
 
+test("UTM parameters are off at first, and stay on once published", async ({ page }) => {
+  await openSettings(page);
+  const utm = page.getByRole("switch", { name: "UTM parameters" });
+  await expect(utm).not.toBeChecked();
+  await expect(utm).toHaveAccessibleDescription("Google Analytics shows visits from your links as social traffic.");
+  await utm.click();
+  await publish(page);
+  await openSettings(page);
+  await expect(utm).toBeChecked();
+});
+
 test("Communication leads to the switch for emails about new subscribers", async ({ page }) => {
   await openSettings(page);
   await page.getByRole("link", { name: "New subscriber emails" }).filter({ visible: true }).click();
@@ -190,6 +201,27 @@ test("Communication leads to the switch for emails about new subscribers", async
 });
 
 for (const width of [320, 1440]) {
+  test(`the message after Publish moves nothing at ${width} px, and is hidden after a moment`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openSettings(page);
+    const top = async () => (await page.getByRole("heading", { name: "Communication" }).boundingBox())!.y;
+    const press = () => page.getByRole("switch", { name: "Subscribe button" }).filter({ visible: true }).click();
+    const wide = async () => (await status(page).boundingBox())!.width;
+    const before = await top();
+    await press();
+    await publish(page);
+    expect(await wide()).toBeGreaterThan(100);
+    await expect(status(page)).toBeInViewport();
+    expect(await top()).toBe(before);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    // Out of sight after a moment, but still there for a screen reader.
+    await expect.poll(wide, { timeout: 10_000 }).toBeLessThanOrEqual(1);
+    await expect(status(page)).toContainText("Published");
+    await press();
+    await expect(status(page)).toHaveText("");
+    expect(await top()).toBe(before);
+  });
+
   test(`fits ${width} px wide without sideways scrolling, and has no accessibility violations`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openSettings(page);

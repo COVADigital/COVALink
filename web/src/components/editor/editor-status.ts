@@ -9,7 +9,8 @@ export type EditorOp = "save" | "publish" | "unpublish" | "discard" | "replace";
 
 /** The outcome of the last operation, cleared when the next one starts. */
 export type EditorOutcome =
-  | { kind: "success"; op: EditorOp; text: string }
+  /** `stays`: the text asks for something, so it doesn't fade. */
+  | { kind: "success"; op: EditorOp; text: string; stays?: boolean }
   | { kind: "error"; op: EditorOp; text: string; reason: "conflict" | "invalid" | "network" | "other" }
   | null;
 

@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { attemptsUsed, countAttempt, purgeAttempts, refundAttempt } from "@/features/account/throttle";
 import { readBounded } from "@/features/analytics/beacon";
-import { linkDestination, publishedBlock, recordClick, type ClickDeps } from "@/features/analytics/click";
+import { linkDestination, outboundUrl, publishedBlock, recordClick, type ClickDeps } from "@/features/analytics/click";
 import { ownerVerified, subscribeStatus } from "@/features/audience/status";
 import { limitKey } from "@/features/audience/subscribe";
 import type { BlockConfig } from "@/features/blocks/definitions";
@@ -74,7 +74,7 @@ export async function handleUnlock(request: Request, deps: Partial<ClickDeps & {
 
   const found = await publishedBlock(p, b, request.headers);
   if (!found) return json(404);
-  const { live, block } = found;
+  const { live, block, published } = found;
   const attempt = async (config: LockConfig) => {
     if (config.lock !== "email") return check(config, answer, `${live.id}:${block.id}`, request, deps.trustProxy);
     const open = hasReturnPass(pass, live.id, { id: block.id, config }) && (await subscribeStatus()).live && (await ownerVerified(live.ownerId));
@@ -97,7 +97,7 @@ export async function handleUnlock(request: Request, deps: Partial<ClickDeps & {
       const result = await attempt(block.config);
       if (result !== "open") return refused(result);
       await recordClick(request, live, block.id, deps);
-      return json(200, { url: url.toString() });
+      return json(200, { url: outboundUrl(url, block, published).toString() });
     }
     case "video":
     case "music":

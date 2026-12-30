@@ -23,7 +23,7 @@ import { EnhanceTakeover } from "@/components/editor/enhance/enhance-takeover";
 import { newItems, readPage } from "@/components/editor/enhance/page-blocks";
 import type { Changes } from "@/components/editor/enhance/tips";
 import { HeaderPanel } from "@/components/editor/header/header-panel";
-import { AccessSettings, CommunicationSettings, DiscoverabilitySettings } from "@/components/editor/settings-panel";
+import { AccessSettings, AnalyticsSettings, CommunicationSettings, DiscoverabilitySettings } from "@/components/editor/settings-panel";
 import { useMediaLibrary } from "@/components/editor/media-picker";
 import { useBlockList } from "@/components/editor/use-block-list";
 import { WorkspaceDrawer, type WorkspaceLink } from "@/components/editor/workspace-nav";
@@ -124,6 +124,7 @@ const formSchema = z.object({
   // An uploaded picture's address, or empty. Set only from the library.
   shareImage: z.string(),
   subject: z.enum(SUBJECTS),
+  utmTags: z.boolean(),
   // The shop switches (no editor control yet); sent only once changed.
   shop: shopInputSchema,
   // The total and its date, or both empty. Set only by a dialog that has checked them.
@@ -134,7 +135,7 @@ const formSchema = z.object({
 type Values = z.infer<typeof formSchema>;
 
 /** Form values of a stored draft, or of an unfinished one exactly as it was typed. */
-function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, about, shareImage, subject, shop, followers, access }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "aboutAccount" | "about" | "shareImage" | "subject" | "shop" | "followers"> & { access?: PageAccess | "unreadable" | null }, stored?: ProfileDocument["settings"]): Values {
+function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, about, shareImage, subject, utmTags, shop, followers, access }: Pick<IncompleteDraft, "header" | "seo" | "showBranding" | "subscribeButton" | "aboutAccount" | "about" | "shareImage" | "subject" | "utmTags" | "shop" | "followers"> & { access?: PageAccess | "unreadable" | null }, stored?: ProfileDocument["settings"]): Values {
   const total = followers === undefined ? stored?.followers : followers;
   return {
     displayName: header.displayName,
@@ -150,6 +151,7 @@ function toValues({ header, seo, showBranding, subscribeButton, aboutAccount, ab
     // A kept `null` means the picture was taken away.
     shareImage: (shareImage === undefined ? stored?.shareImage : shareImage) ?? "",
     subject: subject ?? stored?.subject ?? "person",
+    utmTags: utmTags ?? stored?.utmTags ?? false,
     shop: shop ?? stored?.shop ?? DEFAULT_SHOP,
     followers: total ? String(total.count) : "",
     followersAsOf: total?.asOf ?? "",
@@ -163,13 +165,13 @@ type LiveValues = Omit<Partial<Values>, "shop" | "access"> & { shop?: Partial<Sh
 
 const followersOf = ({ followers, followersAsOf }: LiveValues): Followers | null => (followers && followersAsOf ? { count: Number(followers), asOf: followersAsOf } : null);
 
-const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, aboutAccount: doc.settings.aboutAccount, about: doc.settings.about, shareImage: doc.settings.shareImage, subject: doc.settings.subject, shop: doc.settings.shop, followers: doc.settings.followers, access: doc.settings.access });
+const headerOf = (doc: ProfileDocument) => ({ header: doc.header, seo: doc.settings.seo, showBranding: doc.settings.showBranding, subscribeButton: doc.settings.subscribeButton, aboutAccount: doc.settings.aboutAccount, about: doc.settings.about, shareImage: doc.settings.shareImage, subject: doc.settings.subject, utmTags: doc.settings.utmTags, shop: doc.settings.shop, followers: doc.settings.followers, access: doc.settings.access });
 
 /**
  * `theme` is sent only when the appearance changed: an omitted theme keeps
  * the stored one exactly, so a content save never rewrites it.
  */
-function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; shop?: ShopSettings; followers?: Followers | null; access?: PageAccess | null }): DraftPatchInput {
+function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; replaceTheme?: PresetId; showBranding?: boolean; subscribeButton?: boolean; aboutAccount?: boolean; about?: string; shareImage?: string | null; subject?: Subject; utmTags?: boolean; shop?: ShopSettings; followers?: Followers | null; access?: PageAccess | null }): DraftPatchInput {
   return {
     header: { displayName: v.displayName, bio: v.bio, avatarUrl: v.avatarUrl || undefined },
     seo: { title: v.seoTitle || undefined, description: v.seoDescription || undefined, noindex: v.noindex },
@@ -179,6 +181,7 @@ function toPatch(v: Values, extra: { blocks?: BlockInput[]; theme?: ThemeInput; 
     ...(extra.about !== undefined ? { about: extra.about } : {}),
     ...(extra.shareImage !== undefined ? { shareImage: extra.shareImage } : {}),
     ...(extra.subject !== undefined ? { subject: extra.subject } : {}),
+    ...(extra.utmTags !== undefined ? { utmTags: extra.utmTags } : {}),
     ...(extra.shop !== undefined ? { shop: extra.shop } : {}),
     ...(extra.followers !== undefined ? { followers: extra.followers } : {}),
     ...(extra.access !== undefined ? { access: extra.access } : {}),
@@ -227,7 +230,7 @@ type View = "edit" | "preview";
 
 
 /** The header form is split over two sections; these fields are in Settings. */
-const SETTINGS_FIELDS: (keyof Values)[] = ["seoTitle", "seoDescription", "noindex", "about", "shareImage", "subject", "access"];
+const SETTINGS_FIELDS: (keyof Values)[] = ["seoTitle", "seoDescription", "noindex", "about", "shareImage", "subject", "utmTags", "access"];
 /** What Cancel in the Header and Design sections puts back, with the theme. */
 const HEADER_FIELDS = ["displayName", "bio", "avatarUrl"] as const;
 const sectionOf = (errors: FieldErrors<Values>): Tab =>
@@ -309,7 +312,7 @@ export function ProfileEditor({
   const showBranding = useWatch({ control, name: "showBranding" });
   const subscribeButton = useWatch({ control, name: "subscribeButton" });
   const aboutAccount = useWatch({ control, name: "aboutAccount" });
-  const { about, shareImage, subject } = live;
+  const { about, shareImage, subject, utmTags } = live;
   const shop = useWatch({ control, name: "shop" });
   const access = useWatch({ control, name: "access" });
   const changeShop = (patch: Partial<ShopSettings>) => setValue("shop", { ...shop, ...patch }, { shouldDirty: true });
@@ -321,6 +324,7 @@ export function ProfileEditor({
     ...(dirtyFields.about ? { about: about ?? "" } : {}),
     ...(dirtyFields.shareImage ? { shareImage: shareImage || null } : {}),
     ...(dirtyFields.subject ? { subject } : {}),
+    ...(dirtyFields.utmTags ? { utmTags } : {}),
     ...(dirtyFields.shop ? { shop } : {}),
     ...(dirtyFields.followers || dirtyFields.followersAsOf ? { followers: followersOf(live) } : {}),
     ...(dirtyFields.access ? { access: accessOf(access) } : {}),
@@ -682,6 +686,7 @@ export function ProfileEditor({
       setOutcome({
         kind: "success",
         op: "save",
+        stays: Boolean(pending || result.data.coversFull),
         text: (issues || !state.isPublished ? "Draft saved." : "Draft saved. Publish to update your public page.") + coversText(pending, result.data.coversFull),
       });
     });
@@ -707,7 +712,7 @@ export function ProfileEditor({
       // A publish that sent nothing looked nothing up.
       const pending = patch ? (result.data.coversPending ?? 0) : coversPending;
       setCoversPending(pending);
-      setOutcome({ kind: "success", op: "publish", text: "Published. Your public page is up to date." + coversText(pending, result.data.coversFull) });
+      setOutcome({ kind: "success", op: "publish", stays: Boolean(pending || result.data.coversFull), text: "Published. Your public page is up to date." + coversText(pending, result.data.coversFull) });
     });
   };
 
@@ -1040,7 +1045,6 @@ export function ProfileEditor({
                 outcome={outcome}
                 invalidText={invalidText}
                 needsAttention={needsAttention}
-                dirty={dirty}
                 locked={locked}
                 protectedBlocks={protectedBlocks}
                 everPublished={state.everPublished}
@@ -1056,6 +1060,7 @@ export function ProfileEditor({
               )}
             </div>
           </div>
+          <SuccessMessage outcome={outcome} dirty={dirty} beside={Boolean(blocks.undo)} />
           <div
             className={`relative min-w-0 scroll-pt-18 scroll-pb-6 px-3 pb-4 max-ed-md:pb-28 ed-md:px-6 ed-md:pb-5 ed-lg:min-h-0 ed-lg:flex-1 ed-lg:overflow-y-auto ed-lg:px-7.25 ed-lg:[scrollbar-gutter:stable] ed-lg:[scrollbar-width:thin] ${view === "preview" ? "max-ed-lg:hidden" : ""}`}
           >
@@ -1125,6 +1130,7 @@ export function ProfileEditor({
             <TabsContent value="settings" forceMount className={sectionContent}>
               <SectionHeading title="Settings" />
               <fieldset disabled={busy} className="grid min-w-0 gap-5">
+                <AnalyticsSettings utmTags={utmTags ?? false} onUtmTags={(v) => setValue("utmTags", v, { shouldDirty: true })} />
                 <AudienceContext value={audience}>
                   <CommunicationSettings subscribeButton={subscribeButton} onSubscribeButton={(v) => setValue("subscribeButton", v, { shouldDirty: true })} />
                 </AudienceContext>
@@ -1412,7 +1418,6 @@ function Messages({
   outcome,
   invalidText,
   needsAttention,
-  dirty,
   locked,
   protectedBlocks,
   everPublished,
@@ -1424,7 +1429,6 @@ function Messages({
   outcome: EditorOutcome;
   invalidText: string | null;
   needsAttention: boolean;
-  dirty: boolean;
   locked: boolean;
   protectedBlocks: number;
   everPublished: boolean;
@@ -1436,8 +1440,6 @@ function Messages({
   const error = outcome?.kind === "error" ? outcome : invalidText ? ({ op: "publish", reason: "invalid", text: invalidText } as const) : null;
   // Validation feedback names what didn't happen, so a failed save never reads like a blocked publish.
   const refused = error?.reason !== "invalid" ? null : error.op === "publish" ? "Not published. " : error.op === "save" ? "Not saved. " : null;
-  // A success message describes the last action; once there are new edits, "Unsaved changes" is the state.
-  const success = outcome?.kind === "success" && (!dirty || outcome.op === "unpublish") ? outcome.text : "";
   return (
     <>
       {locked && (
@@ -1508,14 +1510,40 @@ function Messages({
           </>
         )}
       </div>
-      <p
-        role="status"
-        aria-live="polite"
-        className={success ? `${banner} grid-cols-1 border-cl-ok/40 bg-cl-ok-wash font-medium` : "sr-only"}
-        data-testid="editor-status"
-      >
-        {success}
-      </p>
     </>
+  );
+}
+
+const SUCCESS_MS = 6_000;
+
+/**
+ * What just went well. It floats where the undo offer does and takes no clicks, so nothing moves and nothing is blocked
+ * when it comes and goes. After a moment it is only hidden from sight; the top bar keeps showing the state.
+ */
+function SuccessMessage({ outcome, dirty, beside }: { outcome: EditorOutcome; dirty: boolean; /** The undo offer is there too. */ beside: boolean }) {
+  const [faded, setFaded] = useState<EditorOutcome>(null);
+  // It describes the last action; once there are new edits, "Unsaved changes" is the state.
+  const text = outcome?.kind === "success" && (!dirty || outcome.op === "unpublish") ? outcome.text : "";
+  const stays = outcome?.kind === "success" && outcome.stays;
+  useEffect(() => {
+    if (!text || stays) return;
+    const timer = setTimeout(() => setFaded(outcome), SUCCESS_MS);
+    return () => clearTimeout(timer);
+  }, [outcome, text, stays]);
+  const place = beside ? "top-18 max-ed-lg:bottom-[calc(env(safe-area-inset-bottom)+9rem)]" : "top-3 max-ed-lg:bottom-[calc(env(safe-area-inset-bottom)+5rem)]";
+  return (
+    <p
+      // Always rendered, so screen readers announce what appears in it.
+      role="status"
+      aria-live="polite"
+      className={
+        text && faded !== outcome
+          ? `pointer-events-none fixed left-1/2 z-40 w-max max-w-[min(36rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-cl-md border border-cl-ok/40 bg-cl-ok-wash px-4 py-3 text-sm font-medium shadow-[0_8px_32px_rgb(0_0_0/0.16)] max-ed-lg:top-auto motion-safe:animate-in motion-safe:fade-in-0 ${place}`
+          : "sr-only"
+      }
+      data-testid="editor-status"
+    >
+      {text}
+    </p>
   );
 }

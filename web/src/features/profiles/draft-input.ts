@@ -63,6 +63,7 @@ export const draftPatchSchema = z
     about: aboutTextSchema.optional(),
     shareImage: shareImageSchema.nullable().optional(),
     subject: z.enum(SUBJECTS).optional(),
+    utmTags: z.boolean().optional(),
     shop: shopInputSchema.optional(),
     // `null` removes the total.
     followers: followersInputSchema.nullable().optional(),
@@ -111,6 +112,7 @@ export const savablePatchSchema = z
     // Chosen from the library, so never kept as anything but an upload's address.
     shareImage: shareImageSchema.nullable().optional(),
     subject: z.enum(SUBJECTS).optional(),
+    utmTags: z.boolean().optional(),
     shop: shopInputSchema.optional(),
     // The editor's dialog never holds an invalid total, so there is nothing to keep as typed.
     followers: followersInputSchema.nullable().optional(),
@@ -139,6 +141,7 @@ export const incompleteDraftSchema = z.object({
   about: z.string().max(TEXT_MAX).optional(),
   shareImage: shareImageSchema.nullable().optional(),
   subject: z.enum(SUBJECTS).optional(),
+  utmTags: z.boolean().optional(),
   shop: shopInputSchema.optional(),
   followers: followersSchema.nullable().optional(),
   access: draftAccess.nullable().optional(),

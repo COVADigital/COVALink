@@ -30,6 +30,20 @@ const LEVELS = {
   Good: { bars: 3, pill: "bg-cl-ok-wash text-cl-ok", bar: "bg-cl-ok" },
 };
 
+/** Analytics: tags on the links that leave the page, for the owner's own analytics. */
+export function AnalyticsSettings({ utmTags, onUtmTags }: { utmTags: boolean; onUtmTags: (on: boolean) => void }) {
+  return (
+    <section aria-labelledby="analytics-heading" className="grid min-w-0 gap-3">
+      <h3 id="analytics-heading" className="text-base font-semibold">
+        Analytics
+      </h3>
+      <div className={CARD}>
+        <SwitchRow id="settings-utm-tags" label="UTM parameters" hint="Google Analytics shows visits from your links as social traffic." checked={utmTags} onChange={onUtmTags} />
+      </div>
+    </section>
+  );
+}
+
 /** Communication: the same Subscribe switch as in Header, and the ways to the settings that aren't part of the page. */
 export function CommunicationSettings({ subscribeButton, onSubscribeButton }: { subscribeButton: boolean; onSubscribeButton: (on: boolean) => void }) {
   const { messagesAllowed, messagesHref, subscriberEmailsHref } = useContext(AudienceContext);
