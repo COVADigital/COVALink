@@ -240,7 +240,8 @@ describe("a closed page", () => {
     const due = blocks.map((b) => (b.id === ID(7) ? { ...b, config: { ...b.config, releaseAt: new Date(RELEASE).toISOString() } } : b));
     const emails = async () => {
       await testSql()`delete from presave_notices`;
-      await testSql()`insert into presave_notices (profile_id, block_id, email, state, confirmed_at) values (${id}, ${ID(7)}, 'fan@example.com', 'waiting', now())`;
+      // Due since a minute ago: the database's clock is finer than the app's, so a row from just now can look not due yet.
+      await testSql()`insert into presave_notices (profile_id, block_id, email, state, confirmed_at, next_attempt_at) values (${id}, ${ID(7)}, 'fan@example.com', 'waiting', now(), now() - interval '1 minute')`;
       const sent: MailMessage[] = [];
       await runPass({ now: () => Date.now(), verify: async () => {}, send: async (m) => void sent.push(m) }, 0);
       return sent;
